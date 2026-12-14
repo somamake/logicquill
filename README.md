@@ -1,4 +1,4 @@
-# RTL Playground v0.7.0 — draw.io Embed prototype
+# RTL Playground v0.7.1 — draw.io Embed prototype
 
 Python 3.9+ / browser. `sudo apt install iverilog` (simulation only), then `python3 server.py`, open http://127.0.0.1:8765. Default editor is hosted at https://embed.diagrams.net/ and requires internet. Do not use confidential circuits with this default. For a separately installed local draw.io web server, pass `?editor=http%3A%2F%2Flocalhost%3A8080%2F` (local deployment and offline behavior not tested).
 
@@ -45,3 +45,13 @@ Principle: everything a designer needs to read is stored in the .drawio file and
 - **Simulation defaults:** the clock is the `rtl_role=clock` port; reset ports without a pattern are asserted for the first cycle.
 - New component `inv` (not verified) and example `ripple` (select it next to サンプル). The demo now uses implicit clock/reset.
 - Known limits: draw.io's orthogonal routing does not avoid blocks (e.g. the ripple example's feedback wire passes through the inverter body); top ports still cannot be added from the GUI (copy an existing port and edit `rtl_data`); `inv` and other components have no unit-test evidence yet.
+
+## v0.7.1: Palette placement, 図面を整える, new UI
+- **Parts are placed from draw.io's own palette.** The embed `configure` action registers an 「RTL 部品」 palette (one entry per component, generated from `components/`) in draw.io's left sidebar; drag or click to place. Placing is a native draw.io edit (one undo step). The outer 部品追加 panel is gone; the side panel lists the parts (ports, ▲ = clock, verification status) with a 形状 button for the symbol editor. The backend `/api/insert` remains. A newly registered symbol appears in the palette after a page reload; 外観更新 updates placed parts. ライブラリ downloads the same entries as a draw.io library file for plain draw.io.
+- **図面を整える** replaces クロック色分け: renames duplicate instance names (palette and copy/paste keep `rtl_instance`; the IR's unique name, e.g. `u_dff_2`, is written back), repaints clock pins/wires/ports and rebuilds domain labels, all as one undoable edit. Check lists what it would change as `要整理:` warnings.
+- **Domain-label identity fix:** labels are identified by their parent instance and `rtl_for_pin` (pin name), not by pin cell id, so copy/paste or palette placement no longer leaves stale labels. Older labels are rebuilt by 図面を整える.
+- **Compatibility mode fix:** draw.io's `merge` diffs against the last loaded/merged document, so attribute changes to cells added since then (e.g. renaming palette-placed parts) were dropped. The front end now merges the current document first, then the edit (browser-tested).
+- **UI:** bottom panel with tabs 波形 / Check / RTL / シナリオ and a resizable splitter (drag or ↑/↓). Waveforms are grouped with IR knowledge (ports, internal nets; aliases of ports and component internals on request), buses in hex, time axis in ns, zoom, click cursor with values. Errors appear in a banner instead of the result pane. The clock-domain legend in the side panel updates after each autosave.
+- Simulation API returns `waves` (grouped), `timescale_ps` and `end` in addition to `signals`.
+- Browser test (`tests/browser/undo.test.mjs`) now covers palette placement (undo, earlier history, layout), duplicate names → Check → 図面を整える (one undo step, labels), sync, recolor from another page, waveform grouping/cursor, and compatibility mode (palette, tidy via merge, no duplicated cells, plain draw.io rendering).
+- Not tested: live palette refresh without reload; hosted embed.diagrams.net; whether a user-hidden palette stays hidden.

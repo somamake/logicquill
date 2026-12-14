@@ -126,22 +126,29 @@ def color_clocks(s,page,instances=None):
   o=objects.get(ep);color=a['colors'].get(info['domain'])
   if o is None or not color or manual(o) or not scoped(ep):continue
   if set_style(o.find('mxCell'),{'fillColor':color,'strokeColor':color}):changes.append(f'{ep}: clock pin color -> {color} ({info["domain"]})')
- # Domain labels ("global labels") for implicit connections, stored in the file.
+ # Domain labels ("global labels") for implicit connections, stored in the file. A label is a child
+ # of the instance and names its pin (rtl_for_pin), so copy/paste and palette drops keep it valid.
+ inst_ids={v:k for k,v in owners.items()}
  want={}
  for group,color_for in ((a['pins'],lambda dom:a['colors'].get(dom)),(a['resets'],lambda dom:clocks.RESET_COLOR)):
   for ep,info in group.items():
-   if info['implicit'] and ep in objects and scoped(ep):want[objects[ep].get('id')]=(ep,info['domain'],color_for(info['domain']))
+   if info['implicit'] and ep in objects and scoped(ep):want[(inst_ids[inst_of(ep)],ep.split('.',1)[1])]=(ep,info['domain'],color_for(info['domain']))
+ tags={}
  for o in list(r):
   if o.get('rtl_kind')!='domain_tag':continue
-  ep=endpoints.get(o.get('rtl_for'))
-  if ep is not None and not scoped(ep):continue
-  if o.get('rtl_for') not in want:r.remove(o);changes.append(f'{ep or o.get("rtl_for")}: domain label removed')
- tags={o.get('rtl_for'):o for o in r if o.get('rtl_kind')=='domain_tag'}
- for pid,(ep,dom,color) in want.items():
-  t=tags.get(pid)
+  c=o.find('mxCell');parent=c.get('parent') if c is not None else None;key=(parent,o.get('rtl_for_pin'))
+  name=owners.get(parent);ep=f'{name}.{key[1]}' if name else None
+  if name is not None and not scoped(ep):continue
+  if key not in want or key in tags:r.remove(o);changes.append(f'{ep or o.get("id")}: domain label removed')
+  else:tags[key]=o
+ used={o.get('id') for o in r}
+ for key,(ep,dom,color) in want.items():
+  t=tags.get(key)
   if t is None:
-   pin=objects[ep];pc=pin.find('mxCell');pg=pc.find('mxGeometry')
-   t=E.SubElement(r,'object',id=pid+'.domain',label=dom,rtl_kind='domain_tag',rtl_for=pid);c=E.SubElement(t,'mxCell',vertex='1',parent=pc.get('parent'),style=TAG_STYLE)
+   pin=objects[ep];pc=pin.find('mxCell');pg=pc.find('mxGeometry');tid=pin.get('id')+'.domain';j=2
+   while tid in used:tid=f'{pin.get("id")}.domain{j}';j+=1
+   used.add(tid)
+   t=E.SubElement(r,'object',id=tid,label=dom,rtl_kind='domain_tag',rtl_for_pin=key[1]);c=E.SubElement(t,'mxCell',vertex='1',parent=key[0],style=TAG_STYLE)
    if pg.get('relative')=='1':
     g=E.SubElement(c,'mxGeometry',x=pg.get('x','0'),y=pg.get('y','0'),width='30',height='11',relative='1',**{'as':'geometry'});E.SubElement(g,'mxPoint',x='-15',y='22',**{'as':'offset'})
    else:
@@ -164,15 +171,36 @@ def color_clocks(s,page,instances=None):
     if name in a['colors'] and (o.get('rtl_role')=='clock' or name in a['drivers'].values()) and set_style(c,{'strokeColor':a['colors'][name]}):changes.append(f'top.{name}: clock port color')
  return {'text':replace_page(f,page,r) if changes else s,'count':len(changes),'changes':changes}
 
+def rename_duplicates(s,page):
+ """Give copies (paste, palette drops) the unique names the IR already uses (u_dff -> u_dff_2),
+ by writing rtl_instance; labels use the %rtl_instance% placeholder. The IR does not change."""
+ f=E.fromstring(s);r=root(s,page);owners=index(r)[0];changes=[]
+ for o in r:
+  if o.get('rtl_kind')!='instance':continue
+  name=owners[o.get('id')];old=o.get('rtl_instance') or json.loads(o.get('rtl_data','{}')).get('name')
+  if name==old:continue
+  o.set('rtl_instance',name);data=json.loads(o.get('rtl_data','{}'))
+  if data:data['name']=name;o.set('rtl_data',json.dumps(data))
+  changes.append(f'{old} -> {name}: duplicate instance name renamed')
+ return {'text':replace_page(f,page,r) if changes else s,'count':len(changes),'changes':changes}
+
+def tidy(s,page):
+ """図面を整える: unique instance names, clock colors and domain labels, as one transform."""
+ a=rename_duplicates(s,page);b=color_clocks(a['text'],page)
+ return {'text':b['text'],'count':a['count']+b['count'],'changes':a['changes']+b['changes']}
+
 def check(s,page):
- """Validation errors, stale colors/labels (warnings) and the clock-domain summary."""
+ """Validation errors, things 図面を整える would change (warnings) and the clock-domain summary."""
  d=load(s,page);errors=validate(d)[0];a=clocks.analyze(d);resolved=resolve(d)[0]
- warnings=['表示が古い: '+c+'（クロック色分けで更新）' for c in color_clocks(s,page)['changes']]
+ warnings=['要整理: '+c for c in tidy(s,page)['changes']]
  warnings+=[f'派生クロック: {ep} <- {v["domain"]}' for ep,v in a['pins'].items() if v['derived']]
  domains={}
  for ep,v in a['pins'].items():
   if v['domain']:domains.setdefault(v['domain'],{'color':a['colors'].get(v['domain']),'derived':v['derived'],'pins':[]})['pins'].append(ep)
- return {'errors':errors,'warnings':warnings,'clock_domains':domains,'implicit':sorted(b for n in resolved['nets'] for b in n.get('implicit',[]))}
+ resets={}
+ for ep,v in a['resets'].items():
+  if v['domain']:resets.setdefault(v['domain'],[]).append(ep)
+ return {'errors':errors,'warnings':warnings,'clock_domains':domains,'resets':resets,'implicit':sorted(b for n in resolved['nets'] for b in n.get('implicit',[]))}
 
 def insert(s,page,module):
  if module not in library():raise ValueError('Unknown component')
@@ -183,7 +211,6 @@ def insert(s,page,module):
  for o in src:
   if o.get('id') not in mapping:continue
   q=copy.deepcopy(o);q.set('id',mapping[o.get('id')]);c=cell_of(q);c.set('parent',mapping.get(c.get('parent'),c.get('parent')))
-  if q.get('rtl_for'):q.set('rtl_for',mapping.get(q.get('rtl_for'),q.get('rtl_for')))
   if q.get('rtl_kind')=='instance':
    q.set('rtl_instance',name);g=c.find('mxGeometry');g.set('x',str(100+30*(j-2)));g.set('y',str(100+30*(j-2)))
   r.append(q)
@@ -222,11 +249,17 @@ def sync(s,page,auto=False):
  if load(out,page)!=before:raise ValueError('Symbol update changed logical IR')
  return {'text':out,'count':count}
 
-def custom_library():
+def library_entries():
+ """draw.io library entries (one per component), for the palette and the downloadable library."""
  entries=[]
  for m,meta in library().items():
-  d={'ports':[],'instances':[{'name':'u_'+m,'module':m,'parameters':{},'x':0,'y':0}],'nets':[]};r=root(export(d));model=E.Element('mxGraphModel');model.append(r);entries.append({'xml':E.tostring(model,encoding='unicode'),'w':float(r.find("object[@rtl_kind='instance']/mxCell/mxGeometry").get('width')),'h':float(r.find("object[@rtl_kind='instance']/mxCell/mxGeometry").get('height')),'title':meta['label']})
- return '<mxlibrary>'+json.dumps(entries).replace('&','&amp;').replace('<','&lt;').replace('>','&gt;')+'</mxlibrary>'
+  d={'ports':[],'instances':[{'name':'u_'+m,'module':m,'parameters':{},'x':0,'y':0}],'nets':[]};r=root(export(d));model=E.Element('mxGraphModel');model.append(r)
+  g=r.find("object[@rtl_kind='instance']/mxCell/mxGeometry")
+  entries.append({'xml':E.tostring(model,encoding='unicode'),'w':float(g.get('width')),'h':float(g.get('height')),'title':meta['label']})
+ return entries
+
+def custom_library():
+ return '<mxlibrary>'+json.dumps(library_entries()).replace('&','&amp;').replace('<','&lt;').replace('>','&gt;')+'</mxlibrary>'
 
 def symbol_design(module):
  if module not in library():raise ValueError("Unknown module")

@@ -1,6 +1,6 @@
 import shutil,subprocess,tempfile,re
 from pathlib import Path
-from core.ir import ROOT,active
+from core.ir import ROOT,active,resolve
 from adapters.rtl import generate,rng
 
 def run(d,scenario):
@@ -27,16 +27,47 @@ def run(d,scenario):
   for cmd in [['iverilog','-g2012','-s','tb','-o','sim','top.sv','tb.sv',*files],['vvp','sim']]:
    result=subprocess.run(cmd,cwd=p,capture_output=True,text=True,timeout=15)
    if result.returncode: raise ValueError(result.stderr or result.stdout)
-  vcd=(p/'wave.vcd').read_text();return {'vcd':vcd,'tb':tb,'signals':parse(vcd)}
+  vcd=(p/'wave.vcd').read_text();signals=parse(vcd)
+  return {'vcd':vcd,'tb':tb,'signals':signals,'waves':waves(d,signals),'timescale_ps':timescale_ps(vcd),'end':cycles*period}
 def parse(vcd):
- scope=[]; names={}; events={}; t=0
+ """One entry per declared variable: name (dotted scope path), events [[time, value]], type, width."""
+ scope=[]; decls=[]; events={}; t=0
  for line in vcd.splitlines():
   a=line.strip().split();
   if not a:continue
   if a[0]=='$scope':scope.append(a[2])
   elif a[0]=='$upscope':scope.pop()
-  elif a[0]=='$var':names.setdefault(a[3],[]).append('.'.join(scope+[a[4]]));events.setdefault(a[3],[])
+  elif a[0]=='$var':decls.append(('.'.join(scope+[a[4]]),a[3],a[1],int(a[2])));events.setdefault(a[3],[])
   elif a[0].startswith('#'):t=int(a[0][1:])
   elif a[0][0] in '01xz' and a[0][1:] in events:events[a[0][1:]].append([t,a[0][0]])
   elif a[0][0]=='b' and len(a)==2 and a[1] in events:events[a[1]].append([t,a[0][1:]])
- return [{'name':n,'events':events[k]} for k,ns in names.items() for n in ns]
+ return [{'name':n,'events':events[k],'type':ty,'width':w} for n,k,ty,w in decls]
+
+def timescale_ps(vcd):
+ m=re.search(r'\$timescale\s+(\d+)\s*(s|ms|us|ns|ps|fs)',vcd)
+ if not m:return 1
+ return int(m.group(1))*{'s':10**12,'ms':10**9,'us':10**6,'ns':10**3,'ps':1,'fs':10**-3}[m.group(2)]
+
+def waves(d,signals,prefix='tb.dut.'):
+ """Viewer-ready signals grouped with IR knowledge: top ports first, then internal nets.
+ A net that only mirrors a top port (driven by an input port, or driving an output port) is an alias of
+ that port; instance pins are aliases of the net/port they connect to; parameters are dropped."""
+ r=resolve(d)[0];by={s['name']:s for s in signals if s['type']!='parameter'};out=[];conn={}
+ ports={p['name']:p for p in d['ports']}
+ def alias_port(n):
+  if n['driver'].startswith('top.'):return n['driver'][4:]
+  return next((b[4:] for b in n['sinks'] if b.startswith('top.')),None)
+ for n in r['nets']:
+  shown=alias_port(n) or n['name']
+  for ep in [n['driver']]+n['sinks']:conn[ep]=shown
+ for p in d['ports']:
+  s=by.get(prefix+p['name'])
+  if s:out.append({'name':p['name'],'group':'port','width':s['width'],'events':s['events'],'alias_of':None})
+ for n in r['nets']:
+  s=by.get(prefix+n['name']);a=alias_port(n)
+  if s:out.append({'name':n['name'],'group':'net' if a is None else 'alias','width':s['width'],'events':s['events'],'alias_of':a})
+ known={prefix+x['name'] for x in out}
+ for name,s in by.items():
+  if name in known or not name.startswith(prefix):continue
+  local=name[len(prefix):];out.append({'name':local,'group':'internal','width':s['width'],'events':s['events'],'alias_of':conn.get(local)})
+ return out

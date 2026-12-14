@@ -1,1 +1,106 @@
-<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>RTL Playground v0.7.0</title><style>body{font:14px system-ui;margin:0;color:#17202b;background:#eef1f5}header,section{padding:10px}header{display:flex;gap:8px;align-items:center;flex-wrap:wrap;background:white}button,input,textarea{font:inherit;padding:6px}button{cursor:pointer}iframe{width:100%;height:65vh;border:0;background:white}pre{white-space:pre-wrap;background:white;padding:12px;max-height:35vh;overflow:auto}textarea{width:95%;height:75px}#wave{overflow:auto;background:white}small{color:#555}</style><header><strong>RTL Playground v0.7.0</strong><select id="example"></select><button id="sample">サンプル</button><button id="open">.drawio 読込</button><button id="save">保存</button><button id="lib">RTL部品ライブラリ</button><select id="module"></select><button id="insert">部品追加</button><label>RTL対象 <select id="page"></select></label><button id="sync">外観更新</button><button id="colors">クロック色分け</button><button id="editSymbol">部品形状編集</button><button id="saveSymbol" disabled>形状登録</button><button id="back" disabled>回路に戻る</button><button id="check">Check / IR</button><button id="rtl">RTL生成</button><button id="run">Run Icarus</button><button id="vcd" disabled>VCD保存</button><button id="sv" disabled>RTL保存</button><span id="status">起動中</span><small id="mode"></small><input type="file" id="file" hidden></header><iframe id="editor" title="draw.io editor"></iframe><section><small>入力シナリオ JSON（各サイクルの値。クロックは role=clock のポート、リセットは最初の1サイクルだけ自動でアサート）</small><textarea id="scenario">{"cycles":16,"period":10,"patterns":{"en":[0,1]}}</textarea><div id="wave"></div><pre id="result"></pre></section><script src="app.js"></script></html>
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RTL Playground v0.7.1</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="bar">
+  <div class="brand">
+    <svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><rect x="1" y="1" width="20" height="20" rx="5" fill="#0b5cad"/><path d="M5 15h3V7h3v8h3V7h3" stroke="#fff" stroke-width="1.6" fill="none"/></svg>
+    <strong>RTL Playground</strong><span class="muted small">v0.7.1</span>
+  </div>
+  <div class="seg">
+    <button id="open">開く</button>
+    <button id="save">保存</button>
+    <select id="example" aria-label="サンプルの選択"></select>
+    <button id="sample">サンプルを開く</button>
+  </div>
+  <label class="field">対象ページ <select id="page"></select></label>
+  <div class="spacer"></div>
+  <span id="status" class="status">起動中</span>
+  <span id="mode" class="badge"></span>
+  <div class="sep"></div>
+  <button id="check" class="btn">Check</button>
+  <button id="rtl" class="btn">RTL 生成</button>
+  <button id="run" class="btn primary"><svg width="10" height="12" viewBox="0 0 10 12" aria-hidden="true"><path d="M0 0l10 6-10 6z" fill="#fff"/></svg>シミュレーション実行</button>
+  <input type="file" id="file" hidden>
+</header>
+
+<div id="symbolBar" class="symbolbar" hidden>
+  <span>部品形状編集中: <strong id="symbolName"></strong>　本体のスタイル・サイズ・ピン位置を編集できます（元のピンは削除しないこと）。</span>
+  <button id="saveSymbol" class="btn primary">形状を登録</button>
+  <button id="back" class="btn">回路に戻る</button>
+</div>
+
+<div class="body">
+  <aside class="side">
+    <section>
+      <h2>図面</h2>
+      <div class="grid2">
+        <button id="tidy" class="btn" title="重複した部品名の解消、クロック系統の色と系統ラベルの更新を 1 回の操作で行います">図面を整える</button>
+        <button id="sync" class="btn" title="登録済みの部品形状を反映します">外観更新</button>
+        <button id="lib" class="btn" title="draw.io 用の部品ライブラリ (.xml) を保存します">ライブラリ</button>
+      </div>
+    </section>
+    <section class="grow">
+      <h2>部品</h2>
+      <p class="hint">配置は draw.io 左の「RTL 部品」パレットからドラッグ（またはクリック）</p>
+      <ul id="parts" class="parts"></ul>
+    </section>
+    <section>
+      <h2>クロック系統</h2>
+      <ul id="domains" class="domains"><li class="muted">Check 後に表示</li></ul>
+    </section>
+  </aside>
+
+  <main class="main">
+    <iframe id="editor" title="draw.io エディタ"></iframe>
+    <div id="splitter" class="splitter" role="separator" aria-orientation="horizontal" aria-label="パネルの高さを変更" tabindex="0"><span></span></div>
+    <section id="dock" class="dock" aria-label="結果パネル">
+      <div class="tabs" role="tablist">
+        <button role="tab" data-tab="wave" aria-selected="true">波形</button>
+        <button role="tab" data-tab="check" aria-selected="false">Check <span id="checkBadge" class="pill" hidden></span></button>
+        <button role="tab" data-tab="rtlview" aria-selected="false">RTL</button>
+        <button role="tab" data-tab="scenario" aria-selected="false">シナリオ</button>
+        <div class="spacer"></div>
+        <span id="runInfo" class="muted small"></span>
+      </div>
+      <div id="message" class="message" hidden><span></span><button class="link" aria-label="閉じる">×</button></div>
+
+      <div class="panel" data-panel="wave">
+        <div class="toolbar">
+          <button id="zoomOut" class="btn sm" aria-label="縮小">−</button>
+          <button id="zoomIn" class="btn sm" aria-label="拡大">+</button>
+          <button id="zoomFit" class="btn sm">全体</button>
+          <span class="muted small">カーソル <span id="cursorTime" class="mono">-</span></span>
+          <label class="small"><input type="checkbox" id="showInternal"> 部品内部・別名も表示</label>
+          <div class="spacer"></div>
+          <button id="vcd" class="btn sm" disabled>VCD 保存</button>
+        </div>
+        <div id="wave" class="wave"><p class="muted empty">シミュレーション実行で波形を表示</p></div>
+      </div>
+
+      <div class="panel" data-panel="check" hidden><div id="checkView" class="checkview"><p class="muted empty">Check で検証結果を表示</p></div></div>
+
+      <div class="panel" data-panel="rtlview" hidden>
+        <div class="toolbar"><span class="muted small">生成された top.sv</span><div class="spacer"></div><button id="sv" class="btn sm" disabled>top.sv 保存</button></div>
+        <pre id="rtlText" class="code"><span class="muted">RTL 生成で表示</span></pre>
+        <details class="tbdetails"><summary class="small">直近のテストベンチ</summary><pre id="tbText" class="code"></pre></details>
+      </div>
+
+      <div class="panel" data-panel="scenario" hidden>
+        <div class="scenario">
+          <label for="scenario" class="small muted">入力シナリオ JSON（各サイクルの値）。クロックは rtl_role=clock のポート、リセットは最初の 1 サイクルだけ自動でアサートされます。</label>
+          <textarea id="scenario" spellcheck="false">{"cycles":16,"period":10,"patterns":{"en":[0,1]}}</textarea>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+<div id="dragShield" class="shield" hidden></div>
+<script src="app.js"></script>
+</body>
+</html>
