@@ -1,58 +1,216 @@
-"""Presentation-only symbol templates and user-authored draw.io geometry."""
-import json, re, copy, xml.etree.ElementTree as E
-from core.ir import ROOT, library
-STYLES={'rectangle':'rounded=0;', 'counter':'rounded=0;', 'dff':'rounded=0;', 'comparator':'rounded=0;', 'mux':'shape=trapezoid;direction=south;perimeter=trapezoidPerimeter;', 'and':'shape=mxgraph.electrical.logic_gates.and;', 'or':'shape=mxgraph.electrical.logic_gates.or;', 'not':'shape=triangle;'}
-def style(meta):
- return STYLES.get(meta.get('symbol'),STYLES['rectangle'])+'whiteSpace=wrap;html=0;connectable=0;'
-def dimensions(meta):
- return (140,max(70,24*(max(sum(p['direction']==s and p.get('role') not in ('clock','reset','select') and p['name']!='sel' for p in meta['ports']) for s in ('input','output'))+1)))
+"""Presentation-only symbol templates (ANSI / IEEE Std 91 style) and user-authored draw.io geometry.
+
+Built-in symbols (version builtin-3):
+- Pins are short stubs (shape=line) whose single connection point is the outer tip; pin names are
+  written inside the body. A circle on a pin means inversion (active-low), as in ANSI.
+- Inputs on the left, outputs on the right; the clock is the bottom-most left pin, marked with the
+  dynamic-input triangle inside the body; resets (and MUX select) are on the bottom edge.
+- Gates use draw.io's built-in electrical logic gate shape, NOT is a triangle with a bubble, MUX is a
+  trapezoid. Everything renders in plain draw.io.
+- Grid 10, pin pitch 20: every connection tip lies on the grid when the body does.
+Mirroring (rtl_mirror) swaps left and right (e.g. an inverter in a feedback path pointing left).
+"""
+import json, re, copy, math, hashlib, xml.etree.ElementTree as E
+from core.ir import ROOT, library, active
+
+GRID, PITCH, STUB, BUBBLE = 10, 20, 20, 8
+BUILTIN = 'builtin-3'
+COMMON = 'strokeColor=#000000;fontSize=10;resizable=0;movable=0;rotatable=0;html=0;'
+STUB_STYLES = {
+ 'L': 'shape=line;points=[[0,0.5,0,0,0]];labelPosition=right;verticalLabelPosition=middle;align=left;verticalAlign=middle;spacingLeft=3;',
+ 'R': 'shape=line;points=[[1,0.5,0,0,0]];labelPosition=left;verticalLabelPosition=middle;align=right;verticalAlign=middle;spacingRight=3;',
+ 'B': 'shape=line;direction=south;points=[[0.5,1,0,0,0]];labelPosition=center;verticalLabelPosition=top;align=center;verticalAlign=bottom;spacingBottom=1;',
+}
+DECO = 'connectable=0;movable=0;resizable=0;rotatable=0;editable=0;html=0;'
+BODY = 'whiteSpace=wrap;html=0;connectable=0;fillColor=#ffffff;strokeColor=#000000;fontSize=11;fontStyle=1;'
+SHAPES = {'block': 'rounded=0;verticalAlign=top;spacingTop=2;',
+          'mux': 'shape=trapezoid;direction=south;perimeter=trapezoidPerimeter;size=0.2;',
+          'not': 'shape=triangle;direction=east;perimeter=trianglePerimeter;'}
+
+def stub_style(side, clock=False):
+ s = STUB_STYLES[side] + 'fillColor=none;' + COMMON
+ return s.replace('spacingLeft=3', 'spacingLeft=11') if clock else s
+
+def params_of(meta, inst_params):
+ return {**meta.get('parameters', {}), **(inst_params or {})}
+
+def shown_parameters(meta, inst_params):
+ """Parameters written under the symbol: those that differ from the default, plus the ones that
+ define what the part does (component.json display_parameters, e.g. the comparator's VALUE)."""
+ ps = params_of(meta, inst_params); keep = set(meta.get('display_parameters', []))
+ return {k: v for k, v in ps.items() if k in keep or v != meta['parameters'][k]}
+
+def params_text(meta, inst_params):
+ return ' '.join(f'{k}={v}' for k, v in shown_parameters(meta, inst_params).items())
+
+def pin_label(meta, port, inst_params):
+ """Label template from component.json pin_labels (%PARAM% replaced), default: the port name."""
+ t = meta.get('pin_labels', {}).get(port['name'], port['name'])
+ ps = params_of(meta, inst_params)
+ return re.sub(r'%([A-Za-z_][A-Za-z0-9_]*)%', lambda m: str(ps.get(m.group(1), m.group(0))), t), t
+
+def sides(meta):
+ """(left, bottom, right) port lists. Clock is the last (bottom-most) left pin."""
+ forced = meta.get('pin_sides', {})
+ left, bottom, right, clocks = [], [], [], []
+ for p in meta['ports']:
+  side = forced.get(p['name'])
+  if side == 'bottom' or (side is None and p.get('role') == 'reset'): bottom.append(p)
+  elif p['direction'] == 'output': right.append(p)
+  elif p.get('role') == 'clock': clocks.append(p)
+  else: left.append(p)
+ return left + clocks, bottom, right
+
+def builtin(meta, inst_params=None, mirror=False):
+ """Symbol spec: {'body':{style,w,h,label}, 'pins':[{pin,label,template,x,y,w,h,style}], 'decors':[{decor,pin,label,x,y,w,h,style,placeholders}]}.
+ Coordinates are relative to the body's top-left corner."""
+ kind = meta.get('symbol', 'block'); left, bottom, right = sides(meta)
+ pins, decors = [], []
+ def pin(p, side, x, y, w, h):
+  label, template = pin_label(meta, p, inst_params)
+  if kind in ('gate', 'not') or meta.get('pin_labels', {}).get(p['name']) == '': label = template = ''
+  pins.append({'pin': p['name'], 'label': label, 'template': template if '%' in template else None, 'x': x, 'y': y, 'w': w, 'h': h,
+               'style': stub_style(side, p.get('role') == 'clock' and side == 'L')})
+  if p.get('role') == 'clock' and side == 'L':
+   decors.append({'decor': 'dyn', 'pin': p['name'], 'label': '', 'x': 0, 'y': y - 1, 'w': 8, 'h': 12,
+                  'style': 'shape=triangle;direction=east;fillColor=none;' + COMMON + DECO})
+  if p['direction'] == 'input' and (active(p) == 'low' if p.get('role') == 'reset' else p.get('active') == 'low'):
+   bx, by = (x + w - BUBBLE, y + h / 2 - BUBBLE / 2) if side == 'L' else (x + w / 2 - BUBBLE / 2, y)
+   decors.append({'decor': 'neg', 'pin': p['name'], 'label': '', 'x': bx, 'y': by, 'w': BUBBLE, 'h': BUBBLE,
+                  'style': 'ellipse;fillColor=#ffffff;' + COMMON + DECO})
+ if kind == 'gate':
+  g = meta.get('gate', {}); n = len(left); W, H = 100, max(2, n) * PITCH
+  body = {'style': f'shape=mxgraph.electrical.logic_gates.logic_gate;operation={g.get("operation", "and")};negating={1 if g.get("negating") else 0};numInputs={max(2, n)};' + BODY, 'w': W, 'h': H, 'label': ''}
+  # The gate shape draws its own leads (0..20% and 80..100% of the width); the pin stubs lie on them.
+  for i, p in enumerate(left): pin(p, 'L', 0, (i + 0.5) * H / max(2, n) - 5, STUB, 10)
+  for p in right: pin(p, 'R', W - STUB, H / 2 - 5, STUB, 10)
+ elif kind == 'not':
+  W, H = 40, 40; body = {'style': SHAPES['not'] + BODY, 'w': W, 'h': H, 'label': ''}
+  for p in left: pin(p, 'L', -STUB, H / 2 - 5, STUB, 10)
+  decors.append({'decor': 'bubble', 'pin': None, 'label': '', 'x': W, 'y': H / 2 - BUBBLE / 2, 'w': BUBBLE, 'h': BUBBLE, 'style': 'ellipse;fillColor=#ffffff;' + COMMON + DECO})
+  tip = GRID * math.ceil((W + BUBBLE + GRID) / GRID)  # output tip on the grid
+  for p in right: pin(p, 'R', W + BUBBLE, H / 2 - 5, tip - W - BUBBLE, 10)
+ elif kind == 'mux':
+  W, H = 40, 80; body = {'style': SHAPES['mux'] + BODY, 'w': W, 'h': H, 'label': ''}
+  ys = [20, 60] if len(left) == 2 else [PITCH * (i + 1) for i in range(len(left))]
+  for p, y in zip(left, ys): pin(p, 'L', -STUB, y - 5, STUB, 10)
+  for p in right: pin(p, 'R', W, H / 2 - 5, STUB, 10)
+  for p in bottom: pin(p, 'B', W / 2 - 5, H - 8, 10, STUB + 8)
+ else:
+  qual = meta.get('qualifier', '')
+  n = max(len(left), len(right), 1); H = PITCH * (n + 1)
+  labels = [pin_label(meta, p, inst_params)[0] for p in left + right]
+  need = len(qual) * 8 + 2 * 7 * max([len(x) for x in labels] or [0]) + 16
+  W = max(80, 2 * GRID * math.ceil(need / (2 * GRID)))
+  body = {'style': SHAPES['block'] + BODY, 'w': W, 'h': H, 'label': qual}
+  for i, p in enumerate(left): pin(p, 'L', -STUB, (H - PITCH if p.get('role') == 'clock' else PITCH * (i + 1)) - 5, STUB, 10)
+  for i, p in enumerate(right): pin(p, 'R', W, PITCH * (i + 1) - 5, STUB, 10)
+  for i, p in enumerate(bottom): pin(p, 'B', W - PITCH * (i + 1) - 5, H, 10, STUB)
+ W, H = body['w'], body['h']
+ decors.append({'decor': 'name', 'pin': None, 'label': '%rtl_instance%', 'placeholders': '1', 'x': 0, 'y': -16, 'w': max(W, 60), 'h': 14,
+                'style': 'text;align=left;verticalAlign=bottom;fontSize=10;' + DECO})
+ decors.append(params_decor(meta, inst_params, H))
+ spec = {'body': body, 'pins': pins, 'decors': [d for d in decors if d]}
+ return mirror_spec(spec) if mirror else spec
+
+def params_decor(meta, inst_params, h):
+ text = params_text(meta, inst_params)
+ if not text: return None
+ return {'decor': 'params', 'pin': None, 'label': text, 'x': 0, 'y': h + 2, 'w': 120, 'h': 12,
+         'style': 'text;align=left;verticalAlign=top;fontSize=9;fontColor=#555555;' + DECO}
+
+SWAP = {'left': 'right', 'right': 'left', 'east': 'west', 'west': 'east'}
+def mirror_style(style, body=False):
+ """Left/right mirror of a style: connection points, label side/alignment/spacing, triangle direction."""
+ parts = [x for x in (style or '').split(';') if x]; out = []; shape = next((x[6:] for x in parts if x.startswith('shape=')), '')
+ for x in parts:
+  k, _, v = x.partition('=')
+  if k == 'points':
+   v = json.dumps([[round(1 - q[0], 6), *q[1:]] for q in json.loads(v)], separators=(',', ':'))
+  elif k in ('labelPosition', 'align') or (k == 'direction' and shape == 'triangle'): v = SWAP.get(v, v)
+  elif k in ('spacingLeft', 'spacingRight'): k = 'spacingRight' if k == 'spacingLeft' else 'spacingLeft'
+  elif k == 'flipH': continue
+  out.append(f'{k}={v}' if _ == '=' else k)
+ if body and shape != 'triangle' and 'flipH=1' not in (style or ''): out.append('flipH=1')
+ return ';'.join(out) + ';'
+
+def mirror_spec(spec):
+ s = copy.deepcopy(spec); W = s['body']['w']
+ s['body']['style'] = mirror_style(s['body']['style'], body=True)
+ for c in s['pins'] + s['decors']:
+  if c.get('decor') in ('name', 'params'): continue
+  c['x'] = W - c['x'] - c['w']; c['style'] = mirror_style(c['style'])
+ return s
+
 def custom_path(module):
- if module not in library():raise ValueError('Unknown component')
- return ROOT/'components'/module/'symbol.xml'
-def register(module,xml):
- from adapters.drawio import root
- r=root(xml); meta=library()[module]; objects={o.get('id'):o for o in r if o.tag=='object'}
- bodies=[o for o in objects.values() if o.get('rtl_kind')=='instance']
- if len(bodies)!=1 or json.loads(bodies[0].get('rtl_data'))['module']!=module:raise ValueError('Use the generated symbol editor: exactly one matching component required')
- body=bodies[0]; bid=body.get('id'); pins=[]; allowed={bid}
- for o in r:
-  c=o.find('mxCell') if o.tag!='mxCell' else o
-  if c is None:continue
-  if c.get('edge')=='1':raise ValueError('Symbol must not contain wires')
-  if c.get('parent')==bid and o.get('rtl_kind')=='pin':pins.append(o.get('rtl_pin'));allowed.add(o.get('id'))
- if sorted(pins)!=sorted(p['name'] for p in meta['ports']):raise ValueError('All original RTL pins must be retained exactly once')
- # Keep only body and its descendants; reject unrelated shapes instead of silently dropping them.
- changed=True
+ if module not in library(): raise ValueError('Unknown component')
+ return ROOT / 'components' / module / 'symbol.xml'
+
+def custom_spec(module):
+ """Spec from a registered symbol.xml (None if not registered)."""
+ path = custom_path(module)
+ if not path.exists(): return None
+ r = E.parse(path).getroot().find('root')
+ body = next(o for o in r if o.get('rtl_kind') == 'instance'); bid = body.get('id'); bc = body.find('mxCell'); bg = bc.find('mxGeometry')
+ spec = {'body': {'style': bc.get('style', ''), 'w': float(bg.get('width', '100')), 'h': float(bg.get('height', '60')), 'label': None}, 'pins': [], 'decors': [], 'raw': []}
+ children = {bid}; changed = True
  while changed:
-  changed=False
+  changed = False
   for o in r:
-   c=o if o.tag=='mxCell' else o.find('mxCell')
-   if c is not None and c.get('parent') in allowed and o.get('id') not in allowed:allowed.add(o.get('id'));changed=True
- if any(o.get('id') not in allowed|{'0','1'} for o in r):raise ValueError('Group decorations inside the component, not beside it')
- # Convention (IEC 60617): clock inputs are drawn as a dynamic-input triangle.
- roles={p['name']:p.get('role') for p in meta['ports']}
- warnings=[f"clock pin {o.get('rtl_pin')} is not a triangle (shape=triangle)" for o in r if o.get('rtl_kind')=='pin' and roles.get(o.get('rtl_pin'))=='clock' and 'shape=triangle' not in (o.find('mxCell').get('style') or '')]
- model=E.Element('mxGraphModel');model.append(copy.deepcopy(r));custom_path(module).write_text(E.tostring(model,encoding='unicode'));return {'module':module,'saved':True,'warnings':warnings}
-def apply(r,module,name,src=None):
- """Apply symbol geometry/styles to instance `name` in root r. src: symbol root (default: custom symbol.xml)."""
- if src is None:
-  path=custom_path(module)
-  if not path.exists():return
-  src=E.parse(path).getroot().find('root')
- source=src; body=next(o for o in source if o.get('rtl_kind')=='instance'); bid=body.get('id'); dest=next(o for o in r if o.get('id')==name); dc=dest.find('mxCell'); sc=body.find('mxCell');dc.set('style',sc.get('style',''));dg=dc.find('mxGeometry');sg=sc.find('mxGeometry')
- for k in ('width','height'):dg.set(k,sg.get(k,'100'))
- mapping={bid:name}; existing={o.get('rtl_pin'):o for o in r if o.get('rtl_kind')=='pin' and o.find('mxCell').get('parent')==name}
- for o in source:
-  if o.get('rtl_kind')=='pin' and o.get('rtl_pin') in existing:
-   target=existing[o.get('rtl_pin')];mapping[o.get('id')]=target.get('id');tc=target.find('mxCell');oc=o.find('mxCell');tc.set('style',oc.get('style',''));tc.remove(tc.find('mxGeometry'));tc.append(copy.deepcopy(oc.find('mxGeometry')))
- for j,o in enumerate(source):
-  if o.get('id') not in mapping and o.get('id') not in ('0','1'):mapping[o.get('id')]=name+'.decor'+str(j)
- for o in source:
-  if o.get('id') in ('0','1',bid) or o.get('rtl_kind') in ('pin','domain_tag'):continue
-  q=copy.deepcopy(o);q.set('id',mapping[o.get('id')]);c=q if q.tag=='mxCell' else q.find('mxCell');c.set('parent',mapping[c.get('parent')]);c.set('connectable','0');r.append(q)
+   c = o if o.tag == 'mxCell' else o.find('mxCell')
+   if c is not None and c.get('parent') in children and o.get('id') not in children: children.add(o.get('id')); changed = True
+ for o in r:
+  if o.get('id') in (bid, '0', '1') or o.get('id') not in children or o.get('rtl_kind') == 'domain_tag': continue
+  c = o if o.tag == 'mxCell' else o.find('mxCell')
+  if o.get('rtl_kind') == 'pin':
+   g = c.find('mxGeometry')
+   spec['pins'].append({'pin': o.get('rtl_pin'), 'label': o.get('label', c.get('value', '')), 'template': o.get('rtl_label'), 'style': c.get('style', ''), 'geometry': copy.deepcopy(g),
+                        'x': float(g.get('x', '0')), 'y': float(g.get('y', '0')), 'w': float(g.get('width', '10')), 'h': float(g.get('height', '10'))})
+  else: spec['raw'].append(o)
+ spec['bid'] = bid
+ return spec
 
+def spec_for(meta, module, inst_params=None, mirror=False):
+ s = custom_spec(module)
+ if s is None: return builtin(meta, inst_params, mirror)
+ s['decors'] = [d for d in [params_decor(meta, inst_params, s['body']['h'])] if d]
+ return mirror_spec(s) if mirror else s
 
-def version(module):
- import hashlib
- p=custom_path(module)
- return hashlib.sha256(p.read_bytes()).hexdigest()[:12] if p.exists() else "builtin-2"
+def register(module, xml):
+ from adapters.drawio import root
+ r = root(xml); meta = library()[module]; objects = {o.get('id'): o for o in r if o.tag == 'object'}
+ bodies = [o for o in objects.values() if o.get('rtl_kind') == 'instance']
+ if len(bodies) != 1 or (bodies[0].get('rtl_module') or json.loads(bodies[0].get('rtl_data', '{}')).get('module')) != module:
+  raise ValueError('Use the generated symbol editor: exactly one matching component required')
+ body = bodies[0]; bid = body.get('id'); pins = []; allowed = {bid}
+ for o in r:
+  c = o.find('mxCell') if o.tag != 'mxCell' else o
+  if c is None: continue
+  if c.get('edge') == '1': raise ValueError('Symbol must not contain wires')
+  if c.get('parent') == bid and o.get('rtl_kind') == 'pin': pins.append(o.get('rtl_pin')); allowed.add(o.get('id'))
+ if sorted(pins) != sorted(p['name'] for p in meta['ports']): raise ValueError('All original RTL pins must be retained exactly once')
+ # Keep only body and its descendants; reject unrelated shapes instead of silently dropping them.
+ changed = True
+ while changed:
+  changed = False
+  for o in r:
+   c = o if o.tag == 'mxCell' else o.find('mxCell')
+   if c is not None and c.get('parent') in allowed and o.get('id') not in allowed: allowed.add(o.get('id')); changed = True
+ if any(o.get('id') not in allowed | {'0', '1'} for o in r): raise ValueError('Group decorations inside the component, not beside it')
+ # Conventions (ANSI / IEEE 91): a circle on a pin means inversion; the clock carries the
+ # dynamic-input triangle; a pin needs one fixed connection point (its tip).
+ roles = {p['name']: p.get('role') for p in meta['ports']}; warnings = []
+ dyn = {o.get('rtl_for_pin') for o in r if o.get('rtl_kind') == 'decor' and o.get('rtl_decor') == 'dyn'}
+ for o in r:
+  if o.get('rtl_kind') != 'pin': continue
+  st = o.find('mxCell').get('style') or ''; n = o.get('rtl_pin')
+  if 'ellipse' in st: warnings.append(f'pin {n} is drawn as a circle, which means inversion in ANSI; use a stub (shape=line)')
+  if 'points=' not in st: warnings.append(f'pin {n} has no fixed connection point (points=...)')
+  if roles.get(n) == 'clock' and n not in dyn and 'shape=triangle' not in st: warnings.append(f'clock pin {n} has no dynamic-input triangle')
+ model = E.Element('mxGraphModel'); model.append(copy.deepcopy(r)); custom_path(module).write_text(E.tostring(model, encoding='unicode'))
+ return {'module': module, 'saved': True, 'warnings': warnings}
+
+def version(module, mirror=False):
+ p = custom_path(module)
+ v = hashlib.sha256(p.read_bytes()).hexdigest()[:12] if p.exists() else BUILTIN
+ return v + ('-m' if mirror else '')

@@ -2,7 +2,14 @@
   "module": "dff",
   "version": "0.1.0",
   "label": "DFF",
-  "symbol": "dff",
+  "symbol": "block",
+  "qualifier": "",
+  "pin_labels": {
+    "d": "D",
+    "clk": "C",
+    "rst_n": "R",
+    "q": "Q"
+  },
   "parameters": {
     "WIDTH": 1
   },

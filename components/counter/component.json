@@ -2,7 +2,14 @@
   "module": "counter",
   "version": "0.1.0",
   "label": "Counter",
-  "symbol": "counter",
+  "symbol": "block",
+  "qualifier": "CTR",
+  "pin_labels": {
+    "en": "EN",
+    "clk": "C",
+    "rst_n": "R",
+    "q": "Q"
+  },
   "parameters": {
     "WIDTH": 3
   },

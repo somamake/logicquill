@@ -3,6 +3,15 @@
   "version": "0.1.0",
   "label": "MUX",
   "symbol": "mux",
+  "pin_labels": {
+    "a": "0",
+    "b": "1",
+    "sel": "",
+    "q": ""
+  },
+  "pin_sides": {
+    "sel": "bottom"
+  },
   "parameters": {
     "WIDTH": 1
   },

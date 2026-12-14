@@ -1,4 +1,4 @@
-# RTL Playground v0.7.1 — draw.io Embed prototype
+# RTL Playground v0.8.0 — draw.io Embed prototype
 
 Python 3.9+ / browser. `sudo apt install iverilog` (simulation only), then `python3 server.py`, open http://127.0.0.1:8765. Default editor is hosted at https://embed.diagrams.net/ and requires internet. Do not use confidential circuits with this default. For a separately installed local draw.io web server, pass `?editor=http%3A%2F%2Flocalhost%3A8080%2F` (local deployment and offline behavior not tested).
 
@@ -55,3 +55,19 @@ Principle: everything a designer needs to read is stored in the .drawio file and
 - Simulation API returns `waves` (grouped), `timescale_ps` and `end` in addition to `signals`.
 - Browser test (`tests/browser/undo.test.mjs`) now covers palette placement (undo, earlier history, layout), duplicate names → Check → 図面を整える (one undo step, labels), sync, recolor from another page, waveform grouping/cursor, and compatibility mode (palette, tidy via merge, no duplicated cells, plain draw.io rendering).
 - Not tested: live palette refresh without reload; hosted embed.diagrams.net; whether a user-hidden palette stays hidden.
+
+## v0.8.0: ANSI schematic conventions
+Decisions are recorded in `docs/schematic-conventions.md`. Everything is stored in the .drawio file and drawn with draw.io's built-in shapes, so plain draw.io shows the same schematic.
+
+- **Pins are short stubs** (`shape=line`) with one fixed connection point at the tip (`points=[[..]]`); pin names (D, Q, EN, R, …) are written inside the body. A circle on a pin means inversion: active-low inputs (e.g. `rst_n`, from `rtl_active`/`active`/`_n`) get a bubble. Built-in symbol version `builtin-3`; 外観更新 migrates older diagrams (pin ids kept, wire ends re-attached to the new tips, IR unchanged, one undo step).
+- **Layout:** inputs left, outputs right; the clock is the bottom-most left pin with the dynamic-input triangle (▷) inside the body; resets (and the MUX select) on the bottom edge. Grid 10, pin pitch 20: pin tips are on the grid.
+- **Shapes:** AND/OR/XOR/NAND/NOR/XNOR use draw.io's electrical logic gate shape; NOT is a triangle with a bubble; MUX a trapezoid (inputs 0/1); others are rectangles with a qualifier (CTR, COMP). Instance name above the part (`%rtl_instance%` placeholder, resolved by draw.io from the part); parameters below it, only those that differ from the default plus the ones that define the function (`display_parameters`, e.g. COMP's `VALUE`). Presentation data lives in `component.json` (`symbol`, `qualifier`, `pin_labels`, `pin_sides`, `display_parameters`, `gate`).
+- **Mirroring:** `rtl_mirror=1` on a part (IR: `"mirror": true`, a layout hint like x/y) swaps left and right (the ripple example's feedback inverters point left). Check asks for 外観更新, which redraws it.
+- **Top ports** are pentagon flags pointing in the signal direction; buses show their range (`count[2:0]`).
+- **Wires:** no arrowheads (also the default for wires the user draws, set through the embed `configure` action); wire ends sit on pin tips (a wire dropped on the middle of a stub is re-attached by 図面を整える). Buses are thick with a slash and the bit width near the driver.
+- **Net names** are shown once, at the driver end just above the wire, as a label cell attached to the wire. A name typed on any wire of the net becomes the net name; 図面を整える moves it to the driver; different names on one net are reported by Check (the first is used). Automatically numbered nets (`net_N`) are not drawn.
+- **Junction dots** (図面を整える): placed where wires of one net meet in a T, computed from the routes draw.io actually draws (the bridge plugin's `routes` op). The pass that follows the re-routed wires is folded into the same undo step. Compatibility mode (no plugin) cannot read routes: dots are not updated there, and the status line says so.
+- **New components** `and2`, `or2`, `xor2`, `nand2`, `nor2`, `xnor2` (parameter WIDTH, bitwise). Unit tests run each gate and `inv` on Icarus (exhaustive 1-bit truth table plus a 4-bit vector, `tests/test_v080.py`). Verification status in component.json is still `not_run`.
+- Registering a custom symbol warns about circle pins (inversion), pins without a fixed connection point and a clock without the triangle. A registered symbol's own size is used by 外観更新 (earlier versions kept the placed size).
+- Tests: `tests/test_v080.py`; the browser test now also covers wires drawn with the mouse (tips, no arrowhead), placeholder names, junction dots with undo/redo, and plain draw.io rendering of the new symbols.
+- Not done: VCC/GND symbols, unconnected-pin marks, off-page connectors; draw.io still routes wires through blocks; junction dots in compatibility mode.

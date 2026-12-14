@@ -1,4 +1,5 @@
-// Browser acceptance test (v0.6.2 undo preservation, v0.7.1 palette placement and 図面を整える).
+// Browser acceptance test (v0.6.2 undo preservation, v0.7.1 palette placement and 図面を整える,
+// v0.8.0 ANSI symbols: stub pins, user-drawn wires, junction dots, placeholders, plain draw.io rendering).
 // Requires: RTL_DRAWIO_DIR = unpacked draw.io webapp (e.g. draw.war of jgraph/drawio), and
 //   npm install --prefix tests/browser && npx --prefix tests/browser playwright install chromium
 // Run: RTL_DRAWIO_DIR=/path/to/drawio node tests/browser/undo.test.mjs
@@ -50,7 +51,7 @@ async function open(query = '') {
     g.moveCells([m.getCell('annot1')], 0, 20);
     g.zoomTo(1.5); __ui.diagramContainer.scrollLeft = 120; __ui.diagramContainer.scrollTop = 80;
   });
-  await page.waitForFunction(() => /id="u_cnt"[\s\S]*?x="200"/.test(xml) && xml.includes('x="330"') && xml.includes('y="320"'), null, { timeout: 30000 });
+  await page.waitForFunction(() => /id="u_cnt"[\s\S]*?x="220"/.test(xml) && xml.includes('x="330"') && xml.includes('y="320"'), null, { timeout: 30000 });
   return { page, frame, downloads };
 }
 const state = frame => frame.evaluate(() => {
@@ -64,13 +65,13 @@ const state = frame => frame.evaluate(() => {
 });
 const act = async (f, p, n, times = 1) => { for (let i = 0; i < times; i++) await f.evaluate(n => __ui.actions.get(n).funct(), n); await p.waitForTimeout(300); };
 const ir = (page, logical) => page.evaluate(async logical => { const d = await api('import', { text: xml, page: page() }); if (logical) for (const o of [...d.ports, ...d.instances]) { delete o.x; delete o.y; } return d; }, logical);
-// The RTL parts palette registered through the embed "configure" action (order = /api/library: EQ, Counter, DFF, NOT, MUX).
+// The RTL parts palette registered through the embed "configure" action (order = /api/library, alphabetical by module).
 const paletteItems = frame => frame.evaluate(() => { const t = [...document.querySelectorAll('.geSidebarContainer .geTitle')].find(t => /RTL 部品/.test(t.textContent)); return t ? t.nextElementSibling.querySelectorAll('.geItem').length : -1; });
 async function clickPalette(frame, page, idx) {
   const h = await frame.evaluateHandle(i => { const t = [...document.querySelectorAll('.geSidebarContainer .geTitle')].find(t => /RTL 部品/.test(t.textContent)); if (t.nextElementSibling.style.display == 'none') t.click(); return t.nextElementSibling.querySelectorAll('.geItem')[i]; }, idx);
   await h.asElement().click(); await page.waitForTimeout(800);
 }
-const DFF = 2, EQ = 0;
+let DFF, EQ, NPARTS;  // palette indexes, set from /api/library
 const tidy = async page => { await page.evaluate(() => { document.getElementById('status').textContent = ''; }); await page.click('#tidy'); await page.waitForFunction(() => document.getElementById('status').textContent.startsWith('図面を整える'), null, { timeout: 30000 }); return page.textContent('#status'); };
 const memoKept = page => page.evaluate(() => xml.includes('memo note') && xml.includes('annotation'));
 
@@ -80,8 +81,10 @@ try {
   const { page, frame, downloads } = await open();
   await page.waitForFunction(() => document.getElementById('mode').textContent.includes('Undo対応'), null, { timeout: 30000 });
   check('plugin mode active', true);
-  check('palette: RTL parts palette has every component', await paletteItems(frame) === 5, await paletteItems(frame));
-  check('outer add-part UI removed', await page.evaluate(() => !document.getElementById('insert') && !document.getElementById('module') && document.querySelectorAll('#parts li').length === 5));
+  const mods = await page.evaluate(async () => Object.keys(await api('library')));
+  NPARTS = mods.length; DFF = mods.indexOf('dff'); EQ = mods.indexOf('comparator');
+  check('palette: RTL parts palette has every component (incl. gates)', await paletteItems(frame) === NPARTS && mods.includes('nand2'), await paletteItems(frame));
+  check('outer add-part UI removed', await page.evaluate(n => !document.getElementById('insert') && !document.getElementById('module') && document.querySelectorAll('#parts li').length === n, NPARTS));
   const s0 = await state(frame), ir0 = await ir(page, false);
 
   // Palette placement is a native draw.io edit: one undo step, nothing else changes.
@@ -98,7 +101,7 @@ try {
   check('palette: undo removes only the placed part', eq(u.insts, s0.insts) && eq(u.ucnt, s0.ucnt) && eq(u.points, s0.points));
   await act(frame, page, 'undo', 3);
   u = await state(frame);
-  check('palette: earlier user edits still undoable', u.next === s0.next - 3 && u.ucnt[0] === 160 && u.points.length === 0 && u.annot[1] === 300, JSON.stringify(u));
+  check('palette: earlier user edits still undoable', u.next === s0.next - 3 && u.ucnt[0] === 180 && u.points.length === 0 && u.annot[1] === 300, JSON.stringify(u));
   await act(frame, page, 'redo', 4);
   u = await state(frame);
   check('palette: redo restores all', eq(u.insts, s1.insts) && eq(u.ucnt, s0.ucnt) && u.next === s1.next);
@@ -126,6 +129,28 @@ try {
   check('tidy: no-op adds no undo step', (await tidy(page)) === '図面を整える: 変更なし' && (await state(frame)).next === d1.next);
   await page.waitForFunction(() => !document.getElementById('checkView').textContent.includes('要整理'), null, { timeout: 10000 });
   check('tidy: Check has nothing left to tidy', true);
+  // The instance-name label is a %rtl_instance% placeholder resolved from the part (draw.io looks up ancestors).
+  const shownNames = await frame.evaluate(() => { const g = __ui.editor.graph; return Object.values(g.model.cells).filter(c => c.value && c.value.getAttribute && c.value.getAttribute('rtl_decor') === 'name').map(c => g.getLabel(c)).sort(); });
+  check('placeholder: instance names rendered from the part', eq(shownNames, [...d1.insts].sort()), JSON.stringify(shownNames));
+
+  // A wire the user draws: drag from the tip of u_dff.q to the tip of u_dff_2.d (real mouse events).
+  const fbox = await page.locator('#editor').boundingBox();
+  const scr = (x, y) => frame.evaluate(([x, y]) => { const g = __ui.editor.graph, r = g.container.getBoundingClientRect(), t = g.view.translate, sc = g.view.scale; return [r.left + (x + t.x) * sc - g.container.scrollLeft, r.top + (y + t.y) * sc - g.container.scrollTop]; }, [x, y]);
+  const tipOf = name => frame.evaluate(n => { const g = __ui.editor.graph, m = g.model; const c = Object.values(m.cells).find(c => c.value && c.value.getAttribute && c.value.getAttribute('rtl_pin') === n.split('.')[1] && c.parent.value && c.parent.value.getAttribute && c.parent.value.getAttribute('rtl_instance') === n.split('.')[0]);
+    const p = c.parent.geometry, q = c.geometry, pt = JSON.parse(/points=([^;]+)/.exec(c.style)[1])[0]; return [p.x + q.x + pt[0] * q.width, p.y + q.y + pt[1] * q.height]; }, name);
+  await frame.evaluate(() => { const g = __ui.editor.graph; g.zoomTo(1); const b = g.getGraphBounds(); g.container.scrollLeft = b.x - 40; g.container.scrollTop = b.y - 40; });
+  await page.waitForTimeout(300);
+  const [ax, ay] = await scr(...await tipOf('u_dff.q')), [bx, by] = await scr(...await tipOf('u_dff_2.d'));
+  const w0 = await state(frame);
+  await page.mouse.move(fbox.x + ax - 30, fbox.y + ay - 30); await page.mouse.move(fbox.x + ax, fbox.y + ay, { steps: 5 }); await page.waitForTimeout(400);
+  await page.mouse.down(); await page.mouse.move(fbox.x + (ax + bx) / 2, fbox.y + (ay + by) / 2 + 15, { steps: 8 }); await page.mouse.move(fbox.x + bx, fbox.y + by, { steps: 8 }); await page.waitForTimeout(400); await page.mouse.up(); await page.waitForTimeout(800);
+  const drawn = await frame.evaluate(() => { const m = __ui.editor.graph.model; const e = Object.values(m.cells).find(c => c.edge && !(c.value && c.value.getAttribute && c.value.getAttribute('rtl_kind'))); return e && { id: e.id, src: e.source && e.source.value.getAttribute('rtl_pin'), tgt: e.target && e.target.value.getAttribute('rtl_pin'), style: e.style }; });
+  check('user wire: connects stub tips', drawn && drawn.src === 'q' && drawn.tgt === 'd' && /exitX=1;/.test(drawn.style) && /entryX=0;/.test(drawn.style), JSON.stringify(drawn));
+  check('user wire: no arrowhead (configured default edge style)', drawn && /endArrow=none/.test(drawn.style), JSON.stringify(drawn));
+  await page.waitForFunction(id => xml.includes('id="' + id + '"'), drawn && drawn.id, { timeout: 10000 });
+  check('user wire: unnamed net gets no visible name', (await tidy(page)) === '図面を整える: 変更なし');
+  await act(frame, page, 'undo');
+  check('user wire: undo removes it', (await state(frame)).next === w0.next);
 
   // Symbol update: register a custom counter symbol on the (temp copy) server, then 外観更新.
   const reg = await page.evaluate(async () => {
@@ -145,10 +170,11 @@ try {
   await page.waitForFunction(() => document.getElementById('status').textContent.startsWith('外観更新:'), null, { timeout: 30000 });
   check('sync: count', (await page.textContent('#status')) === '外観更新: 1', await page.textContent('#status'));
   const s3 = await state(frame);
-  check('sync: one new undo step', s3.hist === s2.hist + 1 && s3.next === s2.next + 1);
+  check('sync: one new undo step', s3.next === s2.next + 1 && s3.hist === s3.next, JSON.stringify([s2.hist, s2.next, s3.hist, s3.next]));
   check('sync: style updated', s3.style.includes('fillColor=#ffeeaa'));
-  check('sync: instance position/size kept', eq(s3.ucnt, s2.ucnt));
-  check('sync: port IDs kept (+ decoration)', eq(s3.pins.filter(p => !p.includes('.decor')), s2.pins) && s3.pins.some(p => p.includes('.decor')), JSON.stringify([s2.pins, s3.pins]));
+  check('sync: instance position kept, size from the symbol', eq(s3.ucnt.slice(0, 2), s2.ucnt.slice(0, 2)) && s3.ucnt[2] === 160, JSON.stringify([s2.ucnt, s3.ucnt]));
+  const plainIds = ps => ps.filter(p => !p.includes('.decor'));
+  check('sync: port IDs kept (+ decoration)', eq(plainIds(s3.pins), plainIds(s2.pins)) && s3.pins.some(p => /\.decor\d/.test(p)), JSON.stringify([s2.pins, s3.pins]));
   check('sync: wire waypoint kept', eq(s3.points, s2.points));
   check('sync: page, zoom, scroll, other page kept', s3.page === s2.page && s3.scale === s2.scale && eq(s3.scroll, s2.scroll) && eq(s3.pages, s2.pages) && await memoKept(page));
   check('sync: IR identical before/after', eq(await ir(page, false), ir2));
@@ -165,10 +191,10 @@ try {
 
   // Clock colors: a user recolors a clock pin while the Memo page is shown; Check reports it;
   // 図面を整える shows the RTL page and restores the color (page switch + one edit).
-  const pinFill = () => frame.evaluate(() => { const s = __ui.editor.graph.model.getCell('u_ff.clk').style; return /fillColor=([^;]+)/.exec(s)[1]; });
+  const pinFill = () => frame.evaluate(() => { const s = __ui.editor.graph.model.getCell('u_ff.clk').style; return /strokeColor=([^;]+)/.exec(s)[1]; });
   const domainColor = await pinFill();
-  await frame.evaluate(() => { const g = __ui.editor.graph; g.setCellStyles('fillColor', '#ff0000', [g.model.getCell('u_ff.clk')]); });
-  await page.waitForFunction(() => /id="u_ff.clk"[^>]*>\s*<mxCell[^>]*fillColor=#ff0000/.test(xml), null, { timeout: 10000 });
+  await frame.evaluate(() => { const g = __ui.editor.graph; g.setCellStyles('strokeColor', '#ff0000', [g.model.getCell('u_ff.clk')]); });
+  await page.waitForFunction(() => /id="u_ff.clk"[^>]*>\s*<mxCell[^>]*strokeColor=#ff0000/.test(xml), null, { timeout: 10000 });
   await page.click('#check');
   await page.waitForFunction(() => document.getElementById('checkView').textContent.includes('u_ff.clk: clock pin color'), null, { timeout: 10000 });
   check('colors: Check warns about stale clock color', true);
@@ -181,6 +207,26 @@ try {
   check('colors: undo restores user color', await pinFill() === '#ff0000');
   await act(frame, page, 'redo');
   check('colors: redo repaints', await pinFill() === domainColor);
+
+  // Junction dots (ripple counter): from draw.io's own routes; the whole of 図面を整える is one undo step,
+  // including the second pass that follows the re-routed wires. Undo removes the dots again.
+  await page.selectOption('#example', 'ripple'); await page.evaluate(() => sample());
+  await frame.waitForFunction(() => __ui.editor.graph.model.getCell('u_inv2'), null, { timeout: 20000 }); await page.waitForTimeout(1500);
+  const dots = () => frame.evaluate(() => Object.values(__ui.editor.graph.model.cells).filter(c => c.value && c.value.getAttribute && c.value.getAttribute('rtl_kind') === 'junction').length);
+  // The user drops a wire end on the middle of a stub (entryX=0.6): pass 1 re-attaches it, pass 2 places the dots.
+  await frame.evaluate(() => { const g = __ui.editor.graph; g.setCellStyles('entryX', '0.6', [g.model.getCell('edge_s0_1')]); });
+  await page.waitForTimeout(800);
+  const j0 = await state(frame);
+  await tidy(page);
+  const j1 = await state(frame);
+  check('junctions: dots placed, one undo step', await dots() === 5 && j1.next === j0.next + 1 && j1.hist === j0.hist + 1, JSON.stringify([await dots(), j0.next, j1.next, await page.textContent('#status')]));
+  const after = await page.evaluate(async () => (await api('check', { text: xml, page: page(), routes: await routes(false) })).warnings.filter(w => w.startsWith('要整理')));
+  check('junctions: nothing left to tidy (dots match the routes)', after.length === 0, JSON.stringify(after));
+  await act(frame, page, 'undo');
+  check('junctions: undo removes dots and restores the wire end', await dots() === 0 && await frame.evaluate(() => /entryX=0.6/.test(__ui.editor.graph.model.getCell('edge_s0_1').style)));
+  await act(frame, page, 'redo');
+  check('junctions: redo restores them', await dots() === 5);
+  await page.selectOption('#example', 'demo');
 
   // Run Icarus: grouped waveform, no automatic download.
   if (hasIcarus) {
@@ -209,7 +255,7 @@ try {
   const fb = await open('?editor=' + encodeURIComponent(`http://localhost:${PORT}/drawio/`));
   await fb.page.waitForTimeout(1500);
   check('fallback mode shown', (await fb.page.textContent('#mode')).includes('互換モード'));
-  check('fallback: palette registered', await paletteItems(fb.frame) === 5);
+  check('fallback: palette registered', await paletteItems(fb.frame) === NPARTS);
   await clickPalette(fb.frame, fb.page, EQ); await clickPalette(fb.frame, fb.page, EQ);
   await fb.page.waitForFunction(() => (xml.match(/rtl_instance="u_comparator"/g) || []).length === 2, null, { timeout: 10000 });
   const f0 = await state(fb.frame);
@@ -222,12 +268,18 @@ try {
   check('fallback: document and draw.io agree after tidy', eq(await ir(fb.page, true), await fb.page.evaluate(async () => { const d = await api('import', { text: await new Promise(ok => { const h = e => { const m = JSON.parse(e.data); if (m.event === 'export') { removeEventListener('message', h); ok(m.xml || m.data); } }; addEventListener('message', h); post({ action: 'export', format: 'xml' }); }), page: page() }); for (const o of [...d.ports, ...d.instances]) { delete o.x; delete o.y; } return d; })));
   check('fallback: earlier undo history kept', f1.hist === f0.hist && f1.next === f0.next);
   check('fallback: zoom/scroll/layout kept', f1.scale === f0.scale && eq(f1.scroll, f0.scroll) && eq(f1.ucnt, f0.ucnt) && eq(f1.points, f0.points));
-  // Without the plugin (plain draw.io rendering), triangles, domain colors and labels are visible.
+  check('fallback: status says junction dots need Undo mode', (await fb.page.textContent('#status')).includes('分岐点の黒丸は Undo 対応モードでのみ更新'));
+  // Without the plugin (plain draw.io rendering): stub pins, the clock's dynamic-input triangle and the
+  // inversion bubble, port flags, domain colors and labels are visible.
   const plain = await fb.frame.evaluate(() => { const g = __ui.editor.graph, m = g.model, st = c => c && g.view.getState(c);
-    const pin = st(m.getCell('u_ff.clk')), tagCell = Object.values(m.cells).find(c => c.parent && c.parent.id === 'u_ff' && c.value && c.value.getAttribute && c.value.getAttribute('rtl_for_pin') === 'clk'), tag = st(tagCell);
-    return { plugin: !!window.__rtlPlaygroundBridge, shape: pin && pin.style.shape, fill: pin && pin.style.fillColor, tag: tag && tag.text && tag.text.value, tagShown: !!(tag && tag.shape && tag.shape.node) }; });
+    const kid = (inst, f) => Object.values(m.cells).find(c => c.parent && c.parent.id === inst && c.value && c.value.getAttribute && f(c.value));
+    const pin = st(m.getCell('u_ff.clk')), dyn = st(kid('u_ff', v => v.getAttribute('rtl_decor') === 'dyn')), neg = st(kid('u_ff', v => v.getAttribute('rtl_decor') === 'neg'));
+    const tag = st(kid('u_ff', v => v.getAttribute('rtl_kind') === 'domain_tag' && v.getAttribute('rtl_for_pin') === 'clk')), port = st(m.getCell('top.en'));
+    return { plugin: !!window.__rtlPlaygroundBridge, pin: pin && pin.style.shape, stroke: pin && pin.style.strokeColor, dyn: dyn && dyn.style.shape, fill: dyn && dyn.style.fillColor, dynShown: !!(dyn && dyn.shape && dyn.shape.node),
+      neg: neg && neg.style.shape, port: port && port.style.shape, tag: tag && tag.text && tag.text.value, tagShown: !!(tag && tag.text && tag.text.node) }; });
   check('plain draw.io: no plugin loaded', plain.plugin === false);
-  check('plain draw.io: clock pin rendered as colored triangle', plain.shape === 'triangle' && /^#/.test(plain.fill) && plain.fill !== '#ffffff', JSON.stringify(plain));
+  check('plain draw.io: clock = stub + colored dynamic-input triangle', plain.pin === 'line' && plain.dyn === 'triangle' && plain.dynShown && /^#/.test(plain.fill) && plain.fill === plain.stroke, JSON.stringify(plain));
+  check('plain draw.io: inversion bubble and port flag', plain.neg === 'ellipse' && plain.port === 'mxgraph.arrows2.arrow', JSON.stringify(plain));
   check('plain draw.io: domain label rendered', plain.tag === 'clk' && plain.tagShown, JSON.stringify(plain));
   await fb.page.close();
 } catch (e) {

@@ -3,37 +3,72 @@ from core.ir import library,validate,resolve
 from core import clocks
 from adapters import symbols
 
+# Legacy (builtin-1/2) pin styles: kept so older diagrams still load and migrate.
 PIN_STYLE='fillColor=#ffffff;strokeColor=#000000;fontSize=10;verticalLabelPosition=bottom;verticalAlign=top;resizable=0;movable=0;'
-# Clock inputs use the dynamic-input triangle (IEC 60617), pointing into the block from its bottom edge.
 CLOCK_PIN_STYLE='shape=triangle;direction=north;perimeter=trianglePerimeter;'+PIN_STYLE
 DATA_PIN_STYLE='shape=ellipse;perimeter=ellipsePerimeter;'+PIN_STYLE
-TAG_STYLE='text;html=0;fontSize=8;rounded=1;align=center;verticalAlign=middle;resizable=0;movable=0;connectable=0;editable=0;'
+TAG_STYLE='text;html=0;fontSize=8;align=center;verticalAlign=middle;resizable=0;movable=0;connectable=0;editable=0;strokeColor=none;'
+# Top ports: pentagon flags pointing in the signal direction (both point east: inputs feed the circuit
+# from the left, outputs leave it to the right). Inputs connect at the tip, outputs at the flat end.
+PORT_STYLE='shape=mxgraph.arrows2.arrow;dy=0;dx=10;notch=0;direction=east;whiteSpace=wrap;html=0;fontSize=11;fillColor=#ffffff;strokeColor=#000000;'
+PORT_POINTS={'input':'points=[[1,0.5,0,0,0]];','output':'points=[[0,0.5,0,0,0]];'}
+WIRE_STYLE='edgeStyle=orthogonalEdgeStyle;endArrow=none;rounded=0;html=0;'
+DECO=symbols.DECO
+NET_LABEL_STYLE='text;html=0;fontSize=10;labelBackgroundColor=none;verticalAlign=bottom;resizable=0;'+'connectable=0;'
+JUNCTION_STYLE='ellipse;connectable=0;movable=0;resizable=0;rotatable=0;editable=0;html=0;'
+AUTO_NET=re.compile(r'net_\d+$')
 
-def pin_style(port):return CLOCK_PIN_STYLE if port.get('role')=='clock' else DATA_PIN_STYLE
+def num(v):return str(int(v)) if float(v)==int(v) else str(round(float(v),3))
+def geometry(c,x,y,w,h,**extra):return E.SubElement(c,'mxGeometry',x=num(x),y=num(y),width=num(w),height=num(h),**extra,**{'as':'geometry'})
+def obj(r,id,label,style,parent='1',vertex=True,**attrs):
+ o=E.SubElement(r,'object',id=id,label=label,**{k:str(v) for k,v in attrs.items()});c=E.SubElement(o,'mxCell',parent=parent,style=style)
+ c.set('vertex' if vertex else 'edge','1');return o,c
+
+def port_label(p):
+ w=p['width'];return p['name']+(f'[{w-1}:0]' if isinstance(w,int) and w>1 else '')
+
+def add_symbol(r,name,spec,at=None):
+ """Create pins and decorations of instance `name` (the body object must exist) from a symbol spec."""
+ for p in spec['pins']:
+  o,c=obj(r,f'{name}.{p["pin"]}',p['label'],p['style'],parent=name,rtl_kind='pin',rtl_pin=p['pin'])
+  if p.get('template'):o.set('rtl_label',p['template'])
+  if p.get('geometry') is not None:c.append(copy.deepcopy(p['geometry']))
+  else:geometry(c,p['x'],p['y'],p['w'],p['h'])
+ for d in spec['decors']:add_decor(r,name,d)
+ raw=spec.get('raw',[]);ids={o.get('id'):f'{name}.decor{j}' for j,o in enumerate(raw)};ids[spec.get('bid')]=name
+ for o in raw:  # decorations of a registered symbol.xml
+  q=copy.deepcopy(o);c=q if q.tag=='mxCell' else q.find('mxCell')
+  q.set('id',ids[o.get('id')]);c.set('parent',ids.get(c.get('parent'),name));c.set('connectable','0')
+  if q.tag=='object' and not q.get('rtl_kind'):q.set('rtl_kind','decor');q.set('rtl_decor','custom')
+  r.append(q)
+
+def add_decor(r,name,d):
+ attrs={'rtl_kind':'decor','rtl_decor':d['decor']}
+ if d.get('pin'):attrs['rtl_for_pin']=d['pin']
+ if d.get('placeholders'):attrs['placeholders']=d['placeholders']
+ o,c=obj(r,f'{name}.decor-{d["decor"]}'+(f'-{d["pin"]}' if d.get('pin') else ''),d['label'],d['style'],parent=name,**attrs);c.set('connectable','0')
+ geometry(c,d['x'],d['y'],d['w'],d['h']);return o
 
 def export(d):
- f=E.Element('mxfile'); diagram=E.SubElement(f,'diagram',name='RTL',id='rtl'); model=E.SubElement(diagram,'mxGraphModel'); r=E.SubElement(model,'root'); E.SubElement(r,'mxCell',id='0'); E.SubElement(r,'mxCell',id='1',parent='0'); lib=library()
- def cell(id,label,x,y,w,h,style,parent='1',relative=False,**attrs):
-  o=E.SubElement(r,'object',id=id,label=label,**attrs); c=E.SubElement(o,'mxCell',vertex='1',parent=parent,style=style); g=E.SubElement(c,'mxGeometry',x=str(x),y=str(y),width=str(w),height=str(h),**{'as':'geometry'});
-  if relative:g.set('relative','1');E.SubElement(g,'mxPoint',x='-5',y='-5',**{'as':'offset'})
+ f=E.Element('mxfile'); diagram=E.SubElement(f,'diagram',name='RTL',id='rtl'); model=E.SubElement(diagram,'mxGraphModel',grid='1',gridSize=str(symbols.GRID)); r=E.SubElement(model,'root'); E.SubElement(r,'mxCell',id='0'); E.SubElement(r,'mxCell',id='1',parent='0'); lib=library()
  for p in d['ports']:
   extra={k:p[v] for k,v in (('rtl_role','role'),('rtl_active','active')) if p.get(v)}
-  cell('top.'+p['name'],p['name'],p['x'],p['y'],90,24,'rounded=0;whiteSpace=wrap;html=0;',rtl_kind='port',rtl_data=json.dumps(p),**extra)
+  o,c=obj(r,'top.'+p['name'],port_label(p),PORT_STYLE+PORT_POINTS[p['direction']],rtl_kind='port',rtl_data=json.dumps(p),**extra);geometry(c,p['x'],p['y'],80,20)
  for i in d['instances']:
-  m=lib[i['module']]; name=i['name']; cell(name,m['label']+'\n'+name,i['x'],i['y'],*symbols.dimensions(m),symbols.style(m),rtl_kind='instance',rtl_data=json.dumps(i)); groups={}
-  for p in m['ports']:
-   side='bottom' if p.get('role') in ('clock','reset','select') or p['name']=='sel' else p['direction'];groups.setdefault(side,[]).append(p)
-  for side,ps in groups.items():
-   for j,p in enumerate(ps):
-    t=(j+1)/(len(ps)+1);x,y=(t,1) if side=='bottom' else (0 if side=='input' else 1,t)
-    cell(name+'.'+p['name'],p['name'],x,y,10,10,pin_style(p),parent=name,relative=True,rtl_kind='pin',rtl_pin=p['name'])
-  symbols.apply(r,i['module'],name)
-  o=r.find("object[@id='"+name+"']"); o.attrib.update(rtl_module=i['module'],rtl_instance=name,rtl_clock=i.get('clock','auto'),rtl_reset=i.get('reset','auto'),symbol_sync='manual',symbol_version=symbols.version(i['module']),placeholders='1'); o.set('label',m['label']+'\n%rtl_instance%'); o.attrib.update({'param_'+k:str(v) for k,v in i['parameters'].items()})
+  m=lib[i['module']]; name=i['name']; spec=symbols.spec_for(m,i['module'],i['parameters'],i.get('mirror',False))
+  o,c=obj(r,name,spec['body']['label'] if spec['body']['label'] is not None else m['label'],spec['body']['style'],rtl_kind='instance',rtl_data=json.dumps(i),rtl_module=i['module'],rtl_instance=name,
+          rtl_clock=i.get('clock','auto'),rtl_reset=i.get('reset','auto'),symbol_sync='manual',symbol_version=symbols.version(i['module'],i.get('mirror',False)))
+  if i.get('mirror'):o.set('rtl_mirror','1')
+  o.attrib.update({'param_'+k:str(v) for k,v in i['parameters'].items()});geometry(c,i['x'],i['y'],spec['body']['w'],spec['body']['h'])
+  add_symbol(r,name,spec)
  for n in d['nets']:
   for j,b in enumerate(n['sinks']):
    if b in n.get('implicit',[]):continue
-   o=E.SubElement(r,'object',id='edge_'+n['name']+'_'+str(j),label=n['name'],rtl_kind='net',rtl_name=n['name']); c=E.SubElement(o,'mxCell',edge='1',parent='1',source=n['driver'],target=b,style='edgeStyle=orthogonalEdgeStyle;endArrow=none;rounded=0;');E.SubElement(c,'mxGeometry',relative='1',**{'as':'geometry'})
- return color_clocks(E.tostring(f,encoding='unicode'),0)['text']
+   # The name is typed on the first wire; 図面を整える (below) turns it into one label at the driver.
+   o,c=obj(r,'edge_'+n['name']+'_'+str(j),n['name'] if j==0 and not AUTO_NET.match(n['name']) else '',WIRE_STYLE,vertex=False,rtl_kind='net',rtl_name=n['name']);c.set('source',n['driver']);c.set('target',b);E.SubElement(c,'mxGeometry',relative='1',**{'as':'geometry'})
+ # Connection constraints, net names (once, at the driver), bus marks and colors: the same code 図面を整える uses.
+ s=E.tostring(f,encoding='unicode')
+ return tidy(s,0)['text']
 
 def pages(s):
  f=E.fromstring(s)
@@ -71,8 +106,37 @@ def index(r):
    ep=owners[c.get('parent')]+'.'+o.get('rtl_pin');endpoints[o.get('id')]=ep;objects[ep]=o
  return owners,endpoints,objects
 
+def label_of(o):
+ c=cell_of(o);return (o.get('label') if o.tag=='object' else c.get('value')) or ''
+
+def wires(r):
+ """Wires grouped by net (driver endpoint): {driver_ep: [(object, mxCell, sink_ep)]} in document order."""
+ _,endpoints,_=index(r);nets={}
+ for o in r:
+  c=cell_of(o)
+  if c is None or c.get('edge')!='1':continue
+  a,b=c.get('source'),c.get('target'); ea,eb=endpoints.get(a),endpoints.get(b)
+  if not ea and not eb and o.get('rtl_kind')!='net':continue
+  if not ea or not eb:raise ValueError('Wire must connect two RTL ports: '+str(o.get('id')))
+  nets.setdefault(ea,[]).append((o,c,eb))
+ return nets
+
+def net_names(r,nets=None):
+ """Visible names of each net: net-name labels on its wires, then text typed on a wire.
+ Returns {driver_ep: [names in document order, duplicates removed]}."""
+ nets=nets if nets is not None else wires(r);labels={}
+ for o in r:
+  if o.get('rtl_kind')=='net_label':labels.setdefault(cell_of(o).get('parent'),[]).append(label_of(o).strip())
+ out={}
+ for ea,ws in nets.items():
+  names=[]
+  for o,c,_ in ws:names+=labels.get(o.get('id'),[])
+  names+=[label_of(o).strip() for o,c,_ in ws]
+  out[ea]=list(dict.fromkeys(n for n in names if n))
+ return out
+
 def load(s,page=None):
- r=root(s,page);d={'version':1,'ports':[],'instances':[],'nets':[]}; owners,endpoints,_=index(r); edges=[];nets={}
+ r=root(s,page);d={'version':1,'ports':[],'instances':[],'nets':[]}; owners,endpoints,_=index(r)
  for o in r:
   c=cell_of(o)
   if c is None:continue
@@ -84,6 +148,8 @@ def load(s,page=None):
     for role in ('clock','reset'):
      v=o.get('rtl_'+role,p.get(role,'auto')) or 'auto';p.pop(role,None)
      if v!='auto':p[role]=v
+    p.pop('mirror',None)
+    if o.get('rtl_mirror')=='1':p['mirror']=True
     d['instances'].append(p)
    else:
     for a,key in (('rtl_role','role'),('rtl_active','active')):
@@ -91,26 +157,33 @@ def load(s,page=None):
       p.pop(key,None)
       if o.get(a):p[key]=o.get(a)
     d['ports'].append(p)
-  if c.get('edge')=='1':edges.append((o,c))
- for o,c in edges:
-  a,b=c.get('source'),c.get('target'); ea,eb=endpoints.get(a),endpoints.get(b)
-  if not ea and not eb and o.get('rtl_kind')!='net':continue
-  if not ea or not eb:raise ValueError('Wire must connect two RTL ports: '+str(o.get('id')))
-  if ea not in nets:
-   n=o.get('rtl_name') or o.get('label') or c.get('value') or 'net_'+str(len(nets)+1)
-   nets[ea]={'name':n,'driver':ea,'sinks':[]}
-  nets[ea]['sinks'].append(eb)
- d['nets']=list(nets.values());return d
+ nets=wires(r);names=net_names(r,nets)
+ for j,(ea,ws) in enumerate(nets.items()):
+  n=(names[ea][0] if names[ea] else None) or ws[0][0].get('rtl_name') or 'net_'+str(j+1)
+  d['nets'].append({'name':n,'driver':ea,'sinks':[eb for _,_,eb in ws]})
+ return d
 
 def set_style(c,values):
- """Set style keys on an mxCell; returns True if the style changed."""
+ """Set style keys on an mxCell (value None removes the key); returns True if the style changed."""
  old=c.get('style','');parts=[x for x in old.split(';') if x and x.split('=',1)[0] not in values]
- new=';'.join(parts+[f'{k}={v}' for k,v in values.items()])+';'
- if new==old:return False
+ new=';'.join(parts+[f'{k}={v}' for k,v in values.items() if v is not None])+';'
+ if new==old or (new==';' and not old):return False
  c.set('style',new);return True
 
 def style_value(c,key):
  return next((x.split('=',1)[1] for x in (c.get('style') or '').split(';') if x.startswith(key+'=')),None)
+
+def tip(o):
+ """The single fixed connection point of a pin/port (from its points=[[x,y,..]] style), else None."""
+ v=style_value(cell_of(o),'points')
+ try:pts=json.loads(v) if v else None
+ except ValueError:return None
+ return (pts[0][0],pts[0][1]) if pts and len(pts)==1 else None
+
+def side_of(o):
+ t=tip(o)
+ if t is None:return None
+ return {(0,0.5):'L',(1,0.5):'R',(0.5,1):'B',(0.5,0):'T'}.get((t[0],t[1]))
 
 def color_clocks(s,page,instances=None):
  """Paint clock pins/wires by clock domain and write domain labels next to implicitly connected
@@ -122,13 +195,18 @@ def color_clocks(s,page,instances=None):
  inst_of=lambda ep:ep.split('.',1)[0]
  def scoped(ep):return instances is None or inst_of(ep) in instances
  def manual(o):return o.get('rtl_color')=='manual'
+ inst_ids={v:k for k,v in owners.items()}
+ dyn={(cell_of(o).get('parent'),o.get('rtl_for_pin')):o for o in r if o.get('rtl_kind')=='decor' and o.get('rtl_decor')=='dyn'}
  for ep,info in a['pins'].items():
   o=objects.get(ep);color=a['colors'].get(info['domain'])
   if o is None or not color or manual(o) or not scoped(ep):continue
-  if set_style(o.find('mxCell'),{'fillColor':color,'strokeColor':color}):changes.append(f'{ep}: clock pin color -> {color} ({info["domain"]})')
+  c=o.find('mxCell');stub=style_value(c,'shape')=='line'
+  changed=set_style(c,{'strokeColor':color} if stub else {'fillColor':color,'strokeColor':color})
+  t=dyn.get((inst_ids[inst_of(ep)],ep.split('.',1)[1]))
+  if t is not None and not manual(t):changed=set_style(t.find('mxCell'),{'fillColor':color,'strokeColor':color}) or changed
+  if changed:changes.append(f'{ep}: clock pin color -> {color} ({info["domain"]})')
  # Domain labels ("global labels") for implicit connections, stored in the file. A label is a child
  # of the instance and names its pin (rtl_for_pin), so copy/paste and palette drops keep it valid.
- inst_ids={v:k for k,v in owners.items()}
  want={}
  for group,color_for in ((a['pins'],lambda dom:a['colors'].get(dom)),(a['resets'],lambda dom:clocks.RESET_COLOR)):
   for ep,info in group.items():
@@ -149,15 +227,19 @@ def color_clocks(s,page,instances=None):
    while tid in used:tid=f'{pin.get("id")}.domain{j}';j+=1
    used.add(tid)
    t=E.SubElement(r,'object',id=tid,label=dom,rtl_kind='domain_tag',rtl_for_pin=key[1]);c=E.SubElement(t,'mxCell',vertex='1',parent=key[0],style=TAG_STYLE)
-   if pg.get('relative')=='1':
+   x,y,w,h=(float(pg.get(k,'0')) for k in ('x','y','width','height'))
+   if pg.get('relative')=='1':  # legacy pins (builtin-1/2)
     g=E.SubElement(c,'mxGeometry',x=pg.get('x','0'),y=pg.get('y','0'),width='30',height='11',relative='1',**{'as':'geometry'});E.SubElement(g,'mxPoint',x='-15',y='22',**{'as':'offset'})
    else:
-    E.SubElement(c,'mxGeometry',x=str(float(pg.get('x','0'))+float(pg.get('width','10'))/2-15),y=str(float(pg.get('y','0'))+float(pg.get('height','10'))+17),width='30',height='11',**{'as':'geometry'})
-   set_style(c,{'fontColor':color,'strokeColor':color});changes.append(f'{ep}: domain label {dom} added')
+    # Beyond the pin tip: left of a left pin, below a bottom pin, right of a right pin.
+    side=side_of(pin) or 'B';tw=40
+    tx,ty,al={'L':(x-tw-2,y+h/2-6,'right'),'R':(x+w+2,y+h/2-6,'left'),'B':(x+w/2-tw/2,y+h+1,'center'),'T':(x+w/2-tw/2,y-13,'center')}[side]
+    geometry(c,tx,ty,tw,12);set_style(c,{'align':al})
+   set_style(c,{'fontColor':color});changes.append(f'{ep}: domain label {dom} added')
   else:
    c=t.find('mxCell');changed=t.get('label')!=dom
    t.set('label',dom)
-   if not manual(t):changed=set_style(c,{'fontColor':color,'strokeColor':color}) or changed
+   if not manual(t):changed=set_style(c,{'fontColor':color}) or changed
    if changed:changes.append(f'{ep}: domain label -> {dom}')
  if instances is None:
   for o in r:
@@ -184,15 +266,200 @@ def rename_duplicates(s,page):
   changes.append(f'{old} -> {name}: duplicate instance name renamed')
  return {'text':replace_page(f,page,r) if changes else s,'count':len(changes),'changes':changes}
 
-def tidy(s,page):
- """図面を整える: unique instance names, clock colors and domain labels, as one transform."""
- a=rename_duplicates(s,page);b=color_clocks(a['text'],page)
- return {'text':b['text'],'count':a['count']+b['count'],'changes':a['changes']+b['changes']}
+def snap_wires(r,only=None):
+ """Attach wire ends to pin tips: a wire dropped on the middle of a stub (entryX=0.6) or drawn before
+ the pin had a fixed tip gets the pin's connection point. only: limit to these pin/port cell ids."""
+ ids={o.get('id'):o for o in r if o.get('rtl_kind') in ('pin','port')};changes=[]
+ for o in r:
+  c=cell_of(o)
+  if c is None or c.get('edge')!='1':continue
+  for end,key in (('source','exit'),('target','entry')):
+   p=ids.get(c.get(end))
+   if p is None or (only is not None and p.get('id') not in only):continue
+   t=tip(p)
+   if t is None:continue
+   want={key+'X':num(t[0]),key+'Y':num(t[1]),key+'Dx':'0',key+'Dy':'0',key+'Perimeter':'0'}
+   if any(style_value(c,k)!=v for k,v in want.items()):set_style(c,want);changes.append(f'wire {o.get("id")}: {end} attached to the tip of {p.get("id")}')
+ return changes
 
-def check(s,page):
+def _first_wire(ws):return ws[0][0],ws[0][1]
+
+def tidy_nets(r,widths):
+ """Net names once at the driver end, just above the wire (not on it); text typed on other wires of the
+ same net is merged there. Buses: thick wire plus a slash with the bit width near the driver."""
+ changes=[];nets=wires(r);names=net_names(r,nets);_,endpoints,objects=index(r)
+ labels={};marks={}
+ for o in list(r):
+  k=o.get('rtl_kind')
+  if k=='net_label':labels.setdefault(cell_of(o).get('parent'),[]).append(o)
+  elif k=='bus_mark':marks.setdefault(cell_of(o).get('parent'),[]).append(o)
+ used={o.get('id') for o in r}
+ def new_id(base):
+  i=base;j=2
+  while i in used:i=f'{base}{j}';j+=1
+  used.add(i);return i
+ wire_ids=set()
+ for ea,ws in nets.items():
+  first,fc=_first_wire(ws);visible=names[ea];name=visible[0] if visible else None
+  src=objects.get(ea);left=src is not None and side_of(src)=='L'
+  for o,c,_ in ws:
+   wire_ids.add(o.get('id'))
+   if label_of(o):
+    if o.tag=='object':o.set('label','')
+    else:c.set('value','')
+    changes.append(f'net {name}: name moved off the wire {o.get("id")}')
+   if name and o.tag=='object' and o.get('rtl_name')!=name:o.set('rtl_name',name)
+  keep=None
+  for o,c,_ in ws:
+   for l in labels.get(o.get('id'),[]):
+    if keep is None and o is first:keep=l
+    else:r.remove(l);changes.append(f'net {name}: duplicate name label removed')
+  if name:
+   if keep is None:
+    keep,kc=obj(r,new_id(first.get('id')+'.name'),name,NET_LABEL_STYLE,parent=first.get('id'),rtl_kind='net_label');kc.set('vertex','1');kc.set('connectable','0')
+    g=E.SubElement(kc,'mxGeometry',x='-1',y='0',relative='1',**{'as':'geometry'});E.SubElement(g,'mxPoint',x='0',y='0',**{'as':'offset'})
+    changes.append(f'net {name}: name label placed at the driver')
+   kc=cell_of(keep);g=kc.find('mxGeometry');off=g.find("mxPoint[@as='offset']")
+   if off is None:off=E.SubElement(g,'mxPoint',**{'as':'offset'})
+   want_off=('-4' if left else '4','-1');want_style={'align':'right' if left else 'left'}
+   # draw.io omits zero coordinates when it saves, so compare numerically with 0 as the default.
+   moved=(num(g.get('x','0')),num(g.get('y','0')),g.get('relative'))!=('-1','0','1') or (num(off.get('x','0')),num(off.get('y','0')))!=want_off
+   g.set('x','-1');g.set('y','0');g.set('relative','1');off.set('x',want_off[0]);off.set('y',want_off[1])
+   if not (kc.get('style') or '').startswith('text;'):kc.set('style',NET_LABEL_STYLE)
+   restyled=set_style(kc,want_style)
+   if label_of(keep)!=name:keep.set('label',name);changes.append(f'net {name}: name label text')
+   elif moved or restyled:changes.append(f'net {name}: name label moved to the driver')
+  elif keep is not None:
+   r.remove(keep)
+  # Bus: thick wires + slash with the width on the first wire.
+  w=widths.get(ea,1);bus=isinstance(w,int) and w>1
+  for o,c,_ in ws:
+   if bus:
+    if set_style(c,{'strokeWidth':'2'}) or o.get('rtl_bus')!='1':o.set('rtl_bus','1');changes.append(f'net {name or ea}: bus wire {o.get("id")} drawn thick')
+   elif o.get('rtl_bus')=='1':
+    set_style(c,{'strokeWidth':None});del o.attrib['rtl_bus'];changes.append(f'net {name or ea}: wire {o.get("id")} no longer a bus')
+  have=[m for o,c,_ in ws for m in marks.get(o.get('id'),[])]
+  ok=bus and len(have)==2 and all(cell_of(m).get('parent')==first.get('id') for m in have) and any(m.get('rtl_part')=='width' and label_of(m)==str(w) for m in have)
+  if not ok:
+   for m in have:r.remove(m)
+   if bus:
+    dx=-30 if left else 30
+    m,mc=obj(r,new_id(first.get('id')+'.bus'),'','shape=line;direction=south;rotation=30;fillColor=none;'+DECO,parent=first.get('id'),rtl_kind='bus_mark',rtl_part='slash')
+    g=E.SubElement(mc,'mxGeometry',x='-1',y='0',width='2',height='12',relative='1',**{'as':'geometry'});E.SubElement(g,'mxPoint',x=num(dx-1),y='-6',**{'as':'offset'})
+    m,mc=obj(r,new_id(first.get('id')+'.busw'),str(w),'text;fontSize=9;align=left;verticalAlign=bottom;labelBackgroundColor=none;'+DECO,parent=first.get('id'),rtl_kind='bus_mark',rtl_part='width')
+    g=E.SubElement(mc,'mxGeometry',x='-1',y='0',relative='1',**{'as':'geometry'});E.SubElement(g,'mxPoint',x=num(dx+3),y='-3',**{'as':'offset'})
+    changes.append(f'net {name or ea}: bus width mark {w}')
+ # Labels/marks left on wires that no longer exist or belong to no net.
+ for parent,ls in list(labels.items())+list(marks.items()):
+  if parent not in wire_ids:
+   for l in ls:
+    if l in list(r):r.remove(l);changes.append(f'{l.get("id")}: orphan net label removed')
+ return changes
+
+def refresh_labels(r):
+ """Generated texts that depend on data: port names (with width), parameter lines under parts and
+ parameter-dependent pin labels (e.g. the comparator's A=3)."""
+ lib=library();owners,_,_=index(r);changes=[]
+ for o in r:
+  k=o.get('rtl_kind')
+  if k=='port':
+   p=json.loads(o.get('rtl_data','{}'))
+   if p and label_of(o)!=port_label(p) and o.get('rtl_label')!='manual':o.set('label',port_label(p));changes.append(f'top.{p["name"]}: port label')
+ for o in list(r):
+  if o.get('rtl_kind')!='instance':continue
+  m=lib.get(o.get('rtl_module') or json.loads(o.get('rtl_data','{}')).get('module'))
+  if not m:continue
+  ps={**json.loads(o.get('rtl_data','{}')).get('parameters',{}),**{k[6:]:int(v) for k,v in o.attrib.items() if k.startswith('param_')}}
+  iid=o.get('id');kids=[q for q in r if cell_of(q) is not None and cell_of(q).get('parent')==iid]
+  for q in kids:
+   if q.get('rtl_kind')=='pin' and q.get('rtl_label'):
+    t=re.sub(r'%([A-Za-z_][A-Za-z0-9_]*)%',lambda x:str({**m['parameters'],**ps}.get(x.group(1),x.group(0))),q.get('rtl_label'))
+    if label_of(q)!=t:q.set('label',t);changes.append(f'{owners[iid]}.{q.get("rtl_pin")}: pin label -> {t}')
+  want=symbols.params_text(m,ps);have=[q for q in kids if q.get('rtl_kind')=='decor' and q.get('rtl_decor')=='params']
+  if want and not have:
+   h=float(cell_of(o).find('mxGeometry').get('height','60'));d=symbols.params_decor(m,ps,h);x=add_decor(r,iid,d);r.remove(x);r.insert(list(r).index(o)+1,x);changes.append(f'{owners[iid]}: parameters shown ({want})')
+  for q in have:
+   if not want:r.remove(q);changes.append(f'{owners[iid]}: parameter line removed')
+   elif label_of(q)!=want:q.set('label',want);changes.append(f'{owners[iid]}: parameters -> {want}')
+ return changes
+
+def junctions(r,routes):
+ """Junction dots where wires of one net meet in a T (three or more directions at a point), from the
+ wire routes draw.io actually drew (routes: {wire id: [[x,y],...]}). Nets whose routes are unknown are left as they are."""
+ nets=wires(r);changes=[];want={}
+ for ea,ws in nets.items():
+  ls=[routes.get(o.get('id')) for o,_,_ in ws]
+  if not ls or any(not l for l in ls):continue
+  want[ea]=set()
+  if len(ls)<2:continue
+  segs=[((round(a[0]),round(a[1])),(round(b[0]),round(b[1]))) for l in ls for a,b in zip(l,l[1:])]
+  pts={p for s in segs for p in s}
+  for p in pts:
+   dirs=set()
+   for a,b in segs:
+    if a[1]==b[1]==p[1] and min(a[0],b[0])<=p[0]<=max(a[0],b[0]):
+     if min(a[0],b[0])<p[0]:dirs.add('W')
+     if max(a[0],b[0])>p[0]:dirs.add('E')
+    if a[0]==b[0]==p[0] and min(a[1],b[1])<=p[1]<=max(a[1],b[1]):
+     if min(a[1],b[1])<p[1]:dirs.add('N')
+     if max(a[1],b[1])>p[1]:dirs.add('S')
+   if len(dirs)>=3:want[ea].add(p)
+ have={}
+ for o in list(r):
+  if o.get('rtl_kind')!='junction':continue
+  ea=o.get('rtl_net');g=cell_of(o).find('mxGeometry');p=(round(float(g.get('x'))+3),round(float(g.get('y'))+3))
+  if routes and ea not in nets:r.remove(o);changes.append(f'junction {p}: removed (net gone)');continue
+  if ea not in want:continue
+  if p not in want[ea] or (ea,p) in have:r.remove(o);changes.append(f'net {ea}: junction dot at {p} removed')
+  else:have[(ea,p)]=o
+ used={o.get('id') for o in r}
+ for ea,ps in want.items():
+  color=next((style_value(c,'strokeColor') for _,c,_ in nets[ea] if style_value(c,'strokeColor')),None) or '#000000'
+  for p in sorted(ps):
+   o=have.get((ea,p))
+   if o is None:
+    i=f'junction_{ea}_{p[0]}_{p[1]}'
+    o,c=obj(r,i,'',JUNCTION_STYLE+f'fillColor={color};strokeColor={color};',rtl_kind='junction',rtl_net=ea);geometry(c,p[0]-3,p[1]-3,6,6)
+    changes.append(f'net {ea}: junction dot at {p}')
+   elif set_style(cell_of(o),{'fillColor':color,'strokeColor':color}):changes.append(f'net {ea}: junction dot color')
+ return changes
+
+def endpoint_widths(d):
+ lib=library();out={}
+ for p in d['ports']:out['top.'+p['name']]=p['width']
+ for i in d['instances']:
+  m=lib.get(i['module'])
+  if not m:continue
+  ps={**m['parameters'],**i['parameters']}
+  for p in m['ports']:out[i['name']+'.'+p['name']]=ps[p['width']] if isinstance(p['width'],str) else p['width']
+ return out
+
+def tidy(s,page,routes=None):
+ """図面を整える: unique instance names, wire ends on pin tips, net names at the driver, bus marks,
+ generated labels, clock colors and domain labels, and (with draw.io's routes) junction dots - one transform.
+ Returns {'text','count','changes','junctions'}; junctions is False when routes were not given."""
+ a=rename_duplicates(s,page);s=a['text']
+ f=E.fromstring(s);r=root(s,page);d=load(s,page)
+ ch=snap_wires(r)+tidy_nets(r,endpoint_widths(d))+refresh_labels(r)
+ if routes is not None:ch+=junctions(r,routes)
+ s2=replace_page(f,page,r) if ch else s
+ b=color_clocks(s2,page)
+ if routes is not None and b['count']:  # junction dot colors follow the (re)painted wires
+  f=E.fromstring(b['text']);r=root(b['text'],page);extra=junctions(r,routes)
+  if extra:b={'text':replace_page(f,page,r),'count':b['count']+len(extra),'changes':b['changes']+extra}
+ changes=a['changes']+ch+b['changes']
+ return {'text':b['text'],'count':len(changes),'changes':changes,'junctions':routes is not None}
+
+def check(s,page,routes=None):
  """Validation errors, things 図面を整える would change (warnings) and the clock-domain summary."""
- d=load(s,page);errors=validate(d)[0];a=clocks.analyze(d);resolved=resolve(d)[0]
- warnings=['要整理: '+c for c in tidy(s,page)['changes']]
+ d=load(s,page);errors=validate(d)[0];a=clocks.analyze(d);resolved=resolve(d)[0];r=root(s,page)
+ warnings=['要整理: '+c for c in tidy(s,page,routes)['changes']]
+ warnings+=[f'ネット名の食い違い: {", ".join(n)}（採用: {n[0]}）' for n in net_names(r).values() if len(n)>1]
+ lib=library()
+ for o in r:
+  if o.get('rtl_kind')=='instance' and o.get('symbol_sync')!='locked':
+   m=o.get('rtl_module') or json.loads(o.get('rtl_data','{}')).get('module')
+   if m in lib and o.get('symbol_version')!=symbols.version(m,o.get('rtl_mirror')=='1'):warnings.append(f'外観更新で反映: {o.get("rtl_instance") or o.get("id")}（部品形状が新しい版です）')
  warnings+=[f'派生クロック: {ep} <- {v["domain"]}' for ep,v in a['pins'].items() if v['derived']]
  domains={}
  for ep,v in a['pins'].items():
@@ -200,7 +467,7 @@ def check(s,page):
  resets={}
  for ep,v in a['resets'].items():
   if v['domain']:resets.setdefault(v['domain'],[]).append(ep)
- return {'errors':errors,'warnings':warnings,'clock_domains':domains,'resets':resets,'implicit':sorted(b for n in resolved['nets'] for b in n.get('implicit',[]))}
+ return {'errors':errors,'warnings':warnings,'clock_domains':domains,'resets':resets,'implicit':sorted(b for n in resolved['nets'] for b in n.get('implicit',[])),'junctions':routes is not None}
 
 def insert(s,page,module):
  if module not in library():raise ValueError('Unknown component')
@@ -227,23 +494,47 @@ def replace_page(f,page,r):
   m.remove(m.find('root'));m.append(r)
  return E.tostring(f,encoding='unicode')
 
+def apply_symbol(r,o,module,meta):
+ """Re-draw instance object o with the current symbol (custom symbol.xml, else built-in; mirrored when
+ rtl_mirror=1), keeping its cell ids, position and wires. Returns the ids of its pins."""
+ bid=o.get('id');c=o.find('mxCell');g=c.find('mxGeometry')
+ ps={**json.loads(o.get('rtl_data','{}')).get('parameters',{}),**{k[6:]:int(v) for k,v in o.attrib.items() if k.startswith('param_')}}
+ spec=symbols.spec_for(meta,module,ps,o.get('rtl_mirror')=='1')
+ rotation=style_value(c,'rotation');c.set('style',spec['body']['style']+(f'rotation={rotation};' if rotation else ''))
+ if spec['body']['label'] is not None:o.set('label',spec['body']['label'])
+ o.attrib.pop('placeholders',None);g.set('width',num(spec['body']['w']));g.set('height',num(spec['body']['h']))
+ kids={q.get('id'):q for q in r if cell_of(q) is not None and cell_of(q).get('parent')==bid}
+ # Generated decorations (and legacy .decorN cells) are rebuilt; domain labels are re-placed by color_clocks.
+ for q in list(r):
+  if q.get('id') in kids and (q.get('rtl_kind') in ('decor','domain_tag') or (q.get('id') or '').startswith(bid+'.decor')):r.remove(q)
+ pins={q.get('rtl_pin'):q for q in kids.values() if q.get('rtl_kind')=='pin'}
+ for p in spec['pins']:
+  q=pins.get(p['pin'])
+  if q is None:continue
+  qc=q.find('mxCell');qc.set('style',p['style']);q.set('label',p['label'])
+  if p.get('template'):q.set('rtl_label',p['template'])
+  else:q.attrib.pop('rtl_label',None)
+  old=qc.find('mxGeometry')
+  if old is not None:qc.remove(old)
+  if p.get('geometry') is not None:qc.append(copy.deepcopy(p['geometry']))
+  else:geometry(qc,p['x'],p['y'],p['w'],p['h'])
+ tmp=E.Element('root');add_symbol(tmp,bid,{'pins':[],'decors':spec['decors'],'raw':spec.get('raw',[]),'bid':spec.get('bid')})
+ at=list(r).index(o)+1
+ for q in tmp:
+  if q.get('rtl_kind')!='pin':r.insert(at,q);at+=1
+ return {q.get('id') for q in pins.values()}
+
 def sync(s,page,auto=False):
- f=E.fromstring(s);r=root(s,page);before=load(s,page);count=0;owners=index(r)[0];updated=set()
+ """外観更新: re-draw instances whose symbol (or mirror setting) changed. Wires follow the pins (their
+ ends are re-attached to the new pin tips); the logical IR must not change."""
+ f=E.fromstring(s);r=root(s,page);before=load(s,page);count=0;owners=index(r)[0];updated=set();moved=set();lib=library()
  for o in list(r):
   if o.get('rtl_kind')!='instance':continue
-  mode=o.get('symbol_sync','manual');module=o.get('rtl_module') or json.loads(o.get('rtl_data'))['module'];v=symbols.version(module)
+  mode=o.get('symbol_sync','manual');module=o.get('rtl_module') or json.loads(o.get('rtl_data'))['module'];v=symbols.version(module,o.get('rtl_mirror')=='1')
   if mode=='locked' or (auto and mode!='auto') or o.get('symbol_version')==v:continue
-  bid=o.get('id');c=o.find('mxCell');g=c.find('mxGeometry');size={k:g.get(k) for k in ('width','height')};rotation=next((x for x in c.get('style','').split(';') if x.startswith('rotation=')),None)
-  # Remove only decorations previously generated by the symbol adapter.
-  for q in list(r):
-   if (q.get('id') or '').startswith(bid+'.decor'):r.remove(q)
-  # Source is the current symbol (custom symbol.xml, else the built-in one), so built-in
-  # appearance changes (e.g. clock triangles) migrate existing diagrams too.
-  symbols.apply(r,module,bid,src=root(symbol_design(module)))
-  for k,val in size.items():
-   if val is not None:g.set(k,val)
-  if rotation:c.set('style',';'.join(x for x in c.get('style','').split(';') if not x.startswith('rotation='))+';'+rotation+';')
-  o.set('symbol_version',v);count+=1;updated.add(owners[bid])
+  moved|=apply_symbol(r,o,module,lib[module])
+  o.set('symbol_version',v);count+=1;updated.add(owners[o.get('id')])
+ if moved:snap_wires(r,moved);refresh_labels(r)
  out=replace_page(f,page,r)
  if updated:out=color_clocks(out,page,instances=updated)['text']
  if load(out,page)!=before:raise ValueError('Symbol update changed logical IR')

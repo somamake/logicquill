@@ -6,8 +6,8 @@
       "direction": "input",
       "width": 1,
       "role": "clock",
-      "x": 15,
-      "y": 20
+      "x": 20,
+      "y": 240
     },
     {
       "name": "rst_n",
@@ -15,29 +15,29 @@
       "width": 1,
       "role": "reset",
       "active": "low",
-      "x": 15,
-      "y": 65
+      "x": 20,
+      "y": 300
     },
     {
       "name": "q0",
       "direction": "output",
       "width": 1,
-      "x": 370,
-      "y": 330
+      "x": 380,
+      "y": 320
     },
     {
       "name": "q1",
       "direction": "output",
       "width": 1,
-      "x": 710,
-      "y": 330
+      "x": 720,
+      "y": 320
     },
     {
       "name": "q2",
       "direction": "output",
       "width": 1,
-      "x": 1050,
-      "y": 330
+      "x": 1060,
+      "y": 320
     }
   ],
   "instances": [
@@ -52,8 +52,9 @@
       "name": "u_inv0",
       "module": "inv",
       "parameters": {},
-      "x": 350,
-      "y": 80
+      "x": 190,
+      "y": 110,
+      "mirror": true
     },
     {
       "name": "u_ff1",
@@ -66,8 +67,9 @@
       "name": "u_inv1",
       "module": "inv",
       "parameters": {},
-      "x": 690,
-      "y": 80
+      "x": 530,
+      "y": 110,
+      "mirror": true
     },
     {
       "name": "u_ff2",
@@ -80,8 +82,9 @@
       "name": "u_inv2",
       "module": "inv",
       "parameters": {},
-      "x": 1030,
-      "y": 80
+      "x": 870,
+      "y": 110,
+      "mirror": true
     }
   ],
   "nets": [

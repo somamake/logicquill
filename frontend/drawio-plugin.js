@@ -9,20 +9,27 @@
  *
  * Protocol (structured-clone objects, never strings, so draw.io's JSON embed handler ignores them):
  *   parent -> frame  {rtl:{id, op:'getXml'}}                       -> {xml}
- *   parent -> frame  {rtl:{id, op:'apply', base, next}}            -> {changed, xml, pageId}
+ *   parent -> frame  {rtl:{id, op:'apply', base, next, merge}}     -> {changed, xml, pageId, merged}
+ *   parent -> frame  {rtl:{id, op:'routes', page, select}}         -> {routes: {wireId: [[x,y],...]} | null}
  *   frame  -> parent {rtl:{event:'ready', version}}
  *   frame  -> parent {rtl:{id, ok:true, result}} | {rtl:{id, ok:false, error}}
  *
  * 'apply' computes draw.io's own page diff between base (the document the server read) and next
  * (the server result), i.e. exactly the server's change, and applies it to the live document with
  * DrawioFile.patch(..., undoable=true). Edits made by the user after 'base' are therefore kept.
+ * With merge:true the change is appended to the undo step of the previous 'apply' (used for the
+ * junction-dot pass of 図面を整える, which needs the wires as draw.io routes them after the edit).
+ *
+ * 'routes' returns the wire paths draw.io actually drew (model coordinates) for the page with the given
+ * index; draw.io only routes the displayed page, so with select:false another page gives null.
+ *
  * DrawioFile.patch is draw.io-internal (used for realtime collaboration); verified with v32.8.3
  * by tests/browser/undo.test.mjs.
  */
 Draw.loadPlugin(function (ui) {
   if (window.__rtlPlaygroundBridge) return;
   window.__rtlPlaygroundBridge = true;
-  var VERSION = 1, origin = window.location.origin;
+  var VERSION = 2, origin = window.location.origin, lastEdit = null;
 
   // Same serialization draw.io embed mode uses for 'autosave' / 'save' events.
   function fileXml() {
@@ -49,8 +56,30 @@ Draw.loadPlugin(function (ui) {
       // Show the page being changed. Like a user clicking the page tab, draw.io records the
       // page switch as its own undo step; the transform below is a separate single step.
       if (target != ui.currentPage) ui.selectPage(target);
+      var um = ui.editor.undoManager, before = um.indexOfNextAdd, merged = false;
       file.patch([patch], null, true);
-      return { changed: true, xml: fileXml(), pageId: pages[0] };
+      if (m.merge && um.indexOfNextAdd == before + 1 && before > 0 && um.history[before - 1] === lastEdit) {
+        // Fold this change into the previous step: one undo/redo covers both.
+        lastEdit.changes = lastEdit.changes.concat(um.history[before].changes);
+        um.history.splice(before, 1); um.indexOfNextAdd = before; merged = true;
+      } else if (um.indexOfNextAdd == before + 1) lastEdit = um.history[before];
+      return { changed: true, xml: fileXml(), pageId: pages[0], merged: merged };
+    },
+    routes: function (m) {
+      var target = ui.pages[m.page];
+      if (target == null) throw new Error('Target page not found');
+      if (target != ui.currentPage) { if (!m.select) return { routes: null }; ui.selectPage(target); }
+      var graph = ui.editor.graph, view = graph.view, s = view.scale, t = view.translate, out = {};
+      var cells = graph.model.cells;
+      for (var id in cells) {
+        var c = cells[id];
+        if (!graph.model.isEdge(c)) continue;
+        var st = view.getState(c);
+        if (st == null || st.absolutePoints == null) continue;
+        out[id] = st.absolutePoints.filter(function (p) { return p != null; })
+          .map(function (p) { return [p.x / s - t.x, p.y / s - t.y]; });
+      }
+      return { routes: out };
     }
   };
 

@@ -1,0 +1,34 @@
+{
+  "module": "nand2",
+  "version": "0.1.0",
+  "label": "NAND",
+  "symbol": "gate",
+  "gate": {
+    "operation": "and",
+    "negating": true
+  },
+  "parameters": {
+    "WIDTH": 1
+  },
+  "ports": [
+    {
+      "name": "a",
+      "direction": "input",
+      "width": "WIDTH",
+      "role": "data"
+    },
+    {
+      "name": "b",
+      "direction": "input",
+      "width": "WIDTH",
+      "role": "data"
+    },
+    {
+      "name": "y",
+      "direction": "output",
+      "width": "WIDTH",
+      "role": "data"
+    }
+  ],
+  "verification": "not_run"
+}

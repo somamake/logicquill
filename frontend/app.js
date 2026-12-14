@@ -1,4 +1,4 @@
-// RTL Playground v0.7.1 front end. draw.io (iframe) is the editor; this page only adds the RTL commands
+// RTL Playground v0.8.0 front end. draw.io (iframe) is the editor; this page only adds the RTL commands
 // around it. Parts are placed from draw.io's own "RTL 部品" palette, registered with the embed "configure" action.
 const $=id=>document.getElementById(id), frame=$('editor');
 let xml='',ready=false,url=null,symbolModule=null,circuitXML='',lastVcd=null,lastRTL=null,paletteEntries=[],lib={};
@@ -18,7 +18,9 @@ async function editorURL(){let base=new URLSearchParams(location.search).get('ed
  for(const [k,v] of Object.entries({embed:'1',proto:'json',spin:'1',libraries:'1',configure:'1',saveAndExit:'0',noExitBtn:'1'}))u.searchParams.set(k,v);return u}
 function post(o){frame.contentWindow.postMessage(JSON.stringify(o),url.origin)}
 // Answer to draw.io's "configure" event: the RTL parts become a normal draw.io palette.
-function paletteConfig(){return {libraries:[{title:{main:'RTL'},entries:[{id:'rtl',title:{main:'RTL 部品'},desc:{main:'RTL Playground の部品'},libs:[{title:{main:'RTL 部品'},expand:1,data:paletteEntries}]}]}],defaultLibraries:'general;rtl'}}
+function paletteConfig(){return {libraries:[{title:{main:'RTL'},entries:[{id:'rtl',title:{main:'RTL 部品'},desc:{main:'RTL Playground の部品'},libs:[{title:{main:'RTL 部品'},expand:1,data:paletteEntries}]}]}],defaultLibraries:'general;rtl',
+ // Schematic wires: orthogonal, no arrowheads (ANSI); applies to wires the user draws.
+ defaultEdgeStyle:{edgeStyle:'orthogonalEdgeStyle',rounded:'0',endArrow:'none',html:'0'}}}
 
 function load(s){xml=s;refreshPages();if(ready)post({action:'load',xml,autosave:1})}
 async function sample(){load((await api('export',{design:await api('example?name='+encodeURIComponent($('example').value||'demo'))})).text)}
@@ -49,12 +51,12 @@ async function logicalIR(text){const d=await api('import',{text,page:page()});fo
 // Apply a server-side transform without reloading the document. compute(base) returns the new XML or null.
 // Edits are serialized so each one reads the result of the previous one.
 let editChain=Promise.resolve();
-function applyEdit(compute){const r=editChain.then(()=>applyEditNow(compute));editChain=r.catch(()=>{});return r}
-async function applyEditNow(compute){
+function applyEdit(compute,opts={}){const r=editChain.then(()=>applyEditNow(compute,opts));editChain=r.catch(()=>{});return r}
+async function applyEditNow(compute,opts){
  if(!ready||symbolModule)throw Error('エディタの準備ができていません');
  const base=bridge?(await call('getXml')).xml:xml;
  const next=await compute(base);if(next==null)return false;
- if(bridge){const r=await call('apply',{base,next});if(!r.changed)return false;xml=r.xml;refreshPages()}
+ if(bridge){const r=await call('apply',{base,next,merge:!!opts.merge});if(!r.changed)return false;xml=r.xml;refreshPages()}
  else{if(xml!==base)throw Error('図面が変更されました。もう一度実行してください');
   // draw.io's merge diffs against its "shadow" copy (the last loaded/merged document), not the live model,
   // so changes to cells added since then (e.g. parts placed from the palette) would be dropped.
@@ -65,6 +67,8 @@ async function applyEditNow(compute){
  return true}
 
 function page(){return Number($('page').value||0)}
+// Wire paths as draw.io drew them (bridge mode only): used to place junction dots. select: show the page if needed.
+async function routes(select){if(!bridge)return null;try{return (await call('routes',{page:page(),select})).routes}catch(e){return null}}
 async function refreshPages(){const snapshot=xml;try{const ps=await api('pages',{text:snapshot});if(snapshot!==xml)return;const old=$('page').selectedOptions[0]?.textContent;
  $('page').replaceChildren(...ps.map(p=>el('option',{value:p.index,text:p.name})));const match=ps.find(p=>p.name===old)||ps.find(p=>p.name==='RTL')||ps[0];if(match)$('page').value=match.index}catch(e){status(e.message)}}
 async function design(){if(symbolModule)throw Error('回路に戻ってから実行してください');if(!ready)throw Error('エディタの準備ができていません');return api('import',{text:xml,page:page()})}
@@ -79,7 +83,7 @@ $('splitter').onpointerdown=e=>{e.preventDefault();$('dragShield').hidden=false;
 $('splitter').onkeydown=e=>{const d={ArrowUp:24,ArrowDown:-24}[e.key];if(d){e.preventDefault();dockHeight($('dock').clientHeight+d)}};
 
 // --- side panel: parts and clock domains ---------------------------------------------------
-function portsSummary(m){const pin=p=>(p.role==='clock'?'▲':'')+p.name+(p.width!==1?'['+p.width+']':'');
+function portsSummary(m){const pin=p=>(p.role==='clock'?'▷':'')+p.name+(p.width!==1?'['+p.width+']':'');
  return m.ports.filter(p=>p.direction==='input').map(pin).join(' ')+' → '+m.ports.filter(p=>p.direction!=='input').map(pin).join(' ')}
 function renderParts(){$('parts').replaceChildren(...Object.entries(lib).map(([key,m])=>{
  const verified=m.verification==='pass';
@@ -101,7 +105,7 @@ function renderCheck(c){
  for(const [name,pins] of Object.entries(c.resets))right.append(el('div',{class:'item'},el('strong',{class:'mono',text:'リセット '+name}),el('span',{class:'muted',text:'  '+pins.join(', ')})));
  if(c.implicit.length)right.append(el('p',{class:'small muted',text:'暗黙接続: '+c.implicit.join(', ')}));
  $('checkView').replaceChildren(left,right);renderDomains(c)}
-async function runCheck(){const c=await api('check',{text:xml,page:page()});renderCheck(c);return c}
+async function runCheck(){const c=await api('check',{text:xml,page:page(),routes:await routes(false)});renderCheck(c);return c}
 let checkTimer=null;
 function scheduleCheck(){clearTimeout(checkTimer);checkTimer=setTimeout(()=>{if(!symbolModule&&xml)runCheck().catch(()=>{})},800)}
 
@@ -113,8 +117,11 @@ bind('save',()=>download('design.drawio',xml));
 bind('lib',async()=>{download('rtl-library.xml',(await api('custom-library')).text);status('draw.io の ファイル → ライブラリを開く で読み込めます')});
 bind('check',async()=>{await design();const c=await runCheck();tab('check');status(c.errors.length?'Check: エラー '+c.errors.length:c.warnings.length?'Check: 警告 '+c.warnings.length:'Check: OK')});
 bind('rtl',async()=>{const r=await api('rtl',{design:await design()});lastRTL=r.text;$('rtlText').textContent=r.text;$('sv').disabled=false;tab('rtlview');status('RTL 生成完了')});
-bind('tidy',async()=>{let r=null;await applyEdit(async base=>{r=await api('tidy',{text:base,page:page()});return r.count?r.text:null});
- status(r.count?'図面を整える: '+r.count+' 件':'図面を整える: 変更なし');await runCheck().catch(()=>{})});
+bind('tidy',async()=>{let r=null;await applyEdit(async base=>{r=await api('tidy',{text:base,page:page(),routes:await routes(true)});return r.count?r.text:null});
+ let count=r.count;
+ // Junction dots depend on how draw.io routes the wires after the edit: a second pass, folded into the same undo step.
+ if(bridge&&count){await applyEdit(async base=>{const r2=await api('tidy',{text:base,page:page(),routes:await routes(true)});count+=r2.count;return r2.count?r2.text:null},{merge:true})}
+ status((count?'図面を整える: '+count+' 件':'図面を整える: 変更なし')+(r.junctions?'':'（分岐点の黒丸は Undo 対応モードでのみ更新）'));await runCheck().catch(()=>{})});
 bind('sync',async()=>{let count=0;await applyEdit(async base=>{const r=await api('sync',{text:base,page:page()});count=r.count;return r.count?r.text:null});status('外観更新: '+count)});
 bind('vcd',()=>{if(lastVcd!==null)download('wave.vcd',lastVcd)});
 bind('sv',()=>{if(lastRTL!==null)download('top.sv',lastRTL)});
