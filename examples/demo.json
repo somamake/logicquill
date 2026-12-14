@@ -5,7 +5,7 @@
       "name": "clk",
       "direction": "input",
       "width": 1,
-      "x": 15,
+      "x": 20,
       "y": 20,
       "role": "clock"
     },
@@ -13,8 +13,8 @@
       "name": "rst_n",
       "direction": "input",
       "width": 1,
-      "x": 15,
-      "y": 65,
+      "x": 20,
+      "y": 50,
       "role": "reset",
       "active": "low"
     },
@@ -22,15 +22,15 @@
       "name": "en",
       "direction": "input",
       "width": 1,
-      "x": 15,
-      "y": 110
+      "x": 20,
+      "y": 90
     },
     {
       "name": "out",
       "direction": "output",
       "width": 1,
-      "x": 730,
-      "y": 105
+      "x": 700,
+      "y": 90
     }
   ],
   "instances": [
@@ -38,21 +38,21 @@
       "name": "u_cnt",
       "module": "counter",
       "parameters": {},
-      "x": 160,
+      "x": 180,
       "y": 80
     },
     {
       "name": "u_cmp",
       "module": "comparator",
       "parameters": {},
-      "x": 350,
+      "x": 370,
       "y": 80
     },
     {
       "name": "u_ff",
       "module": "dff",
       "parameters": {},
-      "x": 540,
+      "x": 560,
       "y": 80
     }
   ],

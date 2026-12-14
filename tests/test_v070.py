@@ -10,6 +10,11 @@ def demo():return json.loads((ROOT/'examples/demo.json').read_text())
 def ripple():return json.loads((ROOT/'examples/ripple.json').read_text())
 def obj(x,id):return drawio.root(x).find(f"*[@id='{id}']")
 def style(x,id):return obj(x,id).find('mxCell').get('style')
+def dyn(x,inst,pin='clk'):return next(o for o in drawio.root(x) if o.get('rtl_kind')=='decor' and o.get('rtl_decor')=='dyn' and o.find('mxCell').get('parent')==inst and o.get('rtl_for_pin')==pin)
+def clock_color(x,inst,pin='clk'):
+ # v0.8.0: the clock pin is a stub (stroke) plus the dynamic-input triangle inside the body (fill).
+ st=dyn(x,inst,pin).find('mxCell').get('style');stub=style(x,inst+'.'+pin)
+ fill=drawio.style_value(dyn(x,inst,pin).find('mxCell'),'fillColor');assert ('strokeColor='+fill) in stub,(fill,stub);return fill
 def tags_of(x):return {o.find('mxCell').get('parent')+'.'+o.get('rtl_for_pin'):o for o in drawio.root(x) if o.get('rtl_kind')=='domain_tag'}
 
 class Implicit(unittest.TestCase):
@@ -50,12 +55,15 @@ class Drawing(unittest.TestCase):
   f=E.fromstring(x);f.find(".//object[@id='u_cnt']").set('rtl_clock','none');self.assertEqual(drawio.load(E.tostring(f))['instances'][0]['clock'],'none')
   f=E.fromstring(x);f.find(".//object[@id='top.clk']").set('rtl_role','');self.assertNotIn('role',drawio.load(E.tostring(f))['ports'][0])
  def test_clock_pins_are_triangles(self):
+  # ANSI (v0.8.0): pins are stubs; the clock carries the dynamic-input triangle inside the body,
+  # an active-low reset carries an inversion bubble. No pin is drawn as a circle.
   x=drawio.export(demo())
-  self.assertIn('shape=triangle',style(x,'u_cnt.clk'));self.assertIn('direction=north',style(x,'u_cnt.clk'))
-  self.assertIn('shape=ellipse',style(x,'u_cnt.en'));self.assertIn('shape=ellipse',style(x,'u_cnt.rst_n'))
+  self.assertIn('shape=triangle',dyn(x,'u_cnt').find('mxCell').get('style'));self.assertIn('direction=east',dyn(x,'u_cnt').find('mxCell').get('style'))
+  for p in ('clk','en','rst_n'):self.assertIn('shape=line',style(x,'u_cnt.'+p));self.assertNotIn('ellipse',style(x,'u_cnt.'+p))
+  self.assertTrue(any(o.get('rtl_decor')=='neg' and o.get('rtl_for_pin')=='rst_n' for o in drawio.root(x) if o.find('mxCell') is not None and o.find('mxCell').get('parent')=='u_cnt'))
  def test_colors_and_labels_written_to_file(self):
   x=drawio.export(demo());blue=clocks.PALETTE[0]
-  self.assertIn('fillColor='+blue,style(x,'u_cnt.clk'));self.assertIn('fillColor='+blue,style(x,'u_ff.clk'))
+  self.assertEqual(clock_color(x,'u_cnt'),blue);self.assertEqual(clock_color(x,'u_ff'),blue)
   tags=tags_of(x)
   self.assertEqual({k:v.get('label') for k,v in tags.items()},{'u_cnt.clk':'clk','u_ff.clk':'clk','u_cnt.rst_n':'rst_n','u_ff.rst_n':'rst_n'})
   self.assertEqual(tags['u_cnt.clk'].find('mxCell').get('parent'),'u_cnt')
@@ -65,19 +73,19 @@ class Drawing(unittest.TestCase):
   self.assertEqual(a['pins']['u_ff1.clk'],{'domain':'u_ff0.q','derived':True,'implicit':False})
   self.assertNotEqual(a['colors']['clk'],a['colors']['u_ff0.q'])
   self.assertIn('strokeColor='+a['colors']['u_ff0.q'],style(x,'edge_s0_2'))  # s0 -> u_ff1.clk wire
-  self.assertIn('fillColor='+a['colors']['u_ff1.q'],style(x,'u_ff2.clk'))
+  self.assertEqual(clock_color(x,'u_ff2'),a['colors']['u_ff1.q'])
   tags=set(tags_of(x))
   self.assertIn('u_ff0.clk',tags);self.assertNotIn('u_ff1.clk',tags)
   self.assertTrue(any('派生クロック: u_ff1.clk <- u_ff0.q' in w for w in drawio.check(x,0)['warnings']))
  def test_user_color_change_is_reported_not_overwritten(self):
-  f=E.fromstring(drawio.export(demo()));c=f.find(".//object[@id='u_cnt.clk']/mxCell");drawio.set_style(c,{'fillColor':'#ff0000'});x=E.tostring(f,encoding='unicode')
+  f=E.fromstring(drawio.export(demo()));c=f.find(".//object[@id='u_cnt.clk']/mxCell");drawio.set_style(c,{'strokeColor':'#ff0000'});x=E.tostring(f,encoding='unicode')
   self.assertTrue(any('u_cnt.clk' in w for w in drawio.check(x,0)['warnings']))
-  out=drawio.color_clocks(x,0);self.assertEqual(out['count'],1);self.assertIn('fillColor='+clocks.PALETTE[0],style(out['text'],'u_cnt.clk'))
+  out=drawio.color_clocks(x,0);self.assertEqual(out['count'],1);self.assertEqual(clock_color(out['text'],'u_cnt'),clocks.PALETTE[0])
   f.find(".//object[@id='u_cnt.clk']").set('rtl_color','manual');x=E.tostring(f,encoding='unicode')
   self.assertEqual(drawio.color_clocks(x,0)['count'],0);self.assertFalse(drawio.check(x,0)['warnings'])
  def test_user_domain_color(self):
   f=E.fromstring(drawio.export(demo()));f.find(".//object[@id='top.clk']").set('rtl_domain_color','#123456')
-  out=drawio.color_clocks(E.tostring(f,encoding='unicode'),0)['text'];self.assertIn('fillColor=#123456',style(out,'u_ff.clk'))
+  out=drawio.color_clocks(E.tostring(f,encoding='unicode'),0)['text'];self.assertEqual(clock_color(out,'u_ff'),'#123456')
  def test_explicit_wire_removes_label(self):
   f=E.fromstring(drawio.export(demo()));r=f.find('diagram/mxGraphModel/root')
   o=E.SubElement(r,'object',id='w',label='clock_net',rtl_kind='net',rtl_name='clock_net');c=E.SubElement(o,'mxCell',edge='1',parent='1',source='top.clk',target='u_ff.clk',style='');E.SubElement(c,'mxGeometry',relative='1',**{'as':'geometry'})
@@ -87,21 +95,31 @@ class Drawing(unittest.TestCase):
   self.assertEqual(drawio.load(out['text']),drawio.load(x))
  def test_insert_is_painted_for_its_domain(self):
   out=drawio.insert(drawio.export(demo()),0,'dff')
-  self.assertIn('shape=triangle',style(out,'u_dff.clk'));self.assertIn('fillColor='+clocks.PALETTE[0],style(out,'u_dff.clk'))
+  self.assertIn('shape=line',style(out,'u_dff.clk'));self.assertEqual(clock_color(out,'u_dff'),clocks.PALETTE[0])
   self.assertEqual(obj(out,'u_dff.clk.domain').get('label'),'clk');self.assertEqual(obj(out,'u_dff.rst_n.domain').get('label'),'rst_n')
   self.assertEqual(drawio.color_clocks(out,0)['count'],0)
  def test_sync_migrates_builtin_pins_to_triangle(self):
-  f=E.fromstring(drawio.export(demo()))
-  for o in f.iter('object'):
-   if o.get('rtl_kind')=='instance':o.set('symbol_version','builtin-1')
-   if o.get('id')=='u_cnt.clk':o.find('mxCell').set('style',drawio.DATA_PIN_STYLE)
+  # Simulate a builtin-2 diagram: circle/triangle pins with relative geometry, no decorations.
+  f=E.fromstring(drawio.export(demo()));r=f.find('diagram/mxGraphModel/root')
+  for o in list(r):
+   if o.get('rtl_kind')=='instance':o.set('symbol_version','builtin-2')
+   if o.get('rtl_kind') in ('decor','domain_tag'):r.remove(o)
+   if o.get('rtl_kind')=='pin':
+    c=o.find('mxCell');c.set('style',drawio.CLOCK_PIN_STYLE if o.get('rtl_pin')=='clk' else drawio.DATA_PIN_STYLE);c.remove(c.find('mxGeometry'))
+    g=E.SubElement(c,'mxGeometry',x='0.5',y='1',width='10',height='10',relative='1',**{'as':'geometry'});E.SubElement(g,'mxPoint',x='-5',y='-5',**{'as':'offset'})
+  for c in r.iter('mxCell'):
+   if c.get('edge')=='1':c.set('style','edgeStyle=orthogonalEdgeStyle;endArrow=none;rounded=0;')
   x=E.tostring(f,encoding='unicode');out=drawio.sync(x,0)
-  self.assertEqual(out['count'],3);self.assertIn('shape=triangle',style(out['text'],'u_cnt.clk'));self.assertIn('fillColor='+clocks.PALETTE[0],style(out['text'],'u_cnt.clk'))
+  self.assertEqual(out['count'],3);self.assertIn('shape=line',style(out['text'],'u_cnt.clk'));self.assertEqual(clock_color(out['text'],'u_cnt'),clocks.PALETTE[0])
+  self.assertIn('entryX=0;',style(out['text'],'edge_enable_net_0'))  # wires re-attached to the new pin tips
   self.assertEqual(drawio.load(out['text']),drawio.load(x));self.assertEqual(drawio.sync(out['text'],0)['count'],0)
  def test_register_warns_non_triangle_clock(self):
   with tempfile.TemporaryDirectory() as tmp,patch.object(symbols,'custom_path',side_effect=lambda m:Path(tmp)/(m+'.xml')):
    f=E.fromstring(drawio.symbol_design('dff'));self.assertEqual(symbols.register('dff',E.tostring(f))['warnings'],[])
-   f.find(".//object[@rtl_pin='clk']/mxCell").set('style',drawio.DATA_PIN_STYLE);self.assertEqual(len(symbols.register('dff',E.tostring(f))['warnings']),1)
+   f.find(".//object[@rtl_pin='d']/mxCell").set('style',drawio.DATA_PIN_STYLE)
+   w=symbols.register('dff',E.tostring(f))['warnings'];self.assertEqual(len(w),2,w);self.assertIn('inversion',w[0])
+   r=f.find('diagram/mxGraphModel/root');r.remove(next(o for o in r if o.get('rtl_decor')=='dyn'))
+   self.assertTrue(any('dynamic-input triangle' in x for x in symbols.register('dff',E.tostring(f))['warnings']))
 
 @unittest.skipUnless(shutil.which('iverilog') and shutil.which('vvp'),'Icarus Verilog not installed')
 class Simulation(unittest.TestCase):

@@ -2,7 +2,15 @@
   "module": "comparator",
   "version": "0.1.0",
   "label": "EQ",
-  "symbol": "comparator",
+  "symbol": "block",
+  "qualifier": "COMP",
+  "pin_labels": {
+    "a": "A",
+    "hit": "A=%VALUE%"
+  },
+  "display_parameters": [
+    "VALUE"
+  ],
   "parameters": {
     "WIDTH": 3,
     "VALUE": 3
