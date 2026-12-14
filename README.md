@@ -1,4 +1,4 @@
-# RTL Playground v0.8.0 — draw.io Embed prototype
+# RTL Playground v0.8.1 — draw.io Embed prototype
 
 Python 3.9+ / browser. `sudo apt install iverilog` (simulation only), then `python3 server.py`, open http://127.0.0.1:8765. Default editor is hosted at https://embed.diagrams.net/ and requires internet. Do not use confidential circuits with this default. For a separately installed local draw.io web server, pass `?editor=http%3A%2F%2Flocalhost%3A8080%2F` (local deployment and offline behavior not tested).
 
@@ -44,7 +44,7 @@ Principle: everything a designer needs to read is stored in the .drawio file and
 - **クロック色分け:** paints clock pins, clock wires and clock ports by domain (Okabe-Ito palette; `rtl_domain_color` on a clock port overrides) and updates domain labels, as one undoable edit. Cells with `rtl_color=manual` are never touched. Inserted parts are placed already painted/labelled. Check reports stale colors/labels and derived clocks as warnings.
 - **Simulation defaults:** the clock is the `rtl_role=clock` port; reset ports without a pattern are asserted for the first cycle.
 - New component `inv` (not verified) and example `ripple` (select it next to サンプル). The demo now uses implicit clock/reset.
-- Known limits: draw.io's orthogonal routing does not avoid blocks (e.g. the ripple example's feedback wire passes through the inverter body); top ports still cannot be added from the GUI (copy an existing port and edit `rtl_data`); `inv` and other components have no unit-test evidence yet.
+- Known limits: draw.io's orthogonal routing does not avoid blocks (e.g. the ripple example's feedback wire passes through the inverter body); top ports could not be added from the GUI (fixed in v0.8.1); `inv` and other components have no unit-test evidence yet.
 
 ## v0.7.1: Palette placement, 図面を整える, new UI
 - **Parts are placed from draw.io's own palette.** The embed `configure` action registers an 「RTL 部品」 palette (one entry per component, generated from `components/`) in draw.io's left sidebar; drag or click to place. Placing is a native draw.io edit (one undo step). The outer 部品追加 panel is gone; the side panel lists the parts (ports, ▲ = clock, verification status) with a 形状 button for the symbol editor. The backend `/api/insert` remains. A newly registered symbol appears in the palette after a page reload; 外観更新 updates placed parts. ライブラリ downloads the same entries as a draw.io library file for plain draw.io.
@@ -71,3 +71,10 @@ Decisions are recorded in `docs/schematic-conventions.md`. Everything is stored 
 - Registering a custom symbol warns about circle pins (inversion), pins without a fixed connection point and a clock without the triangle. A registered symbol's own size is used by 外観更新 (earlier versions kept the placed size).
 - Tests: `tests/test_v080.py`; the browser test now also covers wires drawn with the mouse (tips, no arrowhead), placeholder names, junction dots with undo/redo, and plain draw.io rendering of the new symbols.
 - Not done: VCC/GND symbols, unconnected-pin marks, off-page connectors; draw.io still routes wires through blocks; junction dots in compatibility mode.
+
+## v0.8.1: Design data as plain attributes
+- `rtl_data` (a JSON copy of the IR entry) is no longer written. Top ports carry `rtl_name`, `rtl_direction` (`input`/`output`), `rtl_width` (and `rtl_role`, `rtl_active` as before); instances carry `rtl_instance`, `rtl_module`, `param_NAME`, `rtl_clock`, `rtl_reset`, `rtl_mirror`. All are editable with draw.io's Edit Data.
+- The 「RTL 部品」 palette has 入力ポート / 出力ポート entries (after the parts). A copy gets a unique name (`in` → `in_2`), written back by 図面を整える like instance names.
+- 図面を整える refreshes a port's label (`name[w-1:0]`) and its connection point after `rtl_name` / `rtl_width` / `rtl_direction` are edited.
+- Files with `rtl_data` still load (attributes win, `rtl_data` is the fallback); 図面を整える converts it to attributes (Check reports it as `要整理`).
+- Non-integer `rtl_width` / `param_NAME` values are reported by Check's validation instead of failing.
