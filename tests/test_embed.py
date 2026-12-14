@@ -1,6 +1,6 @@
 import unittest,json,xml.etree.ElementTree as E,base64,zlib,urllib.parse
 from adapters import drawio
-from core.ir import ROOT,validate
+from core.ir import ROOT,validate,library
 class Embed(unittest.TestCase):
  def setUp(self):self.d=json.loads((ROOT/'examples/demo.json').read_text());self.xml=drawio.export(self.d)
  def test_geometry(self):
@@ -9,4 +9,4 @@ class Embed(unittest.TestCase):
   f=E.fromstring(self.xml);r=f.find('diagram/mxGraphModel/root');o=r.find("object[@rtl_name='hit']");c=o.find('mxCell');c.set('id','new');c.set('value','hit');r.remove(o);r.append(c);self.assertFalse(validate(drawio.load(E.tostring(f)))[0])
  def test_compressed(self):
   f=E.fromstring(self.xml);p=f.find('diagram');m=p[0];co=zlib.compressobj(wbits=-15);p.remove(m);p.text=base64.b64encode(co.compress(urllib.parse.quote(E.tostring(m,encoding='unicode'),safe='').encode())+co.flush()).decode();self.assertEqual(drawio.load(E.tostring(f))['nets'],self.d['nets'])
- def test_library(self):self.assertEqual(len(json.loads(E.fromstring(drawio.custom_library()).text)),4)
+ def test_library(self):self.assertEqual(len(json.loads(E.fromstring(drawio.custom_library()).text)),len(library()))

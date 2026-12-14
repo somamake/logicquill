@@ -1,6 +1,6 @@
 from http.server import SimpleHTTPRequestHandler,ThreadingHTTPServer
 from pathlib import Path
-import argparse,json,os
+import argparse,json,os,urllib.parse
 from core.ir import ROOT,library,validate
 from adapters import rtl,drawio,symbols
 from simulation.run import run
@@ -23,11 +23,15 @@ class Handler(SimpleHTTPRequestHandler):
   if self.path=='/api/library':self.send_json(library())
   elif self.path=='/api/config':self.send_json({'drawio':DRAWIO_PREFIX+'/' if self.drawio_dir else None})
   elif self.path=='/api/custom-library':self.send_json({'text':drawio.custom_library()})
-  elif self.path=='/api/example':self.send_json(json.loads((ROOT/'examples/demo.json').read_text()))
+  elif self.path=='/api/examples':self.send_json(sorted(p.stem for p in (ROOT/'examples').glob('*.json')))
+  elif self.path.split('?')[0]=='/api/example':
+   name=urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query).get('name',['demo'])[0]
+   if name not in {p.stem for p in (ROOT/'examples').glob('*.json')}:self.send_json({'error':'Unknown example'},404)
+   else:self.send_json(json.loads((ROOT/'examples'/(name+'.json')).read_text()))
   else:super().do_GET()
  def do_POST(self):
   try:
-   b=json.loads(self.rfile.read(int(self.headers['Content-Length'])));d=b.get('design');actions={'/api/symbol':lambda:{'text':drawio.symbol_design(b['module'])},'/api/register-symbol':lambda:symbols.register(b['module'],b['text']),'/api/validate':lambda:{'errors':validate(d)[0]},'/api/rtl':lambda:{'text':rtl.generate(d)},'/api/export':lambda:{'text':drawio.export(d)},'/api/pages':lambda:drawio.pages(b['text']),'/api/insert':lambda:{'text':drawio.insert(b['text'],b['page'],b['module'])},'/api/sync':lambda:drawio.sync(b['text'],b['page'],b.get('auto',False)),'/api/import':lambda:drawio.load(b['text'],b.get('page')),'/api/simulate':lambda:run(d,b['scenario'])};self.send_json(actions[self.path]())
+   b=json.loads(self.rfile.read(int(self.headers['Content-Length'])));d=b.get('design');actions={'/api/symbol':lambda:{'text':drawio.symbol_design(b['module'])},'/api/register-symbol':lambda:symbols.register(b['module'],b['text']),'/api/validate':lambda:{'errors':validate(d)[0]},'/api/rtl':lambda:{'text':rtl.generate(d)},'/api/export':lambda:{'text':drawio.export(d)},'/api/pages':lambda:drawio.pages(b['text']),'/api/insert':lambda:{'text':drawio.insert(b['text'],b['page'],b['module'])},'/api/clock-colors':lambda:drawio.color_clocks(b['text'],b['page']),'/api/check':lambda:drawio.check(b['text'],b['page']),'/api/sync':lambda:drawio.sync(b['text'],b['page'],b.get('auto',False)),'/api/import':lambda:drawio.load(b['text'],b.get('page')),'/api/simulate':lambda:run(d,b['scenario'])};self.send_json(actions[self.path]())
   except Exception as e:self.send_json({'error':str(e)},400)
 def main(argv=None):
  a=argparse.ArgumentParser(description='RTL Playground server')

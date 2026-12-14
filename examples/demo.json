@@ -6,14 +6,17 @@
       "direction": "input",
       "width": 1,
       "x": 15,
-      "y": 20
+      "y": 20,
+      "role": "clock"
     },
     {
       "name": "rst_n",
       "direction": "input",
       "width": 1,
       "x": 15,
-      "y": 65
+      "y": 65,
+      "role": "reset",
+      "active": "low"
     },
     {
       "name": "en",
@@ -54,22 +57,6 @@
     }
   ],
   "nets": [
-    {
-      "name": "clock_net",
-      "driver": "top.clk",
-      "sinks": [
-        "u_cnt.clk",
-        "u_ff.clk"
-      ]
-    },
-    {
-      "name": "reset_net",
-      "driver": "top.rst_n",
-      "sinks": [
-        "u_cnt.rst_n",
-        "u_ff.rst_n"
-      ]
-    },
     {
       "name": "enable_net",
       "driver": "top.en",

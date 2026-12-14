@@ -17,7 +17,8 @@
       "name": "rst_n",
       "direction": "input",
       "width": 1,
-      "role": "reset"
+      "role": "reset",
+      "active": "low"
     },
     {
       "name": "en",

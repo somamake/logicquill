@@ -1,0 +1,136 @@
+{
+  "version": 1,
+  "ports": [
+    {
+      "name": "clk",
+      "direction": "input",
+      "width": 1,
+      "role": "clock",
+      "x": 15,
+      "y": 20
+    },
+    {
+      "name": "rst_n",
+      "direction": "input",
+      "width": 1,
+      "role": "reset",
+      "active": "low",
+      "x": 15,
+      "y": 65
+    },
+    {
+      "name": "q0",
+      "direction": "output",
+      "width": 1,
+      "x": 370,
+      "y": 330
+    },
+    {
+      "name": "q1",
+      "direction": "output",
+      "width": 1,
+      "x": 710,
+      "y": 330
+    },
+    {
+      "name": "q2",
+      "direction": "output",
+      "width": 1,
+      "x": 1050,
+      "y": 330
+    }
+  ],
+  "instances": [
+    {
+      "name": "u_ff0",
+      "module": "dff",
+      "parameters": {},
+      "x": 180,
+      "y": 200
+    },
+    {
+      "name": "u_inv0",
+      "module": "inv",
+      "parameters": {},
+      "x": 350,
+      "y": 80
+    },
+    {
+      "name": "u_ff1",
+      "module": "dff",
+      "parameters": {},
+      "x": 520,
+      "y": 200
+    },
+    {
+      "name": "u_inv1",
+      "module": "inv",
+      "parameters": {},
+      "x": 690,
+      "y": 80
+    },
+    {
+      "name": "u_ff2",
+      "module": "dff",
+      "parameters": {},
+      "x": 860,
+      "y": 200
+    },
+    {
+      "name": "u_inv2",
+      "module": "inv",
+      "parameters": {},
+      "x": 1030,
+      "y": 80
+    }
+  ],
+  "nets": [
+    {
+      "name": "s0",
+      "driver": "u_ff0.q",
+      "sinks": [
+        "u_inv0.a",
+        "top.q0",
+        "u_ff1.clk"
+      ]
+    },
+    {
+      "name": "nd0",
+      "driver": "u_inv0.y",
+      "sinks": [
+        "u_ff0.d"
+      ]
+    },
+    {
+      "name": "s1",
+      "driver": "u_ff1.q",
+      "sinks": [
+        "u_inv1.a",
+        "top.q1",
+        "u_ff2.clk"
+      ]
+    },
+    {
+      "name": "nd1",
+      "driver": "u_inv1.y",
+      "sinks": [
+        "u_ff1.d"
+      ]
+    },
+    {
+      "name": "s2",
+      "driver": "u_ff2.q",
+      "sinks": [
+        "u_inv2.a",
+        "top.q2"
+      ]
+    },
+    {
+      "name": "nd2",
+      "driver": "u_inv2.y",
+      "sinks": [
+        "u_ff2.d"
+      ]
+    }
+  ]
+}

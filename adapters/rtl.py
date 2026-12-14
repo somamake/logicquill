@@ -1,9 +1,10 @@
-from core.ir import validate,library
+from core.ir import validate,library,resolve
 
 def rng(w): return f'[{w-1}:0] ' if w>1 else ''
 def generate(d):
  errors,ep=validate(d)
  if errors: raise ValueError('\n'.join(errors))
+ d=resolve(d)[0]
  lines=['module top (',',\n'.join(f"  {p['direction']} wire {rng(p['width'])}{p['name']}" for p in d['ports']),');']; connections={}
  for n in d['nets']:
   a=n['driver']; name=n['name']; lines.append(f'  wire {rng(ep[a][1])}{name};'); connections[a]=name

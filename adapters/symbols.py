@@ -29,24 +29,30 @@ def register(module,xml):
    c=o if o.tag=='mxCell' else o.find('mxCell')
    if c is not None and c.get('parent') in allowed and o.get('id') not in allowed:allowed.add(o.get('id'));changed=True
  if any(o.get('id') not in allowed|{'0','1'} for o in r):raise ValueError('Group decorations inside the component, not beside it')
- model=E.Element('mxGraphModel');model.append(copy.deepcopy(r));custom_path(module).write_text(E.tostring(model,encoding='unicode'));return {'module':module,'saved':True}
-def apply(r,module,name):
- path=custom_path(module)
- if not path.exists():return
- source=E.parse(path).getroot().find('root'); body=next(o for o in source if o.get('rtl_kind')=='instance'); bid=body.get('id'); dest=next(o for o in r if o.get('id')==name); dc=dest.find('mxCell'); sc=body.find('mxCell');dc.set('style',sc.get('style',''));dg=dc.find('mxGeometry');sg=sc.find('mxGeometry')
+ # Convention (IEC 60617): clock inputs are drawn as a dynamic-input triangle.
+ roles={p['name']:p.get('role') for p in meta['ports']}
+ warnings=[f"clock pin {o.get('rtl_pin')} is not a triangle (shape=triangle)" for o in r if o.get('rtl_kind')=='pin' and roles.get(o.get('rtl_pin'))=='clock' and 'shape=triangle' not in (o.find('mxCell').get('style') or '')]
+ model=E.Element('mxGraphModel');model.append(copy.deepcopy(r));custom_path(module).write_text(E.tostring(model,encoding='unicode'));return {'module':module,'saved':True,'warnings':warnings}
+def apply(r,module,name,src=None):
+ """Apply symbol geometry/styles to instance `name` in root r. src: symbol root (default: custom symbol.xml)."""
+ if src is None:
+  path=custom_path(module)
+  if not path.exists():return
+  src=E.parse(path).getroot().find('root')
+ source=src; body=next(o for o in source if o.get('rtl_kind')=='instance'); bid=body.get('id'); dest=next(o for o in r if o.get('id')==name); dc=dest.find('mxCell'); sc=body.find('mxCell');dc.set('style',sc.get('style',''));dg=dc.find('mxGeometry');sg=sc.find('mxGeometry')
  for k in ('width','height'):dg.set(k,sg.get(k,'100'))
  mapping={bid:name}; existing={o.get('rtl_pin'):o for o in r if o.get('rtl_kind')=='pin' and o.find('mxCell').get('parent')==name}
  for o in source:
-  if o.get('rtl_kind')=='pin':
+  if o.get('rtl_kind')=='pin' and o.get('rtl_pin') in existing:
    target=existing[o.get('rtl_pin')];mapping[o.get('id')]=target.get('id');tc=target.find('mxCell');oc=o.find('mxCell');tc.set('style',oc.get('style',''));tc.remove(tc.find('mxGeometry'));tc.append(copy.deepcopy(oc.find('mxGeometry')))
  for j,o in enumerate(source):
   if o.get('id') not in mapping and o.get('id') not in ('0','1'):mapping[o.get('id')]=name+'.decor'+str(j)
  for o in source:
-  if o.get('id') in ('0','1',bid) or o.get('rtl_kind')=='pin':continue
+  if o.get('id') in ('0','1',bid) or o.get('rtl_kind') in ('pin','domain_tag'):continue
   q=copy.deepcopy(o);q.set('id',mapping[o.get('id')]);c=q if q.tag=='mxCell' else q.find('mxCell');c.set('parent',mapping[c.get('parent')]);c.set('connectable','0');r.append(q)
 
 
 def version(module):
  import hashlib
  p=custom_path(module)
- return hashlib.sha256(p.read_bytes()).hexdigest()[:12] if p.exists() else "builtin-1"
+ return hashlib.sha256(p.read_bytes()).hexdigest()[:12] if p.exists() else "builtin-2"

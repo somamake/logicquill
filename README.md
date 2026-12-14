@@ -1,4 +1,4 @@
-# RTL Playground v0.6.2 — draw.io Embed prototype
+# RTL Playground v0.7.0 — draw.io Embed prototype
 
 Python 3.9+ / browser. `sudo apt install iverilog` (simulation only), then `python3 server.py`, open http://127.0.0.1:8765. Default editor is hosted at https://embed.diagrams.net/ and requires internet. Do not use confidential circuits with this default. For a separately installed local draw.io web server, pass `?editor=http%3A%2F%2Flocalhost%3A8080%2F` (local deployment and offline behavior not tested).
 
@@ -33,3 +33,15 @@ Tests:
 - `python3 -m unittest discover -s tests -v` includes a real Icarus integration test (skipped without iverilog) and same-origin draw.io serving tests.
 - Browser acceptance test (Playwright, Chromium): `npm install --prefix tests/browser && npx --prefix tests/browser playwright install chromium`, then `RTL_DRAWIO_DIR=/path/to/drawio node tests/browser/undo.test.mjs` (also run by unittest when `RTL_DRAWIO_DIR` is set). It covers insert/sync undo/redo, history retention, geometry/waypoints/port IDs, IR equality, other pages, view state, no VCD auto-download, and compatibility mode.
 - Not tested: hosted embed.diagrams.net in a browser (it returns 403 to headless Chromium; its merge/patch code was checked by source only); concurrent user edits during a server round trip; Verilator.
+
+## v0.7.0: Implicit clock/reset and clock domains
+Principle: everything a designer needs to read is stored in the .drawio file and renders the same in plain draw.io (no view-only overlays). The tool never rewrites colors on its own; it writes them only on explicit commands.
+
+- **Clock pins are triangles** (IEC 60617 dynamic input), pointing into the block. Built-in symbol version is now `builtin-2`: 外観更新 migrates existing diagrams (undoable). Registering a custom symbol whose clock pin is not `shape=triangle` returns a warning.
+- **Implicit clock/reset:** an instance clock/reset pin that no wire drives connects to the top input port with `rtl_role=clock` / `rtl_role=reset`. Instance attributes `rtl_clock` / `rtl_reset` (Edit Data): `auto` (default; requires exactly one such port), a port name, or `none` (no implicit connection). Explicit wires always win (ripple counters wire the stage clock explicitly). Reset polarity (`rtl_active` on the port, `active` in component.json, else inferred from a `_n` suffix) must match. Resolution happens in the IR layer (`core.ir.resolve`); RTL generation and simulation use the resolved, fully explicit IR (`net.implicit` lists the implicit sinks).
+- **Domain labels in the file:** each implicitly connected clock/reset pin gets a small label cell (`rtl_kind=domain_tag`) naming its source port, so plain draw.io shows where it is connected.
+- **Clock domains** (`core.clocks`): a clock pin's domain is its net driver: a top port (primary) or an instance output (derived, e.g. a ripple stage; components are not looked into).
+- **クロック色分け:** paints clock pins, clock wires and clock ports by domain (Okabe-Ito palette; `rtl_domain_color` on a clock port overrides) and updates domain labels, as one undoable edit. Cells with `rtl_color=manual` are never touched. Inserted parts are placed already painted/labelled. Check reports stale colors/labels and derived clocks as warnings.
+- **Simulation defaults:** the clock is the `rtl_role=clock` port; reset ports without a pattern are asserted for the first cycle.
+- New component `inv` (not verified) and example `ripple` (select it next to サンプル). The demo now uses implicit clock/reset.
+- Known limits: draw.io's orthogonal routing does not avoid blocks (e.g. the ripple example's feedback wire passes through the inverter body); top ports still cannot be added from the GUI (copy an existing port and edit `rtl_data`); `inv` and other components have no unit-test evidence yet.

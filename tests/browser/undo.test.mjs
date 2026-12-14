@@ -78,7 +78,7 @@ try {
   await page.waitForFunction(() => document.getElementById('status').textContent.startsWith('部品追加: dff'), null, { timeout: 30000 });
   const s1 = await state(frame);
   check('insert: earlier history kept, one new undo step', s1.hist === s0.hist + 1 && s1.next === s0.next + 1, JSON.stringify([s0.hist, s1.hist]));
-  check('insert: component added', s1.added === 5, s1.added);
+  check('insert: component added (body, 4 pins, 2 domain labels)', s1.added === 7, s1.added);
   check('insert: position/size of existing block kept', eq(s1.ucnt, s0.ucnt));
   check('insert: wire waypoint kept', eq(s1.points, s0.points) && s1.points.length === 1);
   check('insert: page, zoom and scroll kept', s1.page === s0.page && s1.scale === s0.scale && eq(s1.scroll, s0.scroll), JSON.stringify([s0, s1].map(s => [s.page, s.scale, s.scroll])));
@@ -93,7 +93,7 @@ try {
   check('insert: earlier user edits still undoable', u.next === s0.next - 3 && u.ucnt[0] === 160 && u.points.length === 0 && u.annot[1] === 300, JSON.stringify(u));
   await act(frame, page, 'redo', 4);
   u = await state(frame);
-  check('insert: redo restores all', u.added === 5 && eq(u.ucnt, s0.ucnt) && eq(u.points, s0.points) && u.next === s1.next);
+  check('insert: redo restores all', u.added === 7 && eq(u.ucnt, s0.ucnt) && eq(u.points, s0.points) && u.next === s1.next);
   await page.waitForFunction(() => xml.includes('id="u_dff"'), null, { timeout: 10000 });
 
   // Symbol update: register a custom counter symbol on the (temp copy) server, then 外観更新.
@@ -123,7 +123,7 @@ try {
   check('sync: IR identical before/after', eq(await ir(page, false), ir2));
   await act(frame, page, 'undo'); await page.waitForTimeout(800);
   u = await state(frame);
-  check('sync: undo restores previous appearance', u.style === s2.style && eq(u.pins, s2.pins) && u.added === 5);
+  check('sync: undo restores previous appearance', u.style === s2.style && eq(u.pins, s2.pins) && u.added === 7);
   check('sync: IR identical after undo', eq(await ir(page, true), irL2));
   await act(frame, page, 'redo'); await page.waitForTimeout(800);
   u = await state(frame);
@@ -139,11 +139,11 @@ try {
   await page.click('#insert');
   await page.waitForFunction(() => document.getElementById('status').textContent.startsWith('部品追加: comparator'), null, { timeout: 30000 });
   const s5 = await state(frame);
-  // comparator = body + 2 pins. draw.io records a page switch as an undo step (same as clicking the tab).
-  check('insert from other page: RTL page shown, page switch + insert steps', s4.page === 'Memo' && s5.page === 'RTL' && s5.hist === s4.hist + 2 && s5.added === 8, JSON.stringify([s4.page, s5.page, s4.hist, s5.hist, s5.added]));
+  // dff = 7 cells, comparator = body + 2 pins (no clock). draw.io records a page switch as an undo step (same as clicking the tab).
+  check('insert from other page: RTL page shown, page switch + insert steps', s4.page === 'Memo' && s5.page === 'RTL' && s5.hist === s4.hist + 2 && s5.added === 10, JSON.stringify([s4.page, s5.page, s4.hist, s5.hist, s5.added]));
   await act(frame, page, 'undo');
   u = await state(frame);
-  check('insert from other page: undo removes insert', u.added === 5 && u.page === 'RTL');
+  check('insert from other page: undo removes insert', u.added === 7 && u.page === 'RTL');
   await act(frame, page, 'undo');
   check('insert from other page: next undo returns to Memo page', (await state(frame)).page === 'Memo');
 
@@ -157,6 +157,28 @@ try {
   check('double insert: two instances, two undo steps', ir7.instances.filter(i => i.module === 'mux').length === 2 && s7.next === s6.next + (s6.page === 'RTL' ? 2 : 3), JSON.stringify([s6.page, s6.next, s7.next, ir7.instances.map(i => i.name)]));
   await act(frame, page, 'undo', 2);
   check('double insert: undo both', (await state(frame)).next === s7.next - 2 && await frame.evaluate(() => !Object.keys(__ui.editor.graph.model.cells).some(k => k.startsWith('u_mux'))));
+
+  // Clock colors: a user recolors a clock pin; Check reports it; クロック色分け restores it as one undo step.
+  const pinFill = () => frame.evaluate(() => { const s = __ui.editor.graph.model.getCell('u_ff.clk').style; return /fillColor=([^;]+)/.exec(s)[1]; });
+  const domainColor = await pinFill();
+  await frame.evaluate(() => { const g = __ui.editor.graph; g.setCellStyles('fillColor', '#ff0000', [g.model.getCell('u_ff.clk')]); });
+  await page.waitForFunction(() => /id="u_ff.clk"[^>]*>\s*<mxCell[^>]*fillColor=#ff0000/.test(xml), null, { timeout: 10000 });
+  await page.click('#check');
+  await page.waitForFunction(() => document.getElementById('status').textContent.startsWith('Check'), null, { timeout: 10000 });
+  check('colors: Check warns about stale clock color', (await page.textContent('#result')).includes('u_ff.clk: clock pin color'), (await page.textContent('#result')).slice(0, 300));
+  const c0 = await state(frame);
+  await page.click('#colors');
+  await page.waitForFunction(() => document.getElementById('status').textContent.startsWith('クロック色分け'), null, { timeout: 10000 });
+  const c1 = await state(frame);
+  check('colors: pin repainted in one undo step', await pinFill() === domainColor && c1.next === c0.next + 1, JSON.stringify([await pinFill(), domainColor, c0.next, c1.next]));
+  await act(frame, page, 'undo');
+  check('colors: undo restores user color', await pinFill() === '#ff0000');
+  await act(frame, page, 'redo');
+  check('colors: redo repaints', await pinFill() === domainColor);
+  await page.waitForTimeout(800);
+  await page.click('#colors');
+  await page.waitForFunction(() => document.getElementById('status').textContent === 'クロック色分け: 0 箇所', null, { timeout: 10000 });
+  check('colors: no-op adds no undo step', (await state(frame)).next === c1.next);
 
   // Run Icarus must not trigger a download.
   if (hasIcarus) {
@@ -182,9 +204,16 @@ try {
   await fb.page.click('#insert');
   await fb.page.waitForFunction(() => document.getElementById('status').textContent.startsWith('部品追加: dff'), null, { timeout: 30000 });
   const f1 = await state(fb.frame);
-  check('fallback: component added', f1.added === 5);
+  check('fallback: component added', f1.added === 7, f1.added);
   check('fallback: earlier undo history kept', f1.hist === f0.hist && f1.next === f0.next);
   check('fallback: zoom/scroll/layout kept', f1.scale === f0.scale && eq(f1.scroll, f0.scroll) && eq(f1.ucnt, f0.ucnt) && eq(f1.points, f0.points));
+  // Without the plugin (plain draw.io rendering), triangles, domain colors and labels are visible.
+  const plain = await fb.frame.evaluate(() => { const g = __ui.editor.graph, m = g.model, st = id => g.view.getState(m.getCell(id));
+    const pin = st('u_ff.clk'), tag = st('u_ff.clk.domain');
+    return { plugin: !!window.__rtlPlaygroundBridge, shape: pin && pin.style.shape, fill: pin && pin.style.fillColor, tag: tag && tag.text && tag.text.value, tagShown: !!(tag && tag.shape && tag.shape.node) }; });
+  check('plain draw.io: no plugin loaded', plain.plugin === false);
+  check('plain draw.io: clock pin rendered as colored triangle', plain.shape === 'triangle' && /^#/.test(plain.fill) && plain.fill !== '#ffffff', JSON.stringify(plain));
+  check('plain draw.io: domain label rendered', plain.tag === 'clk' && plain.tagShown, JSON.stringify(plain));
   await fb.page.close();
 } catch (e) {
   failures++; console.log('FAIL exception', e.stack);
