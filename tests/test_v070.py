@@ -10,6 +10,7 @@ def demo():return json.loads((ROOT/'examples/demo.json').read_text())
 def ripple():return json.loads((ROOT/'examples/ripple.json').read_text())
 def obj(x,id):return drawio.root(x).find(f"*[@id='{id}']")
 def style(x,id):return obj(x,id).find('mxCell').get('style')
+def tags_of(x):return {o.find('mxCell').get('parent')+'.'+o.get('rtl_for_pin'):o for o in drawio.root(x) if o.get('rtl_kind')=='domain_tag'}
 
 class Implicit(unittest.TestCase):
  def test_demo_resolves_clock_and_reset(self):
@@ -55,7 +56,7 @@ class Drawing(unittest.TestCase):
  def test_colors_and_labels_written_to_file(self):
   x=drawio.export(demo());blue=clocks.PALETTE[0]
   self.assertIn('fillColor='+blue,style(x,'u_cnt.clk'));self.assertIn('fillColor='+blue,style(x,'u_ff.clk'))
-  tags={o.get('rtl_for'):o for o in drawio.root(x) if o.get('rtl_kind')=='domain_tag'}
+  tags=tags_of(x)
   self.assertEqual({k:v.get('label') for k,v in tags.items()},{'u_cnt.clk':'clk','u_ff.clk':'clk','u_cnt.rst_n':'rst_n','u_ff.rst_n':'rst_n'})
   self.assertEqual(tags['u_cnt.clk'].find('mxCell').get('parent'),'u_cnt')
   self.assertEqual(drawio.color_clocks(x,0)['count'],0)  # idempotent
@@ -65,7 +66,7 @@ class Drawing(unittest.TestCase):
   self.assertNotEqual(a['colors']['clk'],a['colors']['u_ff0.q'])
   self.assertIn('strokeColor='+a['colors']['u_ff0.q'],style(x,'edge_s0_2'))  # s0 -> u_ff1.clk wire
   self.assertIn('fillColor='+a['colors']['u_ff1.q'],style(x,'u_ff2.clk'))
-  tags={o.get('rtl_for') for o in drawio.root(x) if o.get('rtl_kind')=='domain_tag'}
+  tags=set(tags_of(x))
   self.assertIn('u_ff0.clk',tags);self.assertNotIn('u_ff1.clk',tags)
   self.assertTrue(any('派生クロック: u_ff1.clk <- u_ff0.q' in w for w in drawio.check(x,0)['warnings']))
  def test_user_color_change_is_reported_not_overwritten(self):
