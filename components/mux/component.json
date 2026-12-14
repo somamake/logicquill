@@ -1,0 +1,36 @@
+{
+  "module": "mux",
+  "version": "0.1.0",
+  "label": "MUX",
+  "symbol": "mux",
+  "parameters": {
+    "WIDTH": 1
+  },
+  "ports": [
+    {
+      "name": "a",
+      "direction": "input",
+      "width": "WIDTH",
+      "role": "data"
+    },
+    {
+      "name": "b",
+      "direction": "input",
+      "width": "WIDTH",
+      "role": "data"
+    },
+    {
+      "name": "sel",
+      "direction": "input",
+      "width": 1,
+      "role": "data"
+    },
+    {
+      "name": "q",
+      "direction": "output",
+      "width": "WIDTH",
+      "role": "data"
+    }
+  ],
+  "verification": "not_run"
+}

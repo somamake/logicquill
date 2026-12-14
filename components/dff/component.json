@@ -1,0 +1,36 @@
+{
+  "module": "dff",
+  "version": "0.1.0",
+  "label": "DFF",
+  "symbol": "dff",
+  "parameters": {
+    "WIDTH": 1
+  },
+  "ports": [
+    {
+      "name": "clk",
+      "direction": "input",
+      "width": 1,
+      "role": "clock"
+    },
+    {
+      "name": "rst_n",
+      "direction": "input",
+      "width": 1,
+      "role": "reset"
+    },
+    {
+      "name": "d",
+      "direction": "input",
+      "width": "WIDTH",
+      "role": "data"
+    },
+    {
+      "name": "q",
+      "direction": "output",
+      "width": "WIDTH",
+      "role": "data"
+    }
+  ],
+  "verification": "not_run"
+}

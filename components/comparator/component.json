@@ -1,0 +1,25 @@
+{
+  "module": "comparator",
+  "version": "0.1.0",
+  "label": "EQ",
+  "symbol": "comparator",
+  "parameters": {
+    "WIDTH": 3,
+    "VALUE": 3
+  },
+  "ports": [
+    {
+      "name": "a",
+      "direction": "input",
+      "width": "WIDTH",
+      "role": "data"
+    },
+    {
+      "name": "hit",
+      "direction": "output",
+      "width": 1,
+      "role": "data"
+    }
+  ],
+  "verification": "not_run"
+}

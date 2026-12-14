@@ -1,0 +1,36 @@
+{
+  "module": "counter",
+  "version": "0.1.0",
+  "label": "Counter",
+  "symbol": "counter",
+  "parameters": {
+    "WIDTH": 3
+  },
+  "ports": [
+    {
+      "name": "clk",
+      "direction": "input",
+      "width": 1,
+      "role": "clock"
+    },
+    {
+      "name": "rst_n",
+      "direction": "input",
+      "width": 1,
+      "role": "reset"
+    },
+    {
+      "name": "en",
+      "direction": "input",
+      "width": 1,
+      "role": "data"
+    },
+    {
+      "name": "q",
+      "direction": "output",
+      "width": "WIDTH",
+      "role": "data"
+    }
+  ],
+  "verification": "not_run"
+}

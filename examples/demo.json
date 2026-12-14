@@ -1,0 +1,102 @@
+{
+  "version": 1,
+  "ports": [
+    {
+      "name": "clk",
+      "direction": "input",
+      "width": 1,
+      "x": 15,
+      "y": 20
+    },
+    {
+      "name": "rst_n",
+      "direction": "input",
+      "width": 1,
+      "x": 15,
+      "y": 65
+    },
+    {
+      "name": "en",
+      "direction": "input",
+      "width": 1,
+      "x": 15,
+      "y": 110
+    },
+    {
+      "name": "out",
+      "direction": "output",
+      "width": 1,
+      "x": 730,
+      "y": 105
+    }
+  ],
+  "instances": [
+    {
+      "name": "u_cnt",
+      "module": "counter",
+      "parameters": {},
+      "x": 160,
+      "y": 80
+    },
+    {
+      "name": "u_cmp",
+      "module": "comparator",
+      "parameters": {},
+      "x": 350,
+      "y": 80
+    },
+    {
+      "name": "u_ff",
+      "module": "dff",
+      "parameters": {},
+      "x": 540,
+      "y": 80
+    }
+  ],
+  "nets": [
+    {
+      "name": "clock_net",
+      "driver": "top.clk",
+      "sinks": [
+        "u_cnt.clk",
+        "u_ff.clk"
+      ]
+    },
+    {
+      "name": "reset_net",
+      "driver": "top.rst_n",
+      "sinks": [
+        "u_cnt.rst_n",
+        "u_ff.rst_n"
+      ]
+    },
+    {
+      "name": "enable_net",
+      "driver": "top.en",
+      "sinks": [
+        "u_cnt.en"
+      ]
+    },
+    {
+      "name": "count",
+      "driver": "u_cnt.q",
+      "sinks": [
+        "u_cmp.a"
+      ]
+    },
+    {
+      "name": "hit",
+      "driver": "u_cmp.hit",
+      "sinks": [
+        "u_ff.d"
+      ]
+    },
+    {
+      "name": "result",
+      "driver": "u_ff.q",
+      "sinks": [
+        "top.out"
+      ]
+    }
+  ]
+}
