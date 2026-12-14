@@ -1,11 +1,15 @@
 import shutil,subprocess,tempfile,re
 from pathlib import Path
-from core.ir import ROOT
+from core.ir import ROOT,active
 from adapters.rtl import generate,rng
 
 def run(d,scenario):
  if not shutil.which('iverilog') or not shutil.which('vvp'): raise ValueError('Install Icarus Verilog (iverilog and vvp on PATH)')
- cycles=int(scenario.get('cycles',16)); period=int(scenario.get('period',10)); clock=scenario.get('clock','clk'); patterns=scenario.get('patterns',{})
+ cycles=int(scenario.get('cycles',16)); period=int(scenario.get('period',10)); patterns=dict(scenario.get('patterns',{}))
+ # Defaults: the clock is the top port with role clock; reset ports with no pattern are asserted for the first cycle.
+ clock=scenario.get('clock') or next((p['name'] for p in d['ports'] if p.get('role')=='clock' and p['direction']=='input'),'clk')
+ for p in d['ports']:
+  if p.get('role')=='reset' and p['direction']=='input' and p['name'] not in patterns:patterns[p['name']]=[0,1] if active(p)=='low' else [1,0]
  if not 1<=cycles<=200 or period<2 or period%2: raise ValueError('cycles 1..200; even period >=2 ns')
  ports=d['ports']; inputs={p['name']:p for p in ports if p['direction']=='input'}
  if clock not in inputs or inputs[clock]['width']!=1: raise ValueError('Clock must be a 1-bit input')

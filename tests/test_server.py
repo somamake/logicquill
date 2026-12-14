@@ -29,3 +29,9 @@ class Server(unittest.TestCase):
   base=self.start(None)
   self.assertEqual(json.loads(self.get(base+'/api/config')[1]),{'drawio':None})
   self.assertEqual(self.get(base+'/drawio/index.html')[0],404)
+
+ def test_examples(self):
+  base=self.start(None)
+  self.assertIn('ripple',json.loads(self.get(base+'/api/examples')[1]))
+  self.assertEqual(json.loads(self.get(base+'/api/example?name=ripple')[1])['instances'][0]['module'],'dff')
+  self.assertEqual(self.get(base+'/api/example?name=../server')[0],404)
