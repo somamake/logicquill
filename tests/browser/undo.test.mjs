@@ -83,7 +83,7 @@ try {
   check('plugin mode active', true);
   const mods = await page.evaluate(async () => Object.keys(await api('library')));
   NPARTS = mods.length; DFF = mods.indexOf('dff'); EQ = mods.indexOf('comparator');
-  check('palette: RTL parts palette has every component (incl. gates)', await paletteItems(frame) === NPARTS && mods.includes('nand2'), await paletteItems(frame));
+  check('palette: RTL parts palette has every component (incl. gates) + input/output ports', await paletteItems(frame) === NPARTS + 2 && mods.includes('nand2'), await paletteItems(frame));
   check('outer add-part UI removed', await page.evaluate(n => !document.getElementById('insert') && !document.getElementById('module') && document.querySelectorAll('#parts li').length === n, NPARTS));
   const s0 = await state(frame), ir0 = await ir(page, false);
 
@@ -248,6 +248,17 @@ try {
     check('run: no automatic VCD download', downloads.length === 0, JSON.stringify(downloads));
     check('run: VCD保存 enabled', await page.isEnabled('#vcd'));
   } else console.log('SKIP run: iverilog not installed');
+
+  // Top ports from the palette (entries after the parts): plain attributes, copies renamed by 図面を整える.
+  await clickPalette(frame, page, NPARTS); await clickPalette(frame, page, NPARTS);
+  await page.waitForFunction(() => (xml.match(/rtl_name="in"/g) || []).length === 2, null, { timeout: 10000 });
+  check('port palette: dropped input ports carry rtl_name/rtl_direction/rtl_width, no rtl_data', await page.evaluate(() => /rtl_direction="input"/.test(xml) && /rtl_width="1"/.test(xml) && !xml.includes('rtl_data')));
+  const p0 = await state(frame), tp = await tidy(page);
+  await page.waitForFunction(() => xml.includes('rtl_name="in_2"'), null, { timeout: 10000 });
+  const pn = (await ir(page, true)).ports.map(p => p.name);
+  const p1 = await state(frame);
+  check('port palette: copy renamed in -> in_2 in one undo step', pn.includes('in') && pn.includes('in_2') && p1.next === p0.next + 1, JSON.stringify([tp, pn, p0.next, p1.next]));
+  check('port palette: label follows the name', await frame.evaluate(() => Object.values(__ui.editor.graph.model.cells).some(c => c.value && c.value.getAttribute && c.value.getAttribute('rtl_name') === 'in_2' && c.value.getAttribute('label') === 'in_2')));
   await page.close();
 
   // ---------------------------------------------------------------- fallback (cross-origin) mode
@@ -255,7 +266,7 @@ try {
   const fb = await open('?editor=' + encodeURIComponent(`http://localhost:${PORT}/drawio/`));
   await fb.page.waitForTimeout(1500);
   check('fallback mode shown', (await fb.page.textContent('#mode')).includes('互換モード'));
-  check('fallback: palette registered', await paletteItems(fb.frame) === NPARTS);
+  check('fallback: palette registered', await paletteItems(fb.frame) === NPARTS + 2);
   await clickPalette(fb.frame, fb.page, EQ); await clickPalette(fb.frame, fb.page, EQ);
   await fb.page.waitForFunction(() => (xml.match(/rtl_instance="u_comparator"/g) || []).length === 2, null, { timeout: 10000 });
   const f0 = await state(fb.frame);

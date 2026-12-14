@@ -177,10 +177,10 @@ def spec_for(meta, module, inst_params=None, mirror=False):
  return mirror_spec(s) if mirror else s
 
 def register(module, xml):
- from adapters.drawio import root
+ from adapters.drawio import root, instance_module
  r = root(xml); meta = library()[module]; objects = {o.get('id'): o for o in r if o.tag == 'object'}
  bodies = [o for o in objects.values() if o.get('rtl_kind') == 'instance']
- if len(bodies) != 1 or (bodies[0].get('rtl_module') or json.loads(bodies[0].get('rtl_data', '{}')).get('module')) != module:
+ if len(bodies) != 1 or instance_module(bodies[0]) != module:
   raise ValueError('Use the generated symbol editor: exactly one matching component required')
  body = bodies[0]; bid = body.get('id'); pins = []; allowed = {bid}
  for o in r:

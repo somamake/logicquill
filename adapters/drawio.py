@@ -24,6 +24,30 @@ def obj(r,id,label,style,parent='1',vertex=True,**attrs):
  o=E.SubElement(r,'object',id=id,label=label,**{k:str(v) for k,v in attrs.items()});c=E.SubElement(o,'mxCell',parent=parent,style=style)
  c.set('vertex' if vertex else 'edge','1');return o,c
 
+def intish(v):
+ """int for integer text; anything else is kept as is so validate() reports it."""
+ try:return int(v)
+ except (TypeError,ValueError):return v
+
+def legacy(o):
+ """rtl_data JSON written by v0.8.0 and earlier (now only read, as a fallback for the attributes)."""
+ try:return json.loads(o.get('rtl_data') or '{}')
+ except ValueError:return {}
+
+def port_of(o):
+ """Top port fields of a port object: rtl_name / rtl_direction / rtl_width / rtl_role / rtl_active."""
+ old=legacy(o);p={}
+ for a,k in (('rtl_name','name'),('rtl_direction','direction'),('rtl_width','width'),('rtl_role','role'),('rtl_active','active')):
+  v=o.get(a,old.get(k))
+  if v not in (None,'') or k in ('name','direction'):p[k]=v if v is not None else ''
+ p['width']=intish(p.get('width',1))
+ return p
+
+def instance_name(o):return o.get('rtl_instance') or legacy(o).get('name')
+def instance_module(o):return o.get('rtl_module') or legacy(o).get('module')
+def instance_params(o):
+ return {**legacy(o).get('parameters',{}),**{k[6:]:intish(v) for k,v in o.attrib.items() if k.startswith('param_')}}
+
 def port_label(p):
  w=p['width'];return p['name']+(f'[{w-1}:0]' if isinstance(w,int) and w>1 else '')
 
@@ -53,10 +77,10 @@ def export(d):
  f=E.Element('mxfile'); diagram=E.SubElement(f,'diagram',name='RTL',id='rtl'); model=E.SubElement(diagram,'mxGraphModel',grid='1',gridSize=str(symbols.GRID)); r=E.SubElement(model,'root'); E.SubElement(r,'mxCell',id='0'); E.SubElement(r,'mxCell',id='1',parent='0'); lib=library()
  for p in d['ports']:
   extra={k:p[v] for k,v in (('rtl_role','role'),('rtl_active','active')) if p.get(v)}
-  o,c=obj(r,'top.'+p['name'],port_label(p),PORT_STYLE+PORT_POINTS[p['direction']],rtl_kind='port',rtl_data=json.dumps(p),**extra);geometry(c,p['x'],p['y'],80,20)
+  o,c=obj(r,'top.'+p['name'],port_label(p),PORT_STYLE+PORT_POINTS[p['direction']],rtl_kind='port',rtl_name=p['name'],rtl_direction=p['direction'],rtl_width=p['width'],**extra);geometry(c,p['x'],p['y'],80,20)
  for i in d['instances']:
   m=lib[i['module']]; name=i['name']; spec=symbols.spec_for(m,i['module'],i['parameters'],i.get('mirror',False))
-  o,c=obj(r,name,spec['body']['label'] if spec['body']['label'] is not None else m['label'],spec['body']['style'],rtl_kind='instance',rtl_data=json.dumps(i),rtl_module=i['module'],rtl_instance=name,
+  o,c=obj(r,name,spec['body']['label'] if spec['body']['label'] is not None else m['label'],spec['body']['style'],rtl_kind='instance',rtl_module=i['module'],rtl_instance=name,
           rtl_clock=i.get('clock','auto'),rtl_reset=i.get('reset','auto'),symbol_sync='manual',symbol_version=symbols.version(i['module'],i.get('mirror',False)))
   if i.get('mirror'):o.set('rtl_mirror','1')
   o.attrib.update({'param_'+k:str(v) for k,v in i['parameters'].items()});geometry(c,i['x'],i['y'],spec['body']['w'],spec['body']['h'])
@@ -91,15 +115,16 @@ def cell_of(o):return o if o.tag=='mxCell' else o.find('mxCell')
 def index(r):
  """Map draw.io cells to IR names: instance id -> instance name (copies get unique names),
  endpoint cell id -> 'top.port' / 'instance.pin', and endpoint -> pin/port object."""
- owners={};used=set();endpoints={};objects={}
+ owners={};used=set();ports=set();endpoints={};objects={}
+ def unique(n,seen):
+  base=n;j=2
+  while n in seen:n=f'{base}_{j}';j+=1
+  seen.add(n);return n
  for o in r:
   k=o.get('rtl_kind')
-  if k=='instance':
-   n=o.get('rtl_instance') or json.loads(o.get('rtl_data','{}')).get('name');base=n;j=2
-   while n in used:n=f'{base}_{j}';j+=1
-   used.add(n);owners[o.get('id')]=n
+  if k=='instance':owners[o.get('id')]=unique(instance_name(o),used)
   elif k=='port':
-   ep='top.'+json.loads(o.get('rtl_data','{}'))['name'];endpoints[o.get('id')]=ep;objects[ep]=o
+   ep='top.'+unique(port_of(o)['name'],ports);endpoints[o.get('id')]=ep;objects[ep]=o
  for o in r:
   c=o.find('mxCell')
   if c is not None and c.get('parent') in owners and o.get('rtl_pin'):
@@ -141,22 +166,15 @@ def load(s,page=None):
   c=cell_of(o)
   if c is None:continue
   k=o.get('rtl_kind');id=o.get('id');g=c.find('mxGeometry')
-  if k in ('port','instance'):
-   p=json.loads(o.get('rtl_data','{}'));p.update(x=float(g.get('x','0')),y=float(g.get('y','0')))
-   if k=='instance':
-    p['module']=o.get('rtl_module',p['module']);p['parameters'].update({k[6:]:int(v) for k,v in o.attrib.items() if k.startswith('param_')});p['name']=owners[id]
-    for role in ('clock','reset'):
-     v=o.get('rtl_'+role,p.get(role,'auto')) or 'auto';p.pop(role,None)
-     if v!='auto':p[role]=v
-    p.pop('mirror',None)
-    if o.get('rtl_mirror')=='1':p['mirror']=True
-    d['instances'].append(p)
-   else:
-    for a,key in (('rtl_role','role'),('rtl_active','active')):
-     if o.get(a) is not None:
-      p.pop(key,None)
-      if o.get(a):p[key]=o.get(a)
-    d['ports'].append(p)
+  xy=dict(x=float(g.get('x','0')),y=float(g.get('y','0'))) if g is not None else dict(x=0.0,y=0.0)
+  if k=='instance':
+   p={'name':owners[id],'module':instance_module(o),'parameters':instance_params(o),**xy}
+   for role in ('clock','reset'):
+    v=o.get('rtl_'+role,legacy(o).get(role,'auto')) or 'auto'
+    if v!='auto':p[role]=v
+   if o.get('rtl_mirror')=='1':p['mirror']=True
+   d['instances'].append(p)
+  elif k=='port':d['ports'].append({**port_of(o),'name':endpoints[id][4:],**xy})
  nets=wires(r);names=net_names(r,nets)
  for j,(ea,ws) in enumerate(nets.items()):
   n=(names[ea][0] if names[ea] else None) or ws[0][0].get('rtl_name') or 'net_'+str(j+1)
@@ -190,7 +208,7 @@ def color_clocks(s,page,instances=None):
  clock/reset pins. Cells with rtl_color="manual" are left alone. With instances, only those
  instances' pins and labels are touched. Returns {'text','count','changes'}; text is s if unchanged."""
  f=E.fromstring(s);r=root(s,page);d=load(s,page);owners,endpoints,objects=index(r)
- port_colors={json.loads(o.get('rtl_data'))['name']:o.get('rtl_domain_color') for o in r if o.get('rtl_kind')=='port' and o.get('rtl_domain_color')}
+ port_colors={endpoints[o.get('id')][4:]:o.get('rtl_domain_color') for o in r if o.get('rtl_kind')=='port' and o.get('rtl_domain_color')}
  a=clocks.analyze(d,port_colors=port_colors);changes=[]
  inst_of=lambda ep:ep.split('.',1)[0]
  def scoped(ep):return instances is None or inst_of(ep) in instances
@@ -254,16 +272,32 @@ def color_clocks(s,page,instances=None):
  return {'text':replace_page(f,page,r) if changes else s,'count':len(changes),'changes':changes}
 
 def rename_duplicates(s,page):
- """Give copies (paste, palette drops) the unique names the IR already uses (u_dff -> u_dff_2),
- by writing rtl_instance; labels use the %rtl_instance% placeholder. The IR does not change."""
- f=E.fromstring(s);r=root(s,page);owners=index(r)[0];changes=[]
+ """Give copies (paste, palette drops) the unique names the IR already uses (u_dff -> u_dff_2, in -> in_2),
+ by writing rtl_instance / rtl_name; instance labels use the %rtl_instance% placeholder. Legacy rtl_data
+ JSON is turned into the attributes it stood for. The IR does not change."""
+ f=E.fromstring(s);r=root(s,page);owners,endpoints,_=index(r);changes=[]
  for o in r:
-  if o.get('rtl_kind')!='instance':continue
-  name=owners[o.get('id')];old=o.get('rtl_instance') or json.loads(o.get('rtl_data','{}')).get('name')
-  if name==old:continue
-  o.set('rtl_instance',name);data=json.loads(o.get('rtl_data','{}'))
-  if data:data['name']=name;o.set('rtl_data',json.dumps(data))
-  changes.append(f'{old} -> {name}: duplicate instance name renamed')
+  k=o.get('rtl_kind')
+  if k not in ('instance','port'):continue
+  if o.get('rtl_data') is not None:
+   if k=='port':
+    p=port_of(o)
+    for a,key in (('rtl_name','name'),('rtl_direction','direction'),('rtl_width','width'),('rtl_role','role'),('rtl_active','active')):
+     if key in p and o.get(a) is None:o.set(a,str(p[key]))
+   else:
+    for a,v in (('rtl_instance',instance_name(o)),('rtl_module',instance_module(o)),*(('param_'+n,v) for n,v in instance_params(o).items())):
+     if o.get(a) is None and v is not None:o.set(a,str(v))
+    for role in ('clock','reset'):
+     if o.get('rtl_'+role) is None:o.set('rtl_'+role,legacy(o).get(role,'auto'))
+   del o.attrib['rtl_data'];changes.append(f'{o.get("id")}: rtl_data converted to attributes')
+  if k=='instance':
+   name=owners[o.get('id')];old=instance_name(o)
+   if name==old:continue
+   o.set('rtl_instance',name);changes.append(f'{old} -> {name}: duplicate instance name renamed')
+  else:
+   name=endpoints[o.get('id')][4:];old=port_of(o)['name']
+   if name==old:continue
+   o.set('rtl_name',name);changes.append(f'top.{old} -> top.{name}: duplicate port name renamed')
  return {'text':replace_page(f,page,r) if changes else s,'count':len(changes),'changes':changes}
 
 def snap_wires(r,only=None):
@@ -363,13 +397,15 @@ def refresh_labels(r):
  for o in r:
   k=o.get('rtl_kind')
   if k=='port':
-   p=json.loads(o.get('rtl_data','{}'))
-   if p and label_of(o)!=port_label(p) and o.get('rtl_label')!='manual':o.set('label',port_label(p));changes.append(f'top.{p["name"]}: port label')
+   p=port_of(o);c=cell_of(o)
+   if p['name'] and label_of(o)!=port_label(p) and o.get('rtl_label')!='manual':o.set('label',port_label(p));changes.append(f'top.{p["name"]}: port label')
+   want=PORT_POINTS.get(p['direction'])
+   want=want and want[len('points='):-1]
+   if want and style_value(c,'shape')=='mxgraph.arrows2.arrow' and style_value(c,'points')!=want and set_style(c,{'points':want}):changes.append(f'top.{p["name"]}: connection point for {p["direction"]}')
  for o in list(r):
   if o.get('rtl_kind')!='instance':continue
-  m=lib.get(o.get('rtl_module') or json.loads(o.get('rtl_data','{}')).get('module'))
-  if not m:continue
-  ps={**json.loads(o.get('rtl_data','{}')).get('parameters',{}),**{k[6:]:int(v) for k,v in o.attrib.items() if k.startswith('param_')}}
+  m=lib.get(instance_module(o));ps=instance_params(o)
+  if not m or any(type(v)!=int for v in ps.values()):continue
   iid=o.get('id');kids=[q for q in r if cell_of(q) is not None and cell_of(q).get('parent')==iid]
   for q in kids:
    if q.get('rtl_kind')=='pin' and q.get('rtl_label'):
@@ -425,12 +461,13 @@ def junctions(r,routes):
  return changes
 
 def endpoint_widths(d):
+ """Endpoint -> bit width, for well-formed ports/instances (the rest is left to validate())."""
  lib=library();out={}
- for p in d['ports']:out['top.'+p['name']]=p['width']
+ for p in d['ports']:
+  if type(p['width'])==int:out['top.'+p['name']]=p['width']
  for i in d['instances']:
-  m=lib.get(i['module'])
-  if not m:continue
-  ps={**m['parameters'],**i['parameters']}
+  m=lib.get(i['module']);ps={**(m or {}).get('parameters',{}),**i['parameters']}
+  if not m or any(type(v)!=int for v in ps.values()):continue
   for p in m['ports']:out[i['name']+'.'+p['name']]=ps[p['width']] if isinstance(p['width'],str) else p['width']
  return out
 
@@ -440,7 +477,8 @@ def tidy(s,page,routes=None):
  Returns {'text','count','changes','junctions'}; junctions is False when routes were not given."""
  a=rename_duplicates(s,page);s=a['text']
  f=E.fromstring(s);r=root(s,page);d=load(s,page)
- ch=snap_wires(r)+tidy_nets(r,endpoint_widths(d))+refresh_labels(r)
+ ch=refresh_labels(r)  # first: a port's connection point follows rtl_direction before wires are snapped
+ ch+=snap_wires(r)+tidy_nets(r,endpoint_widths(d))
  if routes is not None:ch+=junctions(r,routes)
  s2=replace_page(f,page,r) if ch else s
  b=color_clocks(s2,page)
@@ -458,7 +496,7 @@ def check(s,page,routes=None):
  lib=library()
  for o in r:
   if o.get('rtl_kind')=='instance' and o.get('symbol_sync')!='locked':
-   m=o.get('rtl_module') or json.loads(o.get('rtl_data','{}')).get('module')
+   m=instance_module(o)
    if m in lib and o.get('symbol_version')!=symbols.version(m,o.get('rtl_mirror')=='1'):warnings.append(f'外観更新で反映: {o.get("rtl_instance") or o.get("id")}（部品形状が新しい版です）')
  warnings+=[f'派生クロック: {ep} <- {v["domain"]}' for ep,v in a['pins'].items() if v['derived']]
  domains={}
@@ -498,7 +536,7 @@ def apply_symbol(r,o,module,meta):
  """Re-draw instance object o with the current symbol (custom symbol.xml, else built-in; mirrored when
  rtl_mirror=1), keeping its cell ids, position and wires. Returns the ids of its pins."""
  bid=o.get('id');c=o.find('mxCell');g=c.find('mxGeometry')
- ps={**json.loads(o.get('rtl_data','{}')).get('parameters',{}),**{k[6:]:int(v) for k,v in o.attrib.items() if k.startswith('param_')}}
+ ps={k:v for k,v in instance_params(o).items() if type(v)==int}
  spec=symbols.spec_for(meta,module,ps,o.get('rtl_mirror')=='1')
  rotation=style_value(c,'rotation');c.set('style',spec['body']['style']+(f'rotation={rotation};' if rotation else ''))
  if spec['body']['label'] is not None:o.set('label',spec['body']['label'])
@@ -530,7 +568,7 @@ def sync(s,page,auto=False):
  f=E.fromstring(s);r=root(s,page);before=load(s,page);count=0;owners=index(r)[0];updated=set();moved=set();lib=library()
  for o in list(r):
   if o.get('rtl_kind')!='instance':continue
-  mode=o.get('symbol_sync','manual');module=o.get('rtl_module') or json.loads(o.get('rtl_data'))['module'];v=symbols.version(module,o.get('rtl_mirror')=='1')
+  mode=o.get('symbol_sync','manual');module=instance_module(o);v=symbols.version(module,o.get('rtl_mirror')=='1')
   if mode=='locked' or (auto and mode!='auto') or o.get('symbol_version')==v:continue
   moved|=apply_symbol(r,o,module,lib[module])
   o.set('symbol_version',v);count+=1;updated.add(owners[o.get('id')])
@@ -547,6 +585,10 @@ def library_entries():
   d={'ports':[],'instances':[{'name':'u_'+m,'module':m,'parameters':{},'x':0,'y':0}],'nets':[]};r=root(export(d));model=E.Element('mxGraphModel');model.append(r)
   g=r.find("object[@rtl_kind='instance']/mxCell/mxGeometry")
   entries.append({'xml':E.tostring(model,encoding='unicode'),'w':float(g.get('width')),'h':float(g.get('height')),'title':meta['label']})
+ # Top ports last (palette indexes of the parts stay as before). Copies are renamed in -> in_2 by 図面を整える.
+ for name,direction,title in (('in','input','入力ポート'),('out','output','出力ポート')):
+  r=root(export({'ports':[{'name':name,'direction':direction,'width':1,'x':0,'y':0}],'instances':[],'nets':[]}));model=E.Element('mxGraphModel');model.append(r)
+  entries.append({'xml':E.tostring(model,encoding='unicode'),'w':80,'h':20,'title':title})
  return entries
 
 def custom_library():

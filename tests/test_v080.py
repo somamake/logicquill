@@ -73,7 +73,7 @@ class Ports(unittest.TestCase):
   for p,pts in (('clk','[[1,0.5,0,0,0]]'),('out','[[0,0.5,0,0,0]]')):
    st=style(x,'top.'+p);self.assertIn('shape=mxgraph.arrows2.arrow',st);self.assertIn('direction=east',st);self.assertIn('points='+pts,st)
   self.assertEqual(drawio.port_label({'name':'d','width':8}),'d[7:0]');self.assertEqual(drawio.port_label({'name':'d','width':1}),'d')
-  y=edit(x,lambda r:r.find("object[@id='top.en']").set('rtl_data',json.dumps({**json.loads(r.find("object[@id='top.en']").get('rtl_data')),'width':4})))
+  y=edit(x,lambda r:r.find("object[@id='top.en']").set('rtl_width','4'))
   self.assertEqual(obj(drawio.tidy(y,0)['text'],'top.en').get('label'),'en[3:0]')
 
 class Wires(unittest.TestCase):
@@ -143,7 +143,7 @@ class Junctions(unittest.TestCase):
 class Components(unittest.TestCase):
  def test_library(self):
   lib=library();self.assertTrue(set(GATES)<=set(lib))
-  self.assertEqual(len(drawio.library_entries()),len(lib))
+  self.assertEqual(len(drawio.library_entries()),len(lib)+2)  # + input / output port
   for m in GATES:self.assertEqual(validate({'ports':[],'instances':[{'name':'u','module':m,'parameters':{},'x':0,'y':0}],'nets':[]})[0],['Unconnected u.a','Unconnected u.b'])
  @unittest.skipUnless(shutil.which('iverilog') and shutil.which('vvp'),'Icarus Verilog not installed')
  def test_truth_tables(self):
