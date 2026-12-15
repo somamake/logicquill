@@ -1,0 +1,35 @@
+{
+  "module": "constant",
+  "version": "0.1.0",
+  "label": "CONST",
+  "symbol": "const",
+  "label_parameters": [
+    "WIDTH",
+    "VALUE"
+  ],
+  "palette": [
+    {
+      "title": "定数 0",
+      "parameters": {}
+    },
+    {
+      "title": "定数 1",
+      "parameters": {
+        "VALUE": 1
+      }
+    }
+  ],
+  "parameters": {
+    "WIDTH": 1,
+    "VALUE": 0
+  },
+  "ports": [
+    {
+      "name": "y",
+      "direction": "output",
+      "width": "WIDTH",
+      "role": "data"
+    }
+  ],
+  "verification": "not_run"
+}

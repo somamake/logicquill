@@ -406,6 +406,8 @@ def refresh_labels(r):
   if o.get('rtl_kind')!='instance':continue
   m=lib.get(instance_module(o));ps=instance_params(o)
   if not m or any(type(v)!=int for v in ps.values()):continue
+  bt=symbols.body_text(m,ps)
+  if bt is not None and label_of(o)!=bt:o.set('label',bt);changes.append(f'{owners[o.get("id")]}: value -> {bt}')
   iid=o.get('id');kids=[q for q in r if cell_of(q) is not None and cell_of(q).get('parent')==iid]
   for q in kids:
    if q.get('rtl_kind')=='pin' and q.get('rtl_label'):
@@ -582,9 +584,11 @@ def library_entries():
  """draw.io library entries (one per component), for the palette and the downloadable library."""
  entries=[]
  for m,meta in library().items():
-  d={'ports':[],'instances':[{'name':'u_'+m,'module':m,'parameters':{},'x':0,'y':0}],'nets':[]};r=root(export(d));model=E.Element('mxGraphModel');model.append(r)
-  g=r.find("object[@rtl_kind='instance']/mxCell/mxGeometry")
-  entries.append({'xml':E.tostring(model,encoding='unicode'),'w':float(g.get('width')),'h':float(g.get('height')),'title':meta['label']})
+  # component.json "palette" gives several entries with preset parameters (a constant: 0 and 1)
+  for item in meta.get('palette',[{'title':meta['label'],'parameters':{}}]):
+   d={'ports':[],'instances':[{'name':'u_'+m,'module':m,'parameters':item['parameters'],'x':0,'y':0}],'nets':[]};r=root(export(d));model=E.Element('mxGraphModel');model.append(r)
+   g=r.find("object[@rtl_kind='instance']/mxCell/mxGeometry")
+   entries.append({'xml':E.tostring(model,encoding='unicode'),'w':float(g.get('width')),'h':float(g.get('height')),'title':item['title']})
  # Top ports last (palette indexes of the parts stay as before). Copies are renamed in -> in_2 by 図面を整える.
  for name,direction,title in (('in','input','入力ポート'),('out','output','出力ポート')):
   r=root(export({'ports':[{'name':name,'direction':direction,'width':1,'x':0,'y':0}],'instances':[],'nets':[]}));model=E.Element('mxGraphModel');model.append(r)

@@ -1,0 +1,43 @@
+{
+  "module": "add",
+  "version": "0.1.0",
+  "label": "ADD",
+  "symbol": "block",
+  "qualifier": "Σ",
+  "pin_labels": {
+    "a": "A",
+    "b": "B",
+    "s": "Σ",
+    "co": "CO"
+  },
+  "parameters": {
+    "WIDTH": 4
+  },
+  "ports": [
+    {
+      "name": "a",
+      "direction": "input",
+      "width": "WIDTH",
+      "role": "data"
+    },
+    {
+      "name": "b",
+      "direction": "input",
+      "width": "WIDTH",
+      "role": "data"
+    },
+    {
+      "name": "s",
+      "direction": "output",
+      "width": "WIDTH",
+      "role": "data"
+    },
+    {
+      "name": "co",
+      "direction": "output",
+      "width": 1,
+      "role": "data"
+    }
+  ],
+  "verification": "not_run"
+}
