@@ -1,4 +1,4 @@
-# RTL Playground v0.8.1 — draw.io Embed prototype
+# RTL Playground v0.9.0 — draw.io Embed prototype
 
 Python 3.9+ / browser. `sudo apt install iverilog` (simulation only), then `python3 server.py`, open http://127.0.0.1:8765. Default editor is hosted at https://embed.diagrams.net/ and requires internet. Do not use confidential circuits with this default. For a separately installed local draw.io web server, pass `?editor=http%3A%2F%2Flocalhost%3A8080%2F` (local deployment and offline behavior not tested).
 
@@ -44,7 +44,7 @@ Principle: everything a designer needs to read is stored in the .drawio file and
 - **クロック色分け:** paints clock pins, clock wires and clock ports by domain (Okabe-Ito palette; `rtl_domain_color` on a clock port overrides) and updates domain labels, as one undoable edit. Cells with `rtl_color=manual` are never touched. Inserted parts are placed already painted/labelled. Check reports stale colors/labels and derived clocks as warnings.
 - **Simulation defaults:** the clock is the `rtl_role=clock` port; reset ports without a pattern are asserted for the first cycle.
 - New component `inv` (not verified) and example `ripple` (select it next to サンプル). The demo now uses implicit clock/reset.
-- Known limits: draw.io's orthogonal routing does not avoid blocks (e.g. the ripple example's feedback wire passes through the inverter body); top ports could not be added from the GUI (fixed in v0.8.1); `inv` and other components have no unit-test evidence yet.
+- Known limits: draw.io's orthogonal routing does not avoid blocks (e.g. the ripple example's feedback wire passes through the inverter body); top ports could not be added from the GUI (fixed in v0.8.1); component unit tests were added in v0.9.0.
 
 ## v0.7.1: Palette placement, 図面を整える, new UI
 - **Parts are placed from draw.io's own palette.** The embed `configure` action registers an 「RTL 部品」 palette (one entry per component, generated from `components/`) in draw.io's left sidebar; drag or click to place. Placing is a native draw.io edit (one undo step). The outer 部品追加 panel is gone; the side panel lists the parts (ports, ▲ = clock, verification status) with a 形状 button for the symbol editor. The backend `/api/insert` remains. A newly registered symbol appears in the palette after a page reload; 外観更新 updates placed parts. ライブラリ downloads the same entries as a draw.io library file for plain draw.io.
@@ -78,3 +78,11 @@ Decisions are recorded in `docs/schematic-conventions.md`. Everything is stored 
 - 図面を整える refreshes a port's label (`name[w-1:0]`) and its connection point after `rtl_name` / `rtl_width` / `rtl_direction` are edited.
 - Files with `rtl_data` still load (attributes win, `rtl_data` is the fallback); 図面を整える converts it to attributes (Check reports it as `要整理`).
 - Non-integer `rtl_width` / `param_NAME` values are reported by Check's validation instead of failing.
+
+## v0.9.0: Constants, more parts, component unit tests
+Decisions are recorded in `docs/v0.9-decisions.md` (items 1–3; 4–8 were dropped to keep the tool simple).
+- **Constants:** component `constant` (parameters WIDTH, VALUE; RTL `assign y = VALUE[WIDTH-1:0];`, VALUE is a 64-bit parameter). Drawn as a pentagon flag with the value in it (`1`, `0`, `8'hA5`). The palette has 「定数 0」 and 「定数 1」 (component.json `palette` gives entries with preset parameters). After editing VALUE/WIDTH, 図面を整える rewrites the value (Check reports it).
+- **New parts:** 3- and 4-input gates `and3` `or3` `nand3` `nor3` `and4` `or4` `nand4` `nor4`; `buffer` (triangle without bubble; `buf` is a Verilog keyword); `dffe` (DFF with enable, async reset); `sdff` (DFF with synchronous reset, pins labelled C1 / 1D / 1R); `add` (WIDTH-bit adder with carry out, qualifier Σ).
+- **comparator 0.1.1:** VALUE is a 64-bit parameter (it was a 32-bit integer, wrong for WIDTH > 31). Generated RTL writes parameter values ≥ 2^31 as sized literals.
+- **Component unit tests** (`tests/test_v090.py`, harness `tests/comptest.py`): every component in `components/` is run on Icarus for several configurations (e.g. WIDTH 1 / 4 / 64; comparator and constant with values above 32 bits) and compared with a small Python reference function: exhaustive vectors where the inputs total ≤ 12 bits, otherwise 300 seeded random vectors; sequential parts get 60 random steps including resets between clock edges. A new component without a test case fails the suite. Integration test: constant + adder + DFFE through draw.io export/import and a full simulation.
+- Verification status in component.json is still `not_run`; the unit tests are the evidence, but the status is not written automatically.

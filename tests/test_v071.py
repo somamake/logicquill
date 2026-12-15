@@ -49,7 +49,7 @@ class Tidy(unittest.TestCase):
   x=E.tostring(f,encoding='unicode');out=drawio.tidy(x,0)
   self.assertEqual(len(tags(out['text'])),4);self.assertTrue(all(p for _,p in tags(out['text'])));self.assertEqual(drawio.tidy(out['text'],0)['count'],0)
  def test_library_entries(self):
-  e=drawio.library_entries();self.assertEqual([x['title'] for x in e],[m['label'] for m in library().values()]+['入力ポート','出力ポート'])
+  e=drawio.library_entries();self.assertEqual([x['title'] for x in e],[t for m in library().values() for t in [x['title'] for x in m.get('palette',[{'title':m['label']}])]]+['入力ポート','出力ポート'])
   r=E.fromstring(e[0]['xml']).find('root');self.assertEqual(len(r.findall("object[@rtl_kind='instance']")),1)
 
 class Waves(unittest.TestCase):

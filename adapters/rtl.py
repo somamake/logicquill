@@ -1,5 +1,9 @@
 from core.ir import validate,library,resolve
 
+def literal(v):
+ """Parameter value: sized when it does not fit an unsized (32-bit) literal."""
+ return f"64'd{v}" if v>=2**31 else str(v)
+
 def rng(w): return f'[{w-1}:0] ' if w>1 else ''
 def generate(d):
  errors,ep=validate(d)
@@ -13,5 +17,5 @@ def generate(d):
    connections[b]=name
    if b.startswith('top.'): lines.append(f'  assign {b[4:]} = {name};')
  for i in d['instances']:
-  m=library()[i['module']]; params=m['parameters']|i['parameters']; n=i['name']; lines.append(f"  {i['module']} #("+', '.join(f'.{k}({v})' for k,v in params.items())+f') {n} ('+', '.join(f".{p['name']}({connections.get(n+'.'+p['name'],'')})" for p in m['ports'])+');')
+  m=library()[i['module']]; params=m['parameters']|i['parameters']; n=i['name']; lines.append(f"  {i['module']} #("+', '.join(f'.{k}({literal(v)})' for k,v in params.items())+f') {n} ('+', '.join(f".{p['name']}({connections.get(n+'.'+p['name'],'')})" for p in m['ports'])+');')
  return '\n'.join(lines+['endmodule',''])

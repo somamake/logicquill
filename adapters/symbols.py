@@ -5,8 +5,9 @@ Built-in symbols (version builtin-3):
   written inside the body. A circle on a pin means inversion (active-low), as in ANSI.
 - Inputs on the left, outputs on the right; the clock is the bottom-most left pin, marked with the
   dynamic-input triangle inside the body; resets (and MUX select) are on the bottom edge.
-- Gates use draw.io's built-in electrical logic gate shape, NOT is a triangle with a bubble, MUX is a
-  trapezoid. Everything renders in plain draw.io.
+- Gates use draw.io's built-in electrical logic gate shape, NOT is a triangle with a bubble, a buffer the
+  same triangle without it, MUX is a trapezoid, a constant is a pentagon flag (like an input port)
+  with its value written in it. Everything renders in plain draw.io.
 - Grid 10, pin pitch 20: every connection tip lies on the grid when the body does.
 Mirroring (rtl_mirror) swaps left and right (e.g. an inverter in a feedback path pointing left).
 """
@@ -25,7 +26,8 @@ DECO = 'connectable=0;movable=0;resizable=0;rotatable=0;editable=0;html=0;'
 BODY = 'whiteSpace=wrap;html=0;connectable=0;fillColor=#ffffff;strokeColor=#000000;fontSize=11;fontStyle=1;'
 SHAPES = {'block': 'rounded=0;verticalAlign=top;spacingTop=2;',
           'mux': 'shape=trapezoid;direction=south;perimeter=trapezoidPerimeter;size=0.2;',
-          'not': 'shape=triangle;direction=east;perimeter=trianglePerimeter;'}
+          'not': 'shape=triangle;direction=east;perimeter=trianglePerimeter;',
+          'const': 'shape=mxgraph.arrows2.arrow;dy=0;dx=10;notch=0;direction=east;'}
 
 def stub_style(side, clock=False):
  s = STUB_STYLES[side] + 'fillColor=none;' + COMMON
@@ -36,9 +38,17 @@ def params_of(meta, inst_params):
 
 def shown_parameters(meta, inst_params):
  """Parameters written under the symbol: those that differ from the default, plus the ones that
- define what the part does (component.json display_parameters, e.g. the comparator's VALUE)."""
- ps = params_of(meta, inst_params); keep = set(meta.get('display_parameters', []))
- return {k: v for k, v in ps.items() if k in keep or v != meta['parameters'][k]}
+ define what the part does (component.json display_parameters, e.g. the comparator's VALUE).
+ Parameters already written in the body (label_parameters, e.g. a constant's value) are left out."""
+ ps = params_of(meta, inst_params); keep = set(meta.get('display_parameters', [])); body = set(meta.get('label_parameters', []))
+ return {k: v for k, v in ps.items() if k not in body and (k in keep or v != meta['parameters'][k])}
+
+def body_text(meta, inst_params):
+ """Text written in the body when it depends on parameters (a constant: 0, 1, 8'hA5); else None."""
+ if meta.get('symbol') != 'const': return None
+ ps = params_of(meta, inst_params); w, v = ps.get('WIDTH', 1), ps.get('VALUE', 0)
+ if type(w) != int or type(v) != int: return None
+ return str(v) if w == 1 else f"{w}'h{v:X}"
 
 def params_text(meta, inst_params):
  return ' '.join(f'{k}={v}' for k, v in shown_parameters(meta, inst_params).items())
@@ -68,7 +78,7 @@ def builtin(meta, inst_params=None, mirror=False):
  pins, decors = [], []
  def pin(p, side, x, y, w, h):
   label, template = pin_label(meta, p, inst_params)
-  if kind in ('gate', 'not') or meta.get('pin_labels', {}).get(p['name']) == '': label = template = ''
+  if kind in ('gate', 'not', 'buf', 'const') or meta.get('pin_labels', {}).get(p['name']) == '': label = template = ''
   pins.append({'pin': p['name'], 'label': label, 'template': template if '%' in template else None, 'x': x, 'y': y, 'w': w, 'h': h,
                'style': stub_style(side, p.get('role') == 'clock' and side == 'L')})
   if p.get('role') == 'clock' and side == 'L':
@@ -84,12 +94,19 @@ def builtin(meta, inst_params=None, mirror=False):
   # The gate shape draws its own leads (0..20% and 80..100% of the width); the pin stubs lie on them.
   for i, p in enumerate(left): pin(p, 'L', 0, (i + 0.5) * H / max(2, n) - 5, STUB, 10)
   for p in right: pin(p, 'R', W - STUB, H / 2 - 5, STUB, 10)
- elif kind == 'not':
-  W, H = 40, 40; body = {'style': SHAPES['not'] + BODY, 'w': W, 'h': H, 'label': ''}
+ elif kind in ('not', 'buf'):
+  W, H = 40, 40; body = {'style': SHAPES['not'] + BODY, 'w': W, 'h': H, 'label': ''}; b = BUBBLE if kind == 'not' else 0
   for p in left: pin(p, 'L', -STUB, H / 2 - 5, STUB, 10)
-  decors.append({'decor': 'bubble', 'pin': None, 'label': '', 'x': W, 'y': H / 2 - BUBBLE / 2, 'w': BUBBLE, 'h': BUBBLE, 'style': 'ellipse;fillColor=#ffffff;' + COMMON + DECO})
-  tip = GRID * math.ceil((W + BUBBLE + GRID) / GRID)  # output tip on the grid
-  for p in right: pin(p, 'R', W + BUBBLE, H / 2 - 5, tip - W - BUBBLE, 10)
+  if b: decors.append({'decor': 'bubble', 'pin': None, 'label': '', 'x': W, 'y': H / 2 - BUBBLE / 2, 'w': BUBBLE, 'h': BUBBLE, 'style': 'ellipse;fillColor=#ffffff;' + COMMON + DECO})
+  tip = GRID * math.ceil((W + b + GRID) / GRID)  # output tip on the grid
+  for p in right: pin(p, 'R', W + b, H / 2 - 5, tip - W - b, 10)
+ elif kind == 'const':
+  # Sized for the longest value of this WIDTH, so editing VALUE never needs a bigger flag.
+  ps = params_of(meta, inst_params); wd = ps.get('WIDTH', 1) if type(ps.get('WIDTH', 1)) == int else 1
+  longest = 1 if wd == 1 else len(f"{wd}'h") + math.ceil(wd / 4)
+  W, H = max(40, 2 * GRID * math.ceil((7 * longest + 18) / (2 * GRID))), 20
+  body = {'style': SHAPES['const'] + BODY.replace('fontStyle=1;', 'fontStyle=0;'), 'w': W, 'h': H, 'label': body_text(meta, inst_params)}
+  for p in right: pin(p, 'R', W, H / 2 - 5, STUB, 10)
  elif kind == 'mux':
   W, H = 40, 80; body = {'style': SHAPES['mux'] + BODY, 'w': W, 'h': H, 'label': ''}
   ys = [20, 60] if len(left) == 2 else [PITCH * (i + 1) for i in range(len(left))]
@@ -107,7 +124,7 @@ def builtin(meta, inst_params=None, mirror=False):
   for i, p in enumerate(right): pin(p, 'R', W, PITCH * (i + 1) - 5, STUB, 10)
   for i, p in enumerate(bottom): pin(p, 'B', W - PITCH * (i + 1) - 5, H, 10, STUB)
  W, H = body['w'], body['h']
- decors.append({'decor': 'name', 'pin': None, 'label': '%rtl_instance%', 'placeholders': '1', 'x': 0, 'y': -16, 'w': max(W, 60), 'h': 14,
+ if kind != 'const': decors.append({'decor': 'name', 'pin': None, 'label': '%rtl_instance%', 'placeholders': '1', 'x': 0, 'y': -16, 'w': max(W, 60), 'h': 14,
                 'style': 'text;align=left;verticalAlign=bottom;fontSize=10;' + DECO})
  decors.append(params_decor(meta, inst_params, H))
  spec = {'body': body, 'pins': pins, 'decors': [d for d in decors if d]}

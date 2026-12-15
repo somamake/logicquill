@@ -71,7 +71,7 @@ async function clickPalette(frame, page, idx) {
   const h = await frame.evaluateHandle(i => { const t = [...document.querySelectorAll('.geSidebarContainer .geTitle')].find(t => /RTL 部品/.test(t.textContent)); if (t.nextElementSibling.style.display == 'none') t.click(); return t.nextElementSibling.querySelectorAll('.geItem')[i]; }, idx);
   await h.asElement().click(); await page.waitForTimeout(800);
 }
-let DFF, EQ, NPARTS;  // palette indexes, set from /api/library
+let DFF, EQ, INPORT, ZERO, ONE, NPARTS, NENTRIES;  // palette indexes (from /api/library-entries) and counts
 const tidy = async page => { await page.evaluate(() => { document.getElementById('status').textContent = ''; }); await page.click('#tidy'); await page.waitForFunction(() => document.getElementById('status').textContent.startsWith('図面を整える'), null, { timeout: 30000 }); return page.textContent('#status'); };
 const memoKept = page => page.evaluate(() => xml.includes('memo note') && xml.includes('annotation'));
 
@@ -82,8 +82,10 @@ try {
   await page.waitForFunction(() => document.getElementById('mode').textContent.includes('Undo対応'), null, { timeout: 30000 });
   check('plugin mode active', true);
   const mods = await page.evaluate(async () => Object.keys(await api('library')));
-  NPARTS = mods.length; DFF = mods.indexOf('dff'); EQ = mods.indexOf('comparator');
-  check('palette: RTL parts palette has every component (incl. gates) + input/output ports', await paletteItems(frame) === NPARTS + 2 && mods.includes('nand2'), await paletteItems(frame));
+  const titles = await page.evaluate(async () => (await api('library-entries')).map(e => e.title));
+  NPARTS = mods.length; NENTRIES = titles.length;
+  DFF = titles.indexOf('DFF'); EQ = titles.indexOf('EQ'); INPORT = titles.indexOf('入力ポート'); ZERO = titles.indexOf('定数 0'); ONE = titles.indexOf('定数 1');
+  check('palette: every component (incl. gates), constants 0/1 and input/output ports', await paletteItems(frame) === NENTRIES && NENTRIES === NPARTS + 3 && mods.includes('nand2') && mods.includes('constant') && Math.min(DFF, EQ, INPORT, ZERO, ONE) >= 0, JSON.stringify([await paletteItems(frame), titles]));
   check('outer add-part UI removed', await page.evaluate(n => !document.getElementById('insert') && !document.getElementById('module') && document.querySelectorAll('#parts li').length === n, NPARTS));
   const s0 = await state(frame), ir0 = await ir(page, false);
 
@@ -250,7 +252,7 @@ try {
   } else console.log('SKIP run: iverilog not installed');
 
   // Top ports from the palette (entries after the parts): plain attributes, copies renamed by 図面を整える.
-  await clickPalette(frame, page, NPARTS); await clickPalette(frame, page, NPARTS);
+  await clickPalette(frame, page, INPORT); await clickPalette(frame, page, INPORT);
   await page.waitForFunction(() => (xml.match(/rtl_name="in"/g) || []).length === 2, null, { timeout: 10000 });
   check('port palette: dropped input ports carry rtl_name/rtl_direction/rtl_width, no rtl_data', await page.evaluate(() => /rtl_direction="input"/.test(xml) && /rtl_width="1"/.test(xml) && !xml.includes('rtl_data')));
   const p0 = await state(frame), tp = await tidy(page);
@@ -258,6 +260,15 @@ try {
   const pn = (await ir(page, true)).ports.map(p => p.name);
   const p1 = await state(frame);
   check('port palette: copy renamed in -> in_2 in one undo step', pn.includes('in') && pn.includes('in_2') && p1.next === p0.next + 1, JSON.stringify([tp, pn, p0.next, p1.next]));
+  await clickPalette(frame, page, ONE);
+  await page.waitForFunction(() => /rtl_module="constant"[^>]*param_VALUE="1"|param_VALUE="1"[^>]*rtl_module="constant"/.test(xml), null, { timeout: 10000 });
+  check('constant palette: 定数 1 placed showing 1', await frame.evaluate(() => Object.values(__ui.editor.graph.model.cells).some(c => c.value && c.value.getAttribute && c.value.getAttribute('rtl_module') === 'constant' && c.value.getAttribute('label') === '1')));
+  await frame.evaluate(() => { const g = __ui.editor.graph, c = Object.values(g.model.cells).find(c => c.value && c.value.getAttribute && c.value.getAttribute('rtl_module') === 'constant'); const v = c.value.cloneNode(true); v.setAttribute('param_WIDTH', '4'); v.setAttribute('param_VALUE', '10'); g.model.setValue(c, v); });
+  await page.waitForFunction(() => xml.includes('param_VALUE="10"'), null, { timeout: 10000 });
+  const k0 = await state(frame); await tidy(page);
+  await frame.waitForFunction(() => Object.values(__ui.editor.graph.model.cells).some(c => c.value && c.value.getAttribute && c.value.getAttribute('label') === "4'hA"), null, { timeout: 10000 });
+  const k2 = await state(frame);
+  check('constant: tidy shows the edited value 4\'hA in one undo step', k2.next === k0.next + 1, JSON.stringify([k0.next, k2.next]));
   check('port palette: label follows the name', await frame.evaluate(() => Object.values(__ui.editor.graph.model.cells).some(c => c.value && c.value.getAttribute && c.value.getAttribute('rtl_name') === 'in_2' && c.value.getAttribute('label') === 'in_2')));
   await page.close();
 
@@ -266,7 +277,7 @@ try {
   const fb = await open('?editor=' + encodeURIComponent(`http://localhost:${PORT}/drawio/`));
   await fb.page.waitForTimeout(1500);
   check('fallback mode shown', (await fb.page.textContent('#mode')).includes('互換モード'));
-  check('fallback: palette registered', await paletteItems(fb.frame) === NPARTS + 2);
+  check('fallback: palette registered', await paletteItems(fb.frame) === NENTRIES);
   await clickPalette(fb.frame, fb.page, EQ); await clickPalette(fb.frame, fb.page, EQ);
   await fb.page.waitForFunction(() => (xml.match(/rtl_instance="u_comparator"/g) || []).length === 2, null, { timeout: 10000 });
   const f0 = await state(fb.frame);
