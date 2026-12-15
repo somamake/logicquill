@@ -18,10 +18,12 @@ from core.ir import ROOT, library, active
 GRID, PITCH, STUB, BUBBLE = 10, 20, 20, 8
 BUILTIN = 'builtin-3'
 COMMON = 'strokeColor=#000000;fontSize=10;resizable=0;movable=0;rotatable=0;html=0;'
+# draw.io rotates the connection points of a shape with direction=south by 90 degrees: (x, y) is drawn at
+# (1-y, x). The bottom stub's tip, the middle of its lower end (0.5, 1), is therefore written as (1, 0.5).
 STUB_STYLES = {
  'L': 'shape=line;points=[[0,0.5,0,0,0]];labelPosition=right;verticalLabelPosition=middle;align=left;verticalAlign=middle;spacingLeft=3;',
  'R': 'shape=line;points=[[1,0.5,0,0,0]];labelPosition=left;verticalLabelPosition=middle;align=right;verticalAlign=middle;spacingRight=3;',
- 'B': 'shape=line;direction=south;points=[[0.5,1,0,0,0]];labelPosition=center;verticalLabelPosition=top;align=center;verticalAlign=bottom;spacingBottom=1;',
+ 'B': 'shape=line;direction=south;points=[[1,0.5,0,0,0]];labelPosition=center;verticalLabelPosition=top;align=center;verticalAlign=bottom;spacingBottom=1;',
 }
 DECO = 'connectable=0;movable=0;resizable=0;rotatable=0;editable=0;html=0;'
 BODY = 'whiteSpace=wrap;html=0;connectable=0;fillColor=#ffffff;strokeColor=#000000;fontSize=11;fontStyle=1;'
@@ -163,7 +165,9 @@ def mirror_style(style, body=False):
  for x in parts:
   k, _, v = x.partition('=')
   if k == 'points':
-   v = json.dumps([[round(1 - q[0], 6), *q[1:]] for q in json.loads(v)], separators=(',', ':'))
+   # left/right mirror; in a direction=south shape the drawn x is 1-y (see STUB_STYLES)
+   south = 'direction=south' in (style or '')
+   v = json.dumps([[q[0], round(1 - q[1], 6), *q[2:]] if south else [round(1 - q[0], 6), *q[1:]] for q in json.loads(v)], separators=(',', ':'))
   elif k in ('labelPosition', 'align') or (k == 'direction' and shape == 'triangle'): v = SWAP.get(v, v)
   elif k in ('spacingLeft', 'spacingRight'): k = 'spacingRight' if k == 'spacingLeft' else 'spacingLeft'
   elif k == 'flipH': continue

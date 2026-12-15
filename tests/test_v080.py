@@ -26,7 +26,8 @@ class Symbols(unittest.TestCase):
     for p in pins:
      c=p.find('mxCell');g=c.find('mxGeometry');st=c.get('style')
      self.assertIn('shape=line',st,(m,p.get('rtl_pin')));self.assertNotIn('ellipse',st)
-     tx,ty=drawio.tip(p);x0=100+float(g.get('x'))+tx*float(g.get('width'));y0=100+float(g.get('y'))+ty*float(g.get('height'))
+     tx,ty=drawio.drawn_tip(p);   # as draw.io draws it (v0.9.4)
+     x0=100+float(g.get('x'))+tx*float(g.get('width'));y0=100+float(g.get('y'))+ty*float(g.get('height'))
      self.assertEqual((x0%10,y0%10),(0,0),(m,mirror,p.get('rtl_pin'),x0,y0))
  def test_sides_clock_bottom_most_left_reset_bottom(self):
   for m in ('dff','counter'):

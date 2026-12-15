@@ -1,4 +1,4 @@
-# RTL Playground v0.9.3 — draw.io Embed prototype
+# RTL Playground v0.9.4 — draw.io Embed prototype
 
 Python 3.9+ / browser. `sudo apt install iverilog` (simulation only), then `python3 server.py`, open http://127.0.0.1:8765. Default editor is hosted at https://embed.diagrams.net/ and requires internet. Do not use confidential circuits with this default. For a separately installed local draw.io web server, pass `?editor=http%3A%2F%2Flocalhost%3A8080%2F` (local deployment and offline behavior not tested).
 
@@ -106,3 +106,8 @@ Decisions are recorded in `docs/v0.9-decisions.md` (items 1–3; 4–8 were drop
 - **`sub`**: `d = a - b`, `bo` (borrow) = 1 when `a < b`.
 - component.json `constraints` may use powers (`INIT<2**WIDTH`). The parameter line under a block with a reset pin stays left of the pin and wraps (`WIDTH=4` / `INIT=10`); mirrored parts put it on the right.
 - Tests: `tests/test_v093.py` (ranges, defaults for old drawings, derived reduction width, symbols, palette, counter wrap and reset values on Icarus, an Icarus run using all new parts); every new part and configuration is in the per-component unit tests (`tests/test_v090.py`).
+
+## v0.9.4: Wires to bottom stubs
+- Fix: a wire connected to a stub on the bottom edge (MUX select, reset R) ended beside the stub after 図面を整える. draw.io rotates the connection points of a `direction=south` shape ((x, y) is drawn at (1-y, x)), so the tip (0.5, 1) is now written as `points=[[1,0.5,0,0,0]]`; mirroring keeps it.
+- 図面を整える moves the point of existing drawings and re-attaches their wires (Check lists it as 要整理). The `lfsr` and `accumulator` samples were updated.
+- Tests: `tests/test_v094.py`; the browser test measures where draw.io draws the end of the MUX select wire.

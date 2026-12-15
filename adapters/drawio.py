@@ -198,8 +198,15 @@ def tip(o):
  except ValueError:return None
  return (pts[0][0],pts[0][1]) if pts and len(pts)==1 else None
 
-def side_of(o):
+def drawn_tip(o):
+ """Where draw.io draws the connection point (relative to the cell): a direction=south shape has its
+ points rotated, (x, y) -> (1-y, x) (see symbols.STUB_STYLES)."""
  t=tip(o)
+ if t is None:return None
+ return (1-t[1],t[0]) if style_value(cell_of(o),'direction')=='south' else t
+
+def side_of(o):
+ t=drawn_tip(o)
  if t is None:return None
  return {(0,0.5):'L',(1,0.5):'R',(0.5,1):'B',(0.5,0):'T'}.get((t[0],t[1]))
 
@@ -402,6 +409,12 @@ def refresh_labels(r):
    want=PORT_POINTS.get(p['direction'])
    want=want and want[len('points='):-1]
    if want and style_value(c,'shape')=='mxgraph.arrows2.arrow' and style_value(c,'points')!=want and set_style(c,{'points':want}):changes.append(f'top.{p["name"]}: connection point for {p["direction"]}')
+  elif k=='pin':
+   # Before v0.9.4 a bottom stub (reset, MUX select) had its point at (0.5,1), which draw.io draws at the
+   # stub's left side (direction=south rotates it): wires ended beside the stub. Move it to the tip.
+   c=cell_of(o)
+   if style_value(c,'shape')=='line' and style_value(c,'direction')=='south' and style_value(c,'points')=='[[0.5,1,0,0,0]]' and set_style(c,{'points':'[[1,0.5,0,0,0]]'}):
+    changes.append(f'{o.get("id")}: connection point at the tip of the stub')
  for o in list(r):
   if o.get('rtl_kind')!='instance':continue
   m=lib.get(instance_module(o));ps=instance_params(o)

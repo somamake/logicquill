@@ -237,6 +237,13 @@ try {
   const loopPoints = await frame.evaluate(() => { const e = Object.values(__ui.editor.graph.model.cells).find(c => c.edge && c.target && c.target.id === 'u_reg.d'); return e && e.geometry.points ? e.geometry.points.length : 0; });
   check('samples: lfsr feedback wire keeps its waypoints', loopPoints === 4, String(loopPoints));
   check('samples: lfsr brings its scenario', JSON.parse(await page.inputValue('#scenario')).cycles === 20 && !('en' in JSON.parse(await page.inputValue('#scenario')).patterns), await page.inputValue('#scenario'));
+  // Wires to bottom stubs end at the tip, as draw.io draws it (direction=south rotates connection points).
+  await page.selectOption('#example', 'accumulator'); await page.evaluate(() => sample());
+  await frame.waitForFunction(() => __ui.editor.graph.model.getCell('u_mux.sel'), null, { timeout: 20000 }); await page.waitForTimeout(1000);
+  const tipGap = await frame.evaluate(() => { const g = __ui.editor.graph, v = g.view, pin = v.getState(g.model.getCell('u_mux.sel'));
+    const e = Object.values(g.model.cells).find(c => c.edge && c.target && c.target.id === 'u_mux.sel'), p = v.getState(e).absolutePoints.slice(-1)[0];
+    return [Math.round((p.x - (pin.x + pin.width / 2)) / v.scale), Math.round((p.y - (pin.y + pin.height)) / v.scale)]; });
+  check('bottom stub: MUX select wire ends at the stub tip', tipGap[0] === 0 && tipGap[1] === 0, JSON.stringify(tipGap));
   await page.selectOption('#example', 'demo');
 
   // Run Icarus: grouped waveform, no automatic download.

@@ -1,4 +1,4 @@
-// RTL Playground v0.9.3 front end. draw.io (iframe) is the editor; this page only adds the RTL commands
+// RTL Playground v0.9.4 front end. draw.io (iframe) is the editor; this page only adds the RTL commands
 // around it. Parts are placed from draw.io's own "RTL 部品" palette, registered with the embed "configure" action.
 const $=id=>document.getElementById(id), frame=$('editor');
 let xml='',ready=false,url=null,symbolModule=null,circuitXML='',lastVcd=null,lastRTL=null,paletteEntries=[],lib={};
