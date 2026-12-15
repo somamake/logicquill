@@ -1,6 +1,6 @@
 {
   "module": "counter",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "label": "Counter",
   "symbol": "block",
   "qualifier": "CTR",
@@ -10,9 +10,27 @@
     "rst_n": "R",
     "q": "Q"
   },
+  "palette": [
+    {
+      "title": "Counter",
+      "parameters": {}
+    },
+    {
+      "title": "10 進カウンタ",
+      "parameters": {
+        "WIDTH": 4,
+        "MAX": 9
+      }
+    }
+  ],
   "parameters": {
-    "WIDTH": 3
+    "WIDTH": 3,
+    "MAX": 0
   },
+  "constraints": [
+    "MAX>=0",
+    "MAX<2**WIDTH"
+  ],
   "ports": [
     {
       "name": "clk",

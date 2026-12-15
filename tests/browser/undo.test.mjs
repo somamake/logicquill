@@ -84,8 +84,9 @@ try {
   const mods = await page.evaluate(async () => Object.keys(await api('library')));
   const titles = await page.evaluate(async () => (await api('library-entries')).map(e => e.title));
   NPARTS = mods.length; NENTRIES = titles.length;
+  const PRESETS = await page.evaluate(async () => Object.values(await api('library')).reduce((s, m) => s + (m.palette ? m.palette.length - 1 : 0), 0));  // extra palette entries (constant 0/1, counter/10 進)
   DFF = titles.indexOf('DFF'); EQ = titles.indexOf('EQ'); INPORT = titles.indexOf('入力ポート'); ZERO = titles.indexOf('定数 0'); ONE = titles.indexOf('定数 1'); SLICE = titles.indexOf('ビット取り出し');
-  check('palette: every component (incl. gates), constants 0/1 and input/output ports', await paletteItems(frame) === NENTRIES && NENTRIES === NPARTS + 3 && mods.includes('nand2') && mods.includes('constant') && Math.min(DFF, EQ, INPORT, ZERO, ONE, SLICE) >= 0, JSON.stringify([await paletteItems(frame), titles]));
+  check('palette: every component (incl. gates), constants 0/1 and input/output ports', await paletteItems(frame) === NENTRIES && NENTRIES === NPARTS + PRESETS + 2 && mods.includes('nand2') && mods.includes('constant') && Math.min(DFF, EQ, INPORT, ZERO, ONE, SLICE) >= 0, JSON.stringify([await paletteItems(frame), titles]));
   check('outer add-part UI removed', await page.evaluate(n => !document.getElementById('insert') && !document.getElementById('module') && document.querySelectorAll('#parts li').length === n, NPARTS));
   const s0 = await state(frame), ir0 = await ir(page, false);
 

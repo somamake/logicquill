@@ -415,7 +415,7 @@ def refresh_labels(r):
     if label_of(q)!=t:q.set('label',t);changes.append(f'{owners[iid]}.{q.get("rtl_pin")}: pin label -> {t}')
   want=symbols.params_text(m,ps);have=[q for q in kids if q.get('rtl_kind')=='decor' and q.get('rtl_decor')=='params']
   if want and not have:
-   h=float(cell_of(o).find('mxGeometry').get('height','60'));d=symbols.params_decor(m,ps,h);x=add_decor(r,iid,d);r.remove(x);r.insert(list(r).index(o)+1,x);changes.append(f'{owners[iid]}: parameters shown ({want})')
+   g=cell_of(o).find('mxGeometry');d=symbols.params_decor(m,ps,float(g.get('height','60')),float(g.get('width','80')));x=add_decor(r,iid,d);r.remove(x);r.insert(list(r).index(o)+1,x);changes.append(f'{owners[iid]}: parameters shown ({want})')
   for q in have:
    if not want:r.remove(q);changes.append(f'{owners[iid]}: parameter line removed')
    elif label_of(q)!=want:q.set('label',want);changes.append(f'{owners[iid]}: parameters -> {want}')

@@ -99,10 +99,11 @@ def builtin(meta, inst_params=None, mirror=False):
    decors.append({'decor': 'neg', 'pin': p['name'], 'label': '', 'x': bx, 'y': by, 'w': BUBBLE, 'h': BUBBLE,
                   'style': 'ellipse;fillColor=#ffffff;' + COMMON + DECO})
  if kind == 'gate':
+  # A gate with one (bus) input is a reduction: all bits of the bus combined (reduce_and, ...).
   g = meta.get('gate', {}); n = len(left); W, H = 100, max(2, n) * PITCH
-  body = {'style': f'shape=mxgraph.electrical.logic_gates.logic_gate;operation={g.get("operation", "and")};negating={1 if g.get("negating") else 0};numInputs={max(2, n)};' + BODY, 'w': W, 'h': H, 'label': ''}
+  body = {'style': f'shape=mxgraph.electrical.logic_gates.logic_gate;operation={g.get("operation", "and")};negating={1 if g.get("negating") else 0};numInputs={n};' + BODY, 'w': W, 'h': H, 'label': ''}
   # The gate shape draws its own leads (0..20% and 80..100% of the width); the pin stubs lie on them.
-  for i, p in enumerate(left): pin(p, 'L', 0, (i + 0.5) * H / max(2, n) - 5, STUB, 10)
+  for i, p in enumerate(left): pin(p, 'L', 0, (i + 0.5) * H / n - 5, STUB, 10)
   for p in right: pin(p, 'R', W - STUB, H / 2 - 5, STUB, 10)
  elif kind in ('not', 'buf'):
   W, H = 40, 40; body = {'style': SHAPES['not'] + BODY, 'w': W, 'h': H, 'label': ''}; b = BUBBLE if kind == 'not' else 0
@@ -141,15 +142,19 @@ def builtin(meta, inst_params=None, mirror=False):
  W, H = body['w'], body['h']
  if kind not in ('const', 'slice', 'concat'): decors.append({'decor': 'name', 'pin': None, 'label': '%rtl_instance%', 'placeholders': '1', 'x': 0, 'y': -16, 'w': max(W, 60), 'h': 14,
                 'style': 'text;align=left;verticalAlign=bottom;fontSize=10;' + DECO})
- decors.append(params_decor(meta, inst_params, H))
+ decors.append(params_decor(meta, inst_params, H, W))
  spec = {'body': body, 'pins': pins, 'decors': [d for d in decors if d]}
  return mirror_spec(spec) if mirror else spec
 
-def params_decor(meta, inst_params, h):
+def params_decor(meta, inst_params, h, w=None):
+ """The parameter line under the body. With pins on the bottom edge (a reset) it is kept left of them and
+ wraps (WIDTH=4 / INIT=10 on two lines) instead of running into the stub."""
  text = params_text(meta, inst_params)
  if not text: return None
- return {'decor': 'params', 'pin': None, 'label': text, 'x': 0, 'y': h + 2, 'w': 120, 'h': 12,
-         'style': 'text;align=left;verticalAlign=top;fontSize=9;fontColor=#555555;' + DECO}
+ nb = len(sides(meta)[1]) if meta.get('symbol', 'block') == 'block' else 0
+ room = max(40, w - PITCH * nb - 5 - 4) if nb and w else 120
+ return {'decor': 'params', 'pin': None, 'label': text, 'x': 0, 'y': h + 2, 'w': room, 'h': 12,
+         'style': 'text;align=left;verticalAlign=top;fontSize=9;fontColor=#555555;' + ('whiteSpace=wrap;' if nb and w else '') + DECO}
 
 SWAP = {'left': 'right', 'right': 'left', 'east': 'west', 'west': 'east'}
 def mirror_style(style, body=False):
@@ -170,7 +175,7 @@ def mirror_spec(spec):
  s = copy.deepcopy(spec); W = s['body']['w']
  s['body']['style'] = mirror_style(s['body']['style'], body=True)
  for c in s['pins'] + s['decors']:
-  if c.get('decor') in ('name', 'params'): continue
+  if c.get('decor') == 'name' or (c.get('decor') == 'params' and c['w'] >= W): continue   # a narrow parameter line follows the body (right of the reset)
   c['x'] = W - c['x'] - c['w']; c['style'] = mirror_style(c['style'])
  return s
 

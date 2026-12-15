@@ -19,18 +19,23 @@ OPS={'and':lambda a,b:a&b,'or':lambda a,b:a|b,'xor':lambda a,b:a^b}
 def comb_model(module,ps):
  m=library()[module];W=ps.get('WIDTH',1);mask=(1<<W)-1;ins=[p['name'] for p in m['ports'] if p['direction']=='input']
  if m.get('symbol')=='gate':
-  g=m['gate'];f=lambda v:reduce(OPS[g['operation']],[v[n] for n in ins]);return lambda v:{'y':(~f(v)&mask) if g['negating'] else f(v)}
+  g=m['gate']
+  if len(ins)==1:return lambda v:{'y':reduce(OPS[g['operation']],[(v['a']>>i)&1 for i in range(W)])}   # reduction of all bits
+  f=lambda v:reduce(OPS[g['operation']],[v[n] for n in ins]);return lambda v:{'y':(~f(v)&mask) if g['negating'] else f(v)}
  return {'inv':lambda v:{'y':~v['a']&mask},'buffer':lambda v:{'y':v['a']},'mux':lambda v:{'q':v['b'] if v['sel'] else v['a']},
          'comparator':lambda v:{'hit':int(v['a']==ps['VALUE'])},'add':lambda v:{'s':(v['a']+v['b'])&mask,'co':(v['a']+v['b'])>>W},
          'constant':lambda v:{'y':ps['VALUE']},
+         'compare':lambda v:{'eq':int(v['a']==v['b']),'lt':int(v['a']<v['b']),'gt':int(v['a']>v['b'])},
+         'sub':lambda v:{'d':(v['a']-v['b'])&mask,'bo':int(v['a']<v['b'])},
          'slice':lambda v:{'y':(v['a']>>ps['LSB'])&mask},'concat':lambda v:{'y':(v['hi']<<ps['LO_WIDTH'])|v['lo']}}[module]
 def seq_model(module,ps):
  W=ps.get('WIDTH',1);mask=(1<<W)-1
  def step(q,v,edge):
-  if module=='sdff':return (0 if not v['rst_n'] else v['d']) if edge else q
-  if not v['rst_n']:return 0                                # asynchronous reset
+  init=ps.get('INIT',0);top=ps.get('MAX',0) or mask
+  if module=='sdff':return (init if not v['rst_n'] else v['d']) if edge else q
+  if not v['rst_n']:return init                             # asynchronous reset (to INIT; a counter to 0)
   if not edge:return q
-  return {'dff':v.get('d'),'dffe':v.get('d') if v.get('en') else q,'counter':(q+1)&mask if v.get('en') else q}[module]
+  return {'dff':v.get('d'),'dffe':v.get('d') if v.get('en') else q,'counter':(0 if q==top else q+1) if v.get('en') else q}[module]
  return step
 SEQUENTIAL={'dff','dffe','sdff','counter'}
 
@@ -39,7 +44,8 @@ def configs(module):
  m=library()[module]
  if module=='constant':return [{'WIDTH':1,'VALUE':0},{'WIDTH':1,'VALUE':1},{'WIDTH':8,'VALUE':0xA5},{'WIDTH':40,'VALUE':2**39+5},{'WIDTH':64,'VALUE':2**64-1}]
  if module=='comparator':return [{'WIDTH':3,'VALUE':3},{'WIDTH':8,'VALUE':200},{'WIDTH':40,'VALUE':2**39+5}]
- if module=='counter':return [{'WIDTH':3},{'WIDTH':8}]
+ if module=='counter':return [{'WIDTH':3},{'WIDTH':8},{'WIDTH':4,'MAX':9},{'WIDTH':3,'MAX':2},{'WIDTH':40,'MAX':2**33+3}]
+ if module in ('dff','dffe','sdff'):return [{'WIDTH':1},{'WIDTH':1,'INIT':1},{'WIDTH':4,'INIT':10},{'WIDTH':64},{'WIDTH':64,'INIT':2**64-2}]
  if module=='slice':return [{'IN_WIDTH':1,'LSB':0,'WIDTH':1},{'IN_WIDTH':8,'LSB':0,'WIDTH':1},{'IN_WIDTH':8,'LSB':7,'WIDTH':1},{'IN_WIDTH':8,'LSB':3,'WIDTH':4},{'IN_WIDTH':64,'LSB':40,'WIDTH':24}]
  if module=='concat':return [{'HI_WIDTH':1,'LO_WIDTH':1},{'HI_WIDTH':3,'LO_WIDTH':5},{'HI_WIDTH':32,'LO_WIDTH':32}]
  return [{'WIDTH':1},{'WIDTH':4},{'WIDTH':64}] if 'WIDTH' in m['parameters'] else [{}]

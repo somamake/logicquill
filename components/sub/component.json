@@ -1,0 +1,43 @@
+{
+  "module": "sub",
+  "version": "0.1.0",
+  "label": "SUB",
+  "symbol": "block",
+  "qualifier": "A−B",
+  "pin_labels": {
+    "a": "A",
+    "b": "B",
+    "d": "D",
+    "bo": "BO"
+  },
+  "parameters": {
+    "WIDTH": 4
+  },
+  "ports": [
+    {
+      "name": "a",
+      "direction": "input",
+      "width": "WIDTH",
+      "role": "data"
+    },
+    {
+      "name": "b",
+      "direction": "input",
+      "width": "WIDTH",
+      "role": "data"
+    },
+    {
+      "name": "d",
+      "direction": "output",
+      "width": "WIDTH",
+      "role": "data"
+    },
+    {
+      "name": "bo",
+      "direction": "output",
+      "width": 1,
+      "role": "data"
+    }
+  ],
+  "verification": "not_run"
+}

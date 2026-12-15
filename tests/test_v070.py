@@ -24,7 +24,7 @@ class Implicit(unittest.TestCase):
   self.assertEqual(nets['clk_net']['sinks'],['u_cnt.clk','u_ff.clk']);self.assertEqual(nets['clk_net']['implicit'],['u_cnt.clk','u_ff.clk'])
   self.assertEqual(nets['rst_n_net']['sinks'],['u_cnt.rst_n','u_ff.rst_n'])
   self.assertEqual(validate(demo())[0],[])
-  self.assertIn('counter #(.WIDTH(3)) u_cnt (.clk(clk_net), .rst_n(rst_n_net)',rtl.generate(demo()))
+  self.assertIn('counter #(.WIDTH(3), .MAX(0)) u_cnt (.clk(clk_net), .rst_n(rst_n_net)',rtl.generate(demo()))
  def test_explicit_wire_wins(self):
   r,errors=resolve(ripple());self.assertEqual(errors,[])
   nets={n['name']:n for n in r['nets']}

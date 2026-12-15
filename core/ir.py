@@ -9,9 +9,13 @@ def active(port):
  return port.get('active') or ('low' if port['name'].endswith('_n') else 'high')
 
 def width_of(w,ps):
- """Port width from component.json: an int, a parameter name, or a sum such as 'HI_WIDTH+LO_WIDTH'."""
+ """Port width from component.json: an int, a parameter name, or a sum such as 'HI_WIDTH+LO_WIDTH'.
+ Terms may be powers ('2**WIDTH', for constraints such as 'INIT<2**WIDTH')."""
  if isinstance(w,int):return w
- return sum(int(t) if t.strip().isdigit() else ps[t.strip()] for t in w.split('+'))
+ def term(t):
+  if '**' in t:a,b=t.split('**',1);return term(a)**term(b)
+  t=t.strip();return int(t) if t.isdigit() else ps[t]
+ return sum(term(t) for t in w.split('+'))
 
 def holds(rule,ps):
  """component.json constraint such as 'LSB+WIDTH<=IN_WIDTH' (sums of parameters/integers compared)."""

@@ -1,0 +1,56 @@
+{
+  "module": "compare",
+  "version": "0.1.0",
+  "label": "CMP",
+  "symbol": "block",
+  "qualifier": "COMP",
+  "pin_labels": {
+    "a": "A",
+    "b": "B",
+    "eq": "A=B",
+    "lt": "A<B",
+    "gt": "A>B"
+  },
+  "palette": [
+    {
+      "title": "比較 (A, B)",
+      "parameters": {}
+    }
+  ],
+  "parameters": {
+    "WIDTH": 4
+  },
+  "ports": [
+    {
+      "name": "a",
+      "direction": "input",
+      "width": "WIDTH",
+      "role": "data"
+    },
+    {
+      "name": "b",
+      "direction": "input",
+      "width": "WIDTH",
+      "role": "data"
+    },
+    {
+      "name": "eq",
+      "direction": "output",
+      "width": 1,
+      "role": "data"
+    },
+    {
+      "name": "lt",
+      "direction": "output",
+      "width": 1,
+      "role": "data"
+    },
+    {
+      "name": "gt",
+      "direction": "output",
+      "width": 1,
+      "role": "data"
+    }
+  ],
+  "verification": "not_run"
+}

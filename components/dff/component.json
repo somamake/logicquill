@@ -1,6 +1,6 @@
 {
   "module": "dff",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "label": "DFF",
   "symbol": "block",
   "qualifier": "",
@@ -11,8 +11,13 @@
     "q": "Q"
   },
   "parameters": {
-    "WIDTH": 1
+    "WIDTH": 1,
+    "INIT": 0
   },
+  "constraints": [
+    "INIT>=0",
+    "INIT<2**WIDTH"
+  ],
   "ports": [
     {
       "name": "clk",
