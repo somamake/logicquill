@@ -1,21 +1,35 @@
-from core.ir import validate,library,resolve
+from core.ir import validate,validate_flat,library,lib_for,resolve,module_order
 
 def literal(v):
  """Parameter value: sized when it does not fit an unsized (32-bit) literal."""
  return f"64'd{v}" if v>=2**31 else str(v)
 
 def rng(w): return f'[{w-1}:0] ' if w>1 else ''
-def generate(d):
- errors,ep=validate(d)
- if errors: raise ValueError('\n'.join(errors))
- d=resolve(d)[0]
- lines=['module top (',',\n'.join(f"  {p['direction']} wire {rng(p['width'])}{p['name']}" for p in d['ports']),');']; connections={}
+
+def module_text(name,d,lib):
+ """One Verilog module for the flat design d (its top ports become the module ports)."""
+ ep=validate_flat(d,lib)[1];d=resolve(d,lib)[0]
+ lines=[f'module {name} (',',\n'.join(f"  {p['direction']} wire {rng(p['width'])}{p['name']}" for p in d['ports']),');']; connections={}
  for n in d['nets']:
-  a=n['driver']; name=n['name']; lines.append(f'  wire {rng(ep[a][1])}{name};'); connections[a]=name
-  if a.startswith('top.'): lines.append(f'  assign {name} = {a[4:]};')
+  a=n['driver']; net=n['name']; lines.append(f'  wire {rng(ep[a][1])}{net};'); connections[a]=net
+  if a.startswith('top.'): lines.append(f'  assign {net} = {a[4:]};')
   for b in n['sinks']:
-   connections[b]=name
-   if b.startswith('top.'): lines.append(f'  assign {b[4:]} = {name};')
+   connections[b]=net
+   if b.startswith('top.'): lines.append(f'  assign {b[4:]} = {net};')
  for i in d['instances']:
-  m=library()[i['module']]; params=m['parameters']|i['parameters']; n=i['name']; lines.append(f"  {i['module']} #("+', '.join(f'.{k}({literal(v)})' for k,v in params.items())+f') {n} ('+', '.join(f".{p['name']}({connections.get(n+'.'+p['name'],'')})" for p in m['ports'])+');')
+  m=lib[i['module']]; params=m['parameters']|i['parameters']; n=i['name']
+  ps='#('+', '.join(f'.{k}({literal(v)})' for k,v in params.items())+') ' if params else ''
+  lines.append(f"  {i['module']} {ps}{n} ("+', '.join(f".{p['name']}({connections.get(n+'.'+p['name'],'')})" for p in m['ports'])+');')
  return '\n'.join(lines+['endmodule',''])
+
+def generate(d):
+ """top.sv: the modules of the file that the top design uses (callees first), then module top."""
+ errors,_=validate(d)
+ if errors: raise ValueError('\n'.join(errors))
+ lib=lib_for(d);mods=d.get('modules',{})
+ return '\n'.join([module_text(n,mods[n],lib) for n in module_order(d)]+[module_text('top',d,lib)])
+
+def components_used(d):
+ """Component (not file module) names instantiated anywhere in the hierarchy."""
+ comps=library();mods=d.get('modules',{})
+ return sorted({i['module'] for x in [d]+[mods[n] for n in module_order(d)] for i in x['instances'] if i['module'] in comps})

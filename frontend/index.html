@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>RTL Playground v0.9.4</title>
+<title>RTL Playground v1.0.0</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header class="bar">
   <div class="brand">
     <svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><rect x="1" y="1" width="20" height="20" rx="5" fill="#0b5cad"/><path d="M5 15h3V7h3v8h3V7h3" stroke="#fff" stroke-width="1.6" fill="none"/></svg>
-    <strong>RTL Playground</strong><span class="muted small">v0.9.4</span>
+    <strong>RTL Playground</strong><span class="muted small">v1.0.0</span>
   </div>
   <div class="seg">
     <button id="open">開く</button>
@@ -51,6 +51,11 @@
       <ul id="parts" class="parts"></ul>
     </section>
     <section>
+      <h2>このファイルのモジュール</h2>
+      <p class="hint">ほかのページの回路を、選択中のページに置きます（ページ名＝モジュール名）</p>
+      <ul id="modules" class="parts"></ul>
+    </section>
+    <section>
       <h2>クロック系統</h2>
       <ul id="domains" class="domains"><li class="muted">Check 後に表示</li></ul>
     </section>
@@ -77,6 +82,7 @@
           <button id="zoomFit" class="btn sm">全体</button>
           <span class="muted small">カーソル <span id="cursorTime" class="mono">-</span></span>
           <label class="small"><input type="checkbox" id="showInternal"> 部品内部・別名も表示</label>
+          <label class="small"><input type="checkbox" id="showHier"> 下位モジュールも表示</label>
           <div class="spacer"></div>
           <button id="vcd" class="btn sm" disabled>VCD 保存</button>
         </div>

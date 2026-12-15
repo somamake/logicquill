@@ -1,5 +1,5 @@
 import xml.etree.ElementTree as E,json,base64,zlib,urllib.parse,re,copy
-from core.ir import library,validate,resolve,width_of
+from core.ir import library,lib_for,module_meta,validate,resolve,width_of,ident,KEYWORDS,RESERVED
 from core import clocks
 from adapters import symbols
 
@@ -73,15 +73,16 @@ def add_decor(r,name,d):
  o,c=obj(r,f'{name}.decor-{d["decor"]}'+(f'-{d["pin"]}' if d.get('pin') else ''),d['label'],d['style'],parent=name,**attrs);c.set('connectable','0')
  geometry(c,d['x'],d['y'],d['w'],d['h']);return o
 
-def export(d):
- f=E.Element('mxfile'); diagram=E.SubElement(f,'diagram',name='RTL',id='rtl'); model=E.SubElement(diagram,'mxGraphModel',grid='1',gridSize=str(symbols.GRID)); r=E.SubElement(model,'root'); E.SubElement(r,'mxCell',id='0'); E.SubElement(r,'mxCell',id='1',parent='0'); lib=library()
+def export_root(r,d,lib,page_ids):
+ """Cells of the flat design d. page_ids: {module of the file: page id}; their instances link to that page."""
  for p in d['ports']:
   extra={k:p[v] for k,v in (('rtl_role','role'),('rtl_active','active')) if p.get(v)}
   o,c=obj(r,'top.'+p['name'],port_label(p),PORT_STYLE+PORT_POINTS[p['direction']],rtl_kind='port',rtl_name=p['name'],rtl_direction=p['direction'],rtl_width=p['width'],**extra);geometry(c,p['x'],p['y'],80,20)
  for i in d['instances']:
   m=lib[i['module']]; name=i['name']; spec=symbols.spec_for(m,i['module'],i['parameters'],i.get('mirror',False))
   o,c=obj(r,name,spec['body']['label'] if spec['body']['label'] is not None else m['label'],spec['body']['style'],rtl_kind='instance',rtl_module=i['module'],rtl_instance=name,
-          rtl_clock=i.get('clock','auto'),rtl_reset=i.get('reset','auto'),symbol_sync='manual',symbol_version=symbols.version(i['module'],i.get('mirror',False)))
+          rtl_clock=i.get('clock','auto'),rtl_reset=i.get('reset','auto'),symbol_sync='manual',symbol_version=symbols.version(i['module'],i.get('mirror',False),m))
+  if i['module'] in page_ids:module_link(o,page_ids[i['module']])
   if i.get('mirror'):o.set('rtl_mirror','1')
   o.attrib.update({'param_'+k:str(v) for k,v in i['parameters'].items()});geometry(c,i['x'],i['y'],spec['body']['w'],spec['body']['h'])
   add_symbol(r,name,spec)
@@ -90,25 +91,74 @@ def export(d):
    if b in n.get('implicit',[]):continue
    # The name is typed on the first wire; 図面を整える (below) turns it into one label at the driver.
    o,c=obj(r,'edge_'+n['name']+'_'+str(j),n['name'] if j==0 and not AUTO_NET.match(n['name']) else '',WIRE_STYLE,vertex=False,rtl_kind='net',rtl_name=n['name']);c.set('source',n['driver']);c.set('target',b);E.SubElement(c,'mxGeometry',relative='1',**{'as':'geometry'})
+
+def module_link(o,page_id):
+ """An instance of a module of the file names its page (rtl_page, so renaming the page is followed) and
+ links to it: clicking the link (plain draw.io too) opens the module's page."""
+ o.set('rtl_page',page_id);o.set('link','data:page/id,'+page_id)
+
+def new_page(f,name,pid):
+ diagram=E.SubElement(f,'diagram',name=name,id=pid);model=E.SubElement(diagram,'mxGraphModel',grid='1',gridSize=str(symbols.GRID));r=E.SubElement(model,'root')
+ E.SubElement(r,'mxCell',id='0');E.SubElement(r,'mxCell',id='1',parent='0');return r
+
+def export(d):
+ """draw.io file: page "RTL" is the top design, then one page per module of d (named after the module)."""
+ f=E.Element('mxfile');lib=lib_for(d);mods=d.get('modules',{});ids={n:'mod_'+n for n in mods}
+ export_root(new_page(f,'RTL','rtl'),d,lib,ids)
+ for n,sd in mods.items():export_root(new_page(f,n,ids[n]),sd,lib,ids)
  # Connection constraints, net names (once, at the driver), bus marks and colors: the same code 図面を整える uses.
  s=E.tostring(f,encoding='unicode')
- return tidy(s,0)['text']
+ for k in range(1+len(mods)):s=tidy(s,k)['text']
+ return s
 
 def pages(s):
  f=E.fromstring(s)
- if f.tag=='mxGraphModel':return [{'index':0,'name':'RTL'}]
- return [{'index':i,'name':p.get('name','Page '+str(i+1))} for i,p in enumerate(f.findall('diagram'))]
+ if f.tag=='mxGraphModel':return [{'index':0,'name':'RTL','id':None}]
+ return [{'index':i,'name':p.get('name','Page '+str(i+1)),'id':p.get('id')} for i,p in enumerate(f.findall('diagram'))]
+
+def page_root(p):
+ r=p.find('mxGraphModel/root')
+ if r is None and p.text:r=E.fromstring(urllib.parse.unquote(zlib.decompress(base64.b64decode(p.text),-15).decode())).find('root')
+ if r is None:raise ValueError('Invalid diagram')
+ return r
+
+def page_table(f):
+ """Pages of a parsed file: [{index, id, name, root, rtl}]; rtl: the page has RTL ports or parts, so it can
+ be used as a module (named after the page). Pages without them (notes, drawings) are ignored."""
+ if f.tag=='mxGraphModel':return [{'index':0,'id':None,'name':'RTL','root':f.find('root'),'rtl':True}]
+ out=[]
+ for i,p in enumerate(f.findall('diagram')):
+  try:r=page_root(p)
+  except Exception:r=None
+  out.append({'index':i,'id':p.get('id'),'name':p.get('name','Page '+str(i+1)),'root':r,'rtl':r is not None and any(o.get('rtl_kind') in ('port','instance') for o in r)})
+ return out
+
+def module_status(name):
+ """Why a page name cannot be a module name (None if it can)."""
+ if not ident(name) or name in KEYWORDS:return 'ページ名が Verilog の識別子ではありません'
+ if name in library():return '部品と同じ名前です'
+ if name in RESERVED:return f'{name} は予約された名前です'
+ return None
+
+def file_modules(s,page):
+ """Pages that can be placed as modules on page `page` (side panel list): [{name, index, id, ports, error}]."""
+ f=E.fromstring(s);out=[]
+ for t in page_table(f):
+  if not t['rtl'] or t['index']==page:continue
+  sd,_=load_root(t['root'],page_table(f))
+  out.append({'name':t['name'],'index':t['index'],'id':t['id'],'ports':module_meta(t['name'],sd)['ports'],'error':module_status(t['name'])})
+ return out
+
+def page_index(f,page=None):
+ ps=f.findall('diagram')
+ if page is None:page=next((i for i,p in enumerate(ps) if p.get('name')=='RTL'),0)
+ if not 0<=page<len(ps):raise ValueError('Select an RTL page')
+ return page
 
 def root(s,page=None):
  f=E.fromstring(s)
  if f.tag=='mxGraphModel':return f.find('root')
- ps=f.findall('diagram')
- if page is None:page=next((i for i,p in enumerate(ps) if p.get('name')=='RTL'),0)
- if not 0<=page<len(ps):raise ValueError('Select an RTL page')
- p=ps[page];r=p.find('mxGraphModel/root')
- if r is None and p.text:r=E.fromstring(urllib.parse.unquote(zlib.decompress(base64.b64decode(p.text),-15).decode())).find('root')
- if r is None:raise ValueError('Invalid diagram')
- return r
+ return page_root(f.findall('diagram')[page_index(f,page)])
 
 def cell_of(o):return o if o.tag=='mxCell' else o.find('mxCell')
 
@@ -161,14 +211,39 @@ def net_names(r,nets=None):
  return out
 
 def load(s,page=None):
- r=root(s,page);d={'version':1,'ports':[],'instances':[],'nets':[]}; owners,endpoints,_=index(r)
+ """IR of page `page` (default: the page named RTL, else the first). Modules it uses (pages of the file,
+ found through the instances' rtl_page, else by name) are loaded too, into d['modules']."""
+ f=E.fromstring(s);table=page_table(f)
+ if f.tag=='mxGraphModel':return load_root(f.find('root'),table)[0]
+ k=page_index(f,page);d,refs=load_root(table[k]['root'],table);mods={};comps=library()
+ def find(name,ids):
+  cands={t['index']:t for t in table if t['rtl'] and (t['name']==name or t['id'] in ids)}
+  if len(cands)>1:raise ValueError(f'ページ名 {name} が重複しています。どちらかの名前を変えてください')
+  return next(iter(cands.values()),None)
+ def collect(refs):
+  for name,ids in refs.items():
+   if name in mods or (name in comps and not ids):continue
+   t=find(name,ids)
+   if t is None:continue
+   sd,more=load_root(t['root'],table);del sd['version'];mods[name]=sd;collect(more)
+ collect(refs)
+ if mods:d['modules']=mods
+ return d
+
+def load_root(r,table):
+ """Flat IR of one page, and the modules its instances refer to: {module name: {page ids}}. An instance
+ with rtl_page uses the current name of that page (a renamed page is followed)."""
+ d={'version':1,'ports':[],'instances':[],'nets':[]}; owners,endpoints,_=index(r);refs={};byid={t['id']:t for t in table if t['id']}
  for o in r:
   c=cell_of(o)
   if c is None:continue
   k=o.get('rtl_kind');id=o.get('id');g=c.find('mxGeometry')
   xy=dict(x=float(g.get('x','0')),y=float(g.get('y','0'))) if g is not None else dict(x=0.0,y=0.0)
   if k=='instance':
-   p={'name':owners[id],'module':instance_module(o),'parameters':instance_params(o),**xy}
+   mod=instance_module(o);t=byid.get(o.get('rtl_page'))
+   if t is not None:mod=t['name'];refs.setdefault(mod,set()).add(t['id'])
+   else:refs.setdefault(mod,set())
+   p={'name':owners[id],'module':mod,'parameters':instance_params(o),**xy}
    for role in ('clock','reset'):
     v=o.get('rtl_'+role,legacy(o).get(role,'auto')) or 'auto'
     if v!='auto':p[role]=v
@@ -179,7 +254,7 @@ def load(s,page=None):
  for j,(ea,ws) in enumerate(nets.items()):
   n=(names[ea][0] if names[ea] else None) or ws[0][0].get('rtl_name') or 'net_'+str(j+1)
   d['nets'].append({'name':n,'driver':ea,'sinks':[eb for _,_,eb in ws]})
- return d
+ return d,refs
 
 def set_style(c,values):
  """Set style keys on an mxCell (value None removes the key); returns True if the style changed."""
@@ -478,7 +553,7 @@ def junctions(r,routes):
 def endpoint_widths(d):
  """Endpoint -> bit width, for well-formed ports/instances (the rest is left to validate()). Derived
  parameters (a slice's input width) come from the connections."""
- lib=library();out={};d=resolve(d,lib)[0]
+ lib=lib_for(d);out={};d=resolve(d,lib)[0]
  for p in d['ports']:
   if type(p['width'])==int:out['top.'+p['name']]=p['width']
  for i in d['instances']:
@@ -487,11 +562,29 @@ def endpoint_widths(d):
   for p in m['ports']:out[i['name']+'.'+p['name']]=width_of(p['width'],ps)
  return out
 
+def follow_pages(s,page):
+ """Instances of a module of the file follow its page: the page's current name (after a rename) is written
+ to rtl_module and the instance body, and the page link is kept pointing at the page."""
+ f=E.fromstring(s)
+ if f.tag!='mxfile':return {'text':s,'count':0,'changes':[]}
+ table=page_table(f);byid={t['id']:t for t in table if t['id'] and t['rtl']};r=page_root(f.findall('diagram')[page_index(f,page)]);owners=index(r)[0];changes=[]
+ for o in r:
+  if o.get('rtl_kind')!='instance':continue
+  t=byid.get(o.get('rtl_page'))
+  if t is None:continue
+  old=instance_module(o)
+  if old!=t['name']:
+   o.set('rtl_module',t['name']);changes.append(f'{owners[o.get("id")]}: module {old} -> {t["name"]} (page renamed)')
+   if label_of(o)==old:o.set('label',t['name'])
+  if o.get('link')!='data:page/id,'+t['id']:module_link(o,t['id']);changes.append(f'{owners[o.get("id")]}: link to page {t["name"]}')
+ return {'text':replace_page(f,page_index(f,page),r) if changes else s,'count':len(changes),'changes':changes}
+
 def tidy(s,page,routes=None):
  """図面を整える: unique instance names, wire ends on pin tips, net names at the driver, bus marks,
  generated labels, clock colors and domain labels, and (with draw.io's routes) junction dots - one transform.
  Returns {'text','count','changes','junctions'}; junctions is False when routes were not given."""
- a=rename_duplicates(s,page);s=a['text']
+ fp=follow_pages(s,page);s=fp['text']
+ a=rename_duplicates(s,page);s=a['text'];a['changes']=fp['changes']+a['changes']
  f=E.fromstring(s);r=root(s,page);d=load(s,page)
  ch=refresh_labels(r)  # first: a port's connection point follows rtl_direction before wires are snapped
  ch+=snap_wires(r)+tidy_nets(r,endpoint_widths(d))
@@ -509,11 +602,12 @@ def check(s,page,routes=None):
  d=load(s,page);errors=validate(d)[0];a=clocks.analyze(d);resolved=resolve(d)[0];r=root(s,page)
  warnings=['要整理: '+c for c in tidy(s,page,routes)['changes']]
  warnings+=[f'ネット名の食い違い: {", ".join(n)}（採用: {n[0]}）' for n in net_names(r).values() if len(n)>1]
- lib=library()
+ lib=lib_for(d);owners=index(r)[0];mod_of={i['name']:i['module'] for i in d['instances']}
  for o in r:
   if o.get('rtl_kind')=='instance' and o.get('symbol_sync')!='locked':
-   m=instance_module(o)
-   if m in lib and o.get('symbol_version')!=symbols.version(m,o.get('rtl_mirror')=='1'):warnings.append(f'外観更新で反映: {o.get("rtl_instance") or o.get("id")}（部品形状が新しい版です）')
+   name=owners[o.get('id')];m=mod_of.get(name)
+   if m in lib and o.get('symbol_version')!=symbols.version(m,o.get('rtl_mirror')=='1',lib[m]):
+    warnings.append(f'外観更新で反映: {name}（'+('モジュール '+m+' のポートが変わりました' if lib[m].get('hier') else '部品形状が新しい版です')+'）')
  warnings+=[f'派生クロック: {ep} <- {v["domain"]}' for ep,v in a['pins'].items() if v['derived']]
  domains={}
  for ep,v in a['pins'].items():
@@ -524,8 +618,19 @@ def check(s,page,routes=None):
  return {'errors':errors,'warnings':warnings,'clock_domains':domains,'resets':resets,'implicit':sorted(b for n in resolved['nets'] for b in n.get('implicit',[])),'junctions':routes is not None}
 
 def insert(s,page,module):
- if module not in library():raise ValueError('Unknown component')
- f=E.fromstring(s);r=root(s,page);src=root(symbol_design(module));used={o.get('id') for o in r};base='u_'+module;name=base;j=2
+ """Place a component, or a module of the file (a page, by name), on page `page`."""
+ f=E.fromstring(s)
+ if module in library():src=root(symbol_design(module));pid=None
+ else:
+  cands=[t for t in page_table(f) if t['rtl'] and t['name']==module]
+  if not cands:raise ValueError('Unknown component or module '+module)
+  if len(cands)>1:raise ValueError(f'ページ名 {module} が重複しています')
+  t=cands[0];pid=t['id']
+  if f.tag!='mxfile' or t['index']==page_index(f,page):raise ValueError('ページを自分自身の中には置けません')
+  err=module_status(module)
+  if err:raise ValueError(f'{module}: {err}')
+  src=root(symbol_doc(module,module_meta(module,load_root(t['root'],page_table(f))[0]),pid))
+ r=root(s,page);used={o.get('id') for o in r};base='u_'+module;name=base;j=2
  while name in used or any(o.get('rtl_instance')==name for o in r):name=base+'_'+str(j);j+=1
  mapping={o.get('id'):name+o.get('id')[len(base):] for o in src if o.get('id') not in ('0','1')}
  if set(mapping.values()) & used:raise ValueError('Cell ID collision')
@@ -548,7 +653,7 @@ def replace_page(f,page,r):
   m.remove(m.find('root'));m.append(r)
  return E.tostring(f,encoding='unicode')
 
-def apply_symbol(r,o,module,meta):
+def apply_symbol(r,o,module,meta,removed=None):
  """Re-draw instance object o with the current symbol (custom symbol.xml, else built-in; mirrored when
  rtl_mirror=1), keeping its cell ids, position and wires. Returns the ids of its pins."""
  bid=o.get('id');c=o.find('mxCell');g=c.find('mxGeometry')
@@ -562,9 +667,27 @@ def apply_symbol(r,o,module,meta):
  for q in list(r):
   if q.get('id') in kids and (q.get('rtl_kind') in ('decor','domain_tag') or (q.get('id') or '').startswith(bid+'.decor')):r.remove(q)
  pins={q.get('rtl_pin'):q for q in kids.values() if q.get('rtl_kind')=='pin'}
+ # A module of the file may have gained or lost ports: new pins are added, pins of removed ports are
+ # deleted together with their wires (Check then reports what is left unconnected).
+ want={p['pin'] for p in spec['pins']}
+ for n,q in list(pins.items()):
+  if n in want:continue
+  pid=q.get('id');gone={pid}
+  for w in list(r):
+   wc=cell_of(w)
+   if wc is not None and wc.get('edge')=='1' and (wc.get('source')==pid or wc.get('target')==pid):gone.add(w.get('id'));r.remove(w)
+  for x in list(r):
+   xc=cell_of(x)
+   if xc is not None and xc.get('parent') in gone:r.remove(x)
+  r.remove(q);del pins[n]
+  if removed is not None:removed.append(n)
+ used={q.get('id') for q in r}
  for p in spec['pins']:
   q=pins.get(p['pin'])
-  if q is None:continue
+  if q is None:
+   qid=f'{bid}.{p["pin"]}';j=2
+   while qid in used:qid=f'{bid}.{p["pin"]}_{j}';j+=1
+   used.add(qid);q,_=obj(r,qid,'','',parent=bid,rtl_kind='pin',rtl_pin=p['pin']);pins[p['pin']]=q
   qc=q.find('mxCell');qc.set('style',p['style']);q.set('label',p['label'])
   if p.get('template'):q.set('rtl_label',p['template'])
   else:q.attrib.pop('rtl_label',None)
@@ -578,21 +701,32 @@ def apply_symbol(r,o,module,meta):
   if q.get('rtl_kind')!='pin':r.insert(at,q);at+=1
  return {q.get('id') for q in pins.values()}
 
+def connections(d):
+ return sorted((n['driver'],b) for n in d['nets'] for b in n['sinks'])
+
 def sync(s,page,auto=False):
  """外観更新: re-draw instances whose symbol (or mirror setting) changed. Wires follow the pins (their
- ends are re-attached to the new pin tips); the logical IR must not change."""
- f=E.fromstring(s);r=root(s,page);before=load(s,page);count=0;owners=index(r)[0];updated=set();moved=set();lib=library()
+ ends are re-attached to the new pin tips); the logical IR must not change, except that the wires of
+ pins whose module port was removed are gone."""
+ f=E.fromstring(s);r=root(s,page);before=load(s,page);count=0;owners=index(r)[0];updated=set();moved=set();lib=lib_for(before)
+ mod_of={i['name']:i['module'] for i in before['instances']};removed=[]
  for o in list(r):
   if o.get('rtl_kind')!='instance':continue
-  mode=o.get('symbol_sync','manual');module=instance_module(o);v=symbols.version(module,o.get('rtl_mirror')=='1')
+  name=owners[o.get('id')];module=mod_of[name];mode=o.get('symbol_sync','manual')
+  if module not in lib:continue
+  v=symbols.version(module,o.get('rtl_mirror')=='1',lib[module])
   if mode=='locked' or (auto and mode!='auto') or o.get('symbol_version')==v:continue
-  moved|=apply_symbol(r,o,module,lib[module])
-  o.set('symbol_version',v);count+=1;updated.add(owners[o.get('id')])
+  gone=[];moved|=apply_symbol(r,o,module,lib[module],gone);removed+=[name+'.'+n for n in gone]
+  o.set('symbol_version',v);count+=1;updated.add(name)
  if moved:snap_wires(r,moved);refresh_labels(r)
- out=replace_page(f,page,r)
+ out=replace_page(f,page_index(f,page) if f.tag=='mxfile' else page,r)
  if updated:out=color_clocks(out,page,instances=updated)['text']
- if load(out,page)!=before:raise ValueError('Symbol update changed logical IR')
- return {'text':out,'count':count}
+ after=load(out,page)
+ if removed:
+  keep=lambda d:{**d,'nets':[]};ok=keep(after)==keep(before) and connections(after)==[c for c in connections(before) if c[0] not in removed and c[1] not in removed]
+ else:ok=after==before
+ if not ok:raise ValueError('Symbol update changed logical IR')
+ return {'text':out,'count':count,'removed':removed}
 
 def library_entries():
  """draw.io library entries (one per component), for the palette and the downloadable library."""
@@ -615,3 +749,9 @@ def custom_library():
 def symbol_design(module):
  if module not in library():raise ValueError("Unknown module")
  return export({"ports":[],"instances":[{"name":"u_"+module,"module":module,"parameters":{},"x":100,"y":100}],"nets":[]})
+
+def symbol_doc(module,meta,page_id):
+ """One-page document with instance u_<module> of a module of the file (linked to page page_id)."""
+ f=E.Element('mxfile');r=new_page(f,'RTL','_symbol')
+ export_root(r,{'ports':[],'instances':[{'name':'u_'+module,'module':module,'parameters':{},'x':100,'y':100}],'nets':[]},{**library(),module:meta},{module:page_id})
+ return tidy(E.tostring(f,encoding='unicode'),0)['text']

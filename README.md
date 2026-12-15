@@ -1,4 +1,4 @@
-# RTL Playground v0.9.4 — draw.io Embed prototype
+# RTL Playground v1.0.0 — draw.io Embed prototype
 
 Python 3.9+ / browser. `sudo apt install iverilog` (simulation only), then `python3 server.py`, open http://127.0.0.1:8765. Default editor is hosted at https://embed.diagrams.net/ and requires internet. Do not use confidential circuits with this default. For a separately installed local draw.io web server, pass `?editor=http%3A%2F%2Flocalhost%3A8080%2F` (local deployment and offline behavior not tested).
 
@@ -111,3 +111,16 @@ Decisions are recorded in `docs/v0.9-decisions.md` (items 1–3; 4–8 were drop
 - Fix: a wire connected to a stub on the bottom edge (MUX select, reset R) ended beside the stub after 図面を整える. draw.io rotates the connection points of a `direction=south` shape ((x, y) is drawn at (1-y, x)), so the tip (0.5, 1) is now written as `points=[[1,0.5,0,0,0]]`; mirroring keeps it.
 - 図面を整える moves the point of existing drawings and re-attaches their wires (Check lists it as 要整理). The `lfsr` and `accumulator` samples were updated.
 - Tests: `tests/test_v094.py`; the browser test measures where draw.io draws the end of the MUX select wire.
+
+## v1.0.0: Hierarchy (one draw.io page = one module)
+Decisions: `docs/v1.0-hierarchy-decisions.md` (including the draw.io spike results).
+- Every page with RTL ports or parts can be used as a module; the page name is the module name. The selected page (対象ページ) is the top; Check, RTL and simulation cover it and every module below it.
+- IR: `d['modules'] = {name: flat design}` (only the modules the top uses). A module is described to its users like a component (`core.ir.module_meta`: block symbol, pins = its top ports, roles and reset polarity kept, no parameters), so resolve, validate, implicit clock/reset and RTL generation treat both alike. Roundtrip `load(export(d)) == d` holds with modules; `export` writes one page per module.
+- Instances of a module store `rtl_page` (the page id) and a draw.io page link (`link="data:page/id,..."`): clicking the link opens the module's page, in plain draw.io too. A renamed page is followed (load uses the id; 図面を整える writes the new name, Check lists it as 要整理).
+- Placing: side panel 「このファイルのモジュール」 → 置く (one undo step in Undo mode). The draw.io palette is not updated yet (planned for v1.0.1).
+- When a module's ports change, Check reports 外観更新で反映 for its instances; 外観更新 adds/removes pins (wires of removed pins are deleted; Check then lists what is unconnected). Changes stay on the selected page only: a spike showed draw.io's undo restores only the current page of a multi-page patch.
+- Check errors: recursion (also through the top page), unknown module (deleted page), module names that are not identifiers, collide with a component or `top`/`tb`, duplicate page names, and errors inside a module (prefixed with the module name).
+- RTL: one `top.sv` with the used modules bottom-up, then `module top`. Waves: 「下位モジュールも表示」 shows signals inside module instances (`u_add.u_fa0.s`).
+- Not in v1.0: module parameters, custom module symbols, 「選択範囲をモジュール化」, modules from other files, clock-domain tracing across levels.
+- Sample `hier_adder`: top -> adder4 -> full_adder -> half_adder, and reg4 (clocked module with implicit clock/reset).
+- Tests: `tests/test_v100.py` (IR checks, pages, rename, placing, 外観更新 after port changes, Icarus with a module used twice); `hier_adder` is simulated on Icarus against a Python model (`tests/test_v092.py`); the browser test covers the module list, page link, 置く + undo and hierarchical waves.

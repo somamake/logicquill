@@ -1,7 +1,7 @@
 import shutil,subprocess,tempfile,re
 from pathlib import Path
 from core.ir import ROOT,active,resolve
-from adapters.rtl import generate,rng
+from adapters.rtl import generate,rng,components_used
 
 def run(d,scenario):
  if not shutil.which('iverilog') or not shutil.which('vvp'): raise ValueError('Install Icarus Verilog (iverilog and vvp on PATH)')
@@ -23,7 +23,7 @@ def run(d,scenario):
   lines.append(f'#{period};')
  lines+=['$finish; end','endmodule'];tb='\n'.join(lines)
  with tempfile.TemporaryDirectory() as tmp:
-  p=Path(tmp);(p/'top.sv').write_text(generate(d));(p/'tb.sv').write_text(tb); files=[str(ROOT/'components'/m/(m+'.sv')) for m in sorted({i['module'] for i in d['instances']})]
+  p=Path(tmp);(p/'top.sv').write_text(generate(d));(p/'tb.sv').write_text(tb); files=[str(ROOT/'components'/m/(m+'.sv')) for m in components_used(d)]
   for cmd in [['iverilog','-g2012','-s','tb','-o','sim','top.sv','tb.sv',*files],['vvp','sim']]:
    result=subprocess.run(cmd,cwd=p,capture_output=True,text=True,timeout=15)
    if result.returncode: raise ValueError(result.stderr or result.stdout)
@@ -51,8 +51,9 @@ def timescale_ps(vcd):
 def waves(d,signals,prefix='tb.dut.'):
  """Viewer-ready signals grouped with IR knowledge: top ports first, then internal nets.
  A net that only mirrors a top port (driven by an input port, or driving an output port) is an alias of
- that port; instance pins are aliases of the net/port they connect to; parameters are dropped."""
- r=resolve(d)[0];by={s['name']:s for s in signals if s['type']!='parameter'};out=[];conn={}
+ that port; instance pins are aliases of the net/port they connect to; parameters are dropped.
+ Signals inside instances of the file's own modules (u_sub.x, u_sub.u_fa.y) are grouped as 'hier'."""
+ r=resolve(d)[0];hier={i['name'] for i in d['instances'] if i['module'] in d.get('modules',{})};by={s['name']:s for s in signals if s['type']!='parameter'};out=[];conn={}
  ports={p['name']:p for p in d['ports']}
  def alias_port(n):
   if n['driver'].startswith('top.'):return n['driver'][4:]
@@ -69,5 +70,5 @@ def waves(d,signals,prefix='tb.dut.'):
  known={prefix+x['name'] for x in out}
  for name,s in by.items():
   if name in known or not name.startswith(prefix):continue
-  local=name[len(prefix):];out.append({'name':local,'group':'internal','width':s['width'],'events':s['events'],'alias_of':conn.get(local)})
+  local=name[len(prefix):];out.append({'name':local,'group':'hier' if local.split('.',1)[0] in hier else 'internal','width':s['width'],'events':s['events'],'alias_of':conn.get(local)})
  return out

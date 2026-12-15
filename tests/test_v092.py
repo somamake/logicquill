@@ -35,7 +35,11 @@ def ripple(sc):
   while i<2 and q[i]==1:i+=1;q[i]^=1     # previous stage went 0 -> 1
   return tuple(q)
  for q in steps(sc,step,(0,0,0)):yield {'q0':q[0],'q1':q[1],'q2':q[2]}
-MODELS={'shift':shift,'edge':edge,'lfsr':lfsr,'accumulator':accumulator,'bits':bits,'demo':demo,'ripple':ripple}
+def hier_adder(sc):
+ # top -> adder4 -> full_adder -> half_adder (combinational sum/cout), reg4 registers the sum
+ def f(k):return pat(sc,'a',k)+pat(sc,'b',k)+pat(sc,'cin',k)
+ for k in range(sc['cycles']):yield {'sum':f(k)&15,'cout':f(k)>>4,'q':0 if k==0 else f(k)&15}
+MODELS={'hier_adder':hier_adder,'shift':shift,'edge':edge,'lfsr':lfsr,'accumulator':accumulator,'bits':bits,'demo':demo,'ripple':ripple}
 
 def scenario(n):return json.loads((ROOT/'examples'/'scenarios'/(n+'.json')).read_text())
 

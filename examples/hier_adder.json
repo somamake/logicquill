@@ -1,0 +1,713 @@
+{
+ "version": 1,
+ "ports": [
+  {
+   "name": "clk",
+   "direction": "input",
+   "width": 1,
+   "x": 20,
+   "y": 300,
+   "role": "clock"
+  },
+  {
+   "name": "rst_n",
+   "direction": "input",
+   "width": 1,
+   "x": 20,
+   "y": 340,
+   "role": "reset",
+   "active": "low"
+  },
+  {
+   "name": "a",
+   "direction": "input",
+   "width": 4,
+   "x": 20,
+   "y": 60
+  },
+  {
+   "name": "b",
+   "direction": "input",
+   "width": 4,
+   "x": 20,
+   "y": 100
+  },
+  {
+   "name": "cin",
+   "direction": "input",
+   "width": 1,
+   "x": 20,
+   "y": 140
+  },
+  {
+   "name": "sum",
+   "direction": "output",
+   "width": 4,
+   "x": 620,
+   "y": 60
+  },
+  {
+   "name": "cout",
+   "direction": "output",
+   "width": 1,
+   "x": 620,
+   "y": 140
+  },
+  {
+   "name": "q",
+   "direction": "output",
+   "width": 4,
+   "x": 620,
+   "y": 240
+  }
+ ],
+ "instances": [
+  {
+   "name": "u_add",
+   "module": "adder4",
+   "parameters": {},
+   "x": 200,
+   "y": 40
+  },
+  {
+   "name": "u_reg",
+   "module": "reg4",
+   "parameters": {},
+   "x": 420,
+   "y": 220
+  }
+ ],
+ "nets": [
+  {
+   "name": "a_net",
+   "driver": "top.a",
+   "sinks": [
+    "u_add.a"
+   ]
+  },
+  {
+   "name": "b_net",
+   "driver": "top.b",
+   "sinks": [
+    "u_add.b"
+   ]
+  },
+  {
+   "name": "cin_net",
+   "driver": "top.cin",
+   "sinks": [
+    "u_add.cin"
+   ]
+  },
+  {
+   "name": "s",
+   "driver": "u_add.s",
+   "sinks": [
+    "top.sum",
+    "u_reg.d"
+   ]
+  },
+  {
+   "name": "co",
+   "driver": "u_add.cout",
+   "sinks": [
+    "top.cout"
+   ]
+  },
+  {
+   "name": "q_net",
+   "driver": "u_reg.q",
+   "sinks": [
+    "top.q"
+   ]
+  }
+ ],
+ "modules": {
+  "half_adder": {
+   "ports": [
+    {
+     "name": "a",
+     "direction": "input",
+     "width": 1,
+     "x": 20,
+     "y": 40
+    },
+    {
+     "name": "b",
+     "direction": "input",
+     "width": 1,
+     "x": 60,
+     "y": 140
+    },
+    {
+     "name": "s",
+     "direction": "output",
+     "width": 1,
+     "x": 420,
+     "y": 50
+    },
+    {
+     "name": "c",
+     "direction": "output",
+     "width": 1,
+     "x": 420,
+     "y": 130
+    }
+   ],
+   "instances": [
+    {
+     "name": "u_xor",
+     "module": "xor2",
+     "parameters": {},
+     "x": 200,
+     "y": 40
+    },
+    {
+     "name": "u_and",
+     "module": "and2",
+     "parameters": {},
+     "x": 200,
+     "y": 120
+    }
+   ],
+   "nets": [
+    {
+     "name": "a_net",
+     "driver": "top.a",
+     "sinks": [
+      "u_xor.a",
+      "u_and.a"
+     ]
+    },
+    {
+     "name": "b_net",
+     "driver": "top.b",
+     "sinks": [
+      "u_xor.b",
+      "u_and.b"
+     ]
+    },
+    {
+     "name": "s_net",
+     "driver": "u_xor.y",
+     "sinks": [
+      "top.s"
+     ]
+    },
+    {
+     "name": "c_net",
+     "driver": "u_and.y",
+     "sinks": [
+      "top.c"
+     ]
+    }
+   ]
+  },
+  "full_adder": {
+   "ports": [
+    {
+     "name": "a",
+     "direction": "input",
+     "width": 1,
+     "x": 20,
+     "y": 30
+    },
+    {
+     "name": "b",
+     "direction": "input",
+     "width": 1,
+     "x": 20,
+     "y": 80
+    },
+    {
+     "name": "cin",
+     "direction": "input",
+     "width": 1,
+     "x": 20,
+     "y": 150
+    },
+    {
+     "name": "s",
+     "direction": "output",
+     "width": 1,
+     "x": 720,
+     "y": 130
+    },
+    {
+     "name": "cout",
+     "direction": "output",
+     "width": 1,
+     "x": 720,
+     "y": 50
+    }
+   ],
+   "instances": [
+    {
+     "name": "u_ha1",
+     "module": "half_adder",
+     "parameters": {},
+     "x": 160,
+     "y": 20
+    },
+    {
+     "name": "u_ha2",
+     "module": "half_adder",
+     "parameters": {},
+     "x": 360,
+     "y": 120
+    },
+    {
+     "name": "u_or",
+     "module": "or2",
+     "parameters": {},
+     "x": 560,
+     "y": 40
+    }
+   ],
+   "nets": [
+    {
+     "name": "a_net",
+     "driver": "top.a",
+     "sinks": [
+      "u_ha1.a"
+     ]
+    },
+    {
+     "name": "b_net",
+     "driver": "top.b",
+     "sinks": [
+      "u_ha1.b"
+     ]
+    },
+    {
+     "name": "p",
+     "driver": "u_ha1.s",
+     "sinks": [
+      "u_ha2.a"
+     ]
+    },
+    {
+     "name": "cin_net",
+     "driver": "top.cin",
+     "sinks": [
+      "u_ha2.b"
+     ]
+    },
+    {
+     "name": "g1",
+     "driver": "u_ha1.c",
+     "sinks": [
+      "u_or.a"
+     ]
+    },
+    {
+     "name": "g2",
+     "driver": "u_ha2.c",
+     "sinks": [
+      "u_or.b"
+     ]
+    },
+    {
+     "name": "s_net",
+     "driver": "u_ha2.s",
+     "sinks": [
+      "top.s"
+     ]
+    },
+    {
+     "name": "cout_net",
+     "driver": "u_or.y",
+     "sinks": [
+      "top.cout"
+     ]
+    }
+   ]
+  },
+  "adder4": {
+   "ports": [
+    {
+     "name": "a",
+     "direction": "input",
+     "width": 4,
+     "x": 20,
+     "y": 0
+    },
+    {
+     "name": "b",
+     "direction": "input",
+     "width": 4,
+     "x": 20,
+     "y": 500
+    },
+    {
+     "name": "cin",
+     "direction": "input",
+     "width": 1,
+     "x": 20,
+     "y": 540
+    },
+    {
+     "name": "s",
+     "direction": "output",
+     "width": 4,
+     "x": 840,
+     "y": 50
+    },
+    {
+     "name": "cout",
+     "direction": "output",
+     "width": 1,
+     "x": 840,
+     "y": 0
+    }
+   ],
+   "instances": [
+    {
+     "name": "u_a0",
+     "module": "slice",
+     "parameters": {
+      "LSB": 0
+     },
+     "x": 200,
+     "y": 400
+    },
+    {
+     "name": "u_a1",
+     "module": "slice",
+     "parameters": {
+      "LSB": 1
+     },
+     "x": 200,
+     "y": 280
+    },
+    {
+     "name": "u_a2",
+     "module": "slice",
+     "parameters": {
+      "LSB": 2
+     },
+     "x": 200,
+     "y": 160
+    },
+    {
+     "name": "u_a3",
+     "module": "slice",
+     "parameters": {
+      "LSB": 3
+     },
+     "x": 200,
+     "y": 40
+    },
+    {
+     "name": "u_b0",
+     "module": "slice",
+     "parameters": {
+      "LSB": 0
+     },
+     "x": 240,
+     "y": 420
+    },
+    {
+     "name": "u_b1",
+     "module": "slice",
+     "parameters": {
+      "LSB": 1
+     },
+     "x": 240,
+     "y": 300
+    },
+    {
+     "name": "u_b2",
+     "module": "slice",
+     "parameters": {
+      "LSB": 2
+     },
+     "x": 240,
+     "y": 180
+    },
+    {
+     "name": "u_b3",
+     "module": "slice",
+     "parameters": {
+      "LSB": 3
+     },
+     "x": 240,
+     "y": 60
+    },
+    {
+     "name": "u_fa0",
+     "module": "full_adder",
+     "parameters": {},
+     "x": 320,
+     "y": 390
+    },
+    {
+     "name": "u_fa1",
+     "module": "full_adder",
+     "parameters": {},
+     "x": 320,
+     "y": 270
+    },
+    {
+     "name": "u_fa2",
+     "module": "full_adder",
+     "parameters": {},
+     "x": 320,
+     "y": 150
+    },
+    {
+     "name": "u_fa3",
+     "module": "full_adder",
+     "parameters": {},
+     "x": 320,
+     "y": 30
+    },
+    {
+     "name": "u_c01",
+     "module": "concat",
+     "parameters": {},
+     "x": 620,
+     "y": 280
+    },
+    {
+     "name": "u_c012",
+     "module": "concat",
+     "parameters": {},
+     "x": 680,
+     "y": 160
+    },
+    {
+     "name": "u_c0123",
+     "module": "concat",
+     "parameters": {},
+     "x": 740,
+     "y": 40
+    }
+   ],
+   "nets": [
+    {
+     "name": "a_net",
+     "driver": "top.a",
+     "sinks": [
+      "u_a0.a",
+      "u_a1.a",
+      "u_a2.a",
+      "u_a3.a"
+     ]
+    },
+    {
+     "name": "b_net",
+     "driver": "top.b",
+     "sinks": [
+      "u_b0.a",
+      "u_b1.a",
+      "u_b2.a",
+      "u_b3.a"
+     ]
+    },
+    {
+     "name": "a0",
+     "driver": "u_a0.y",
+     "sinks": [
+      "u_fa0.a"
+     ]
+    },
+    {
+     "name": "a1",
+     "driver": "u_a1.y",
+     "sinks": [
+      "u_fa1.a"
+     ]
+    },
+    {
+     "name": "a2",
+     "driver": "u_a2.y",
+     "sinks": [
+      "u_fa2.a"
+     ]
+    },
+    {
+     "name": "a3",
+     "driver": "u_a3.y",
+     "sinks": [
+      "u_fa3.a"
+     ]
+    },
+    {
+     "name": "b0",
+     "driver": "u_b0.y",
+     "sinks": [
+      "u_fa0.b"
+     ]
+    },
+    {
+     "name": "b1",
+     "driver": "u_b1.y",
+     "sinks": [
+      "u_fa1.b"
+     ]
+    },
+    {
+     "name": "b2",
+     "driver": "u_b2.y",
+     "sinks": [
+      "u_fa2.b"
+     ]
+    },
+    {
+     "name": "b3",
+     "driver": "u_b3.y",
+     "sinks": [
+      "u_fa3.b"
+     ]
+    },
+    {
+     "name": "cin_net",
+     "driver": "top.cin",
+     "sinks": [
+      "u_fa0.cin"
+     ]
+    },
+    {
+     "name": "c1",
+     "driver": "u_fa0.cout",
+     "sinks": [
+      "u_fa1.cin"
+     ]
+    },
+    {
+     "name": "c2",
+     "driver": "u_fa1.cout",
+     "sinks": [
+      "u_fa2.cin"
+     ]
+    },
+    {
+     "name": "c3",
+     "driver": "u_fa2.cout",
+     "sinks": [
+      "u_fa3.cin"
+     ]
+    },
+    {
+     "name": "cout_net",
+     "driver": "u_fa3.cout",
+     "sinks": [
+      "top.cout"
+     ]
+    },
+    {
+     "name": "s0",
+     "driver": "u_fa0.s",
+     "sinks": [
+      "u_c01.lo"
+     ]
+    },
+    {
+     "name": "s1",
+     "driver": "u_fa1.s",
+     "sinks": [
+      "u_c01.hi"
+     ]
+    },
+    {
+     "name": "s01",
+     "driver": "u_c01.y",
+     "sinks": [
+      "u_c012.lo"
+     ]
+    },
+    {
+     "name": "s2",
+     "driver": "u_fa2.s",
+     "sinks": [
+      "u_c012.hi"
+     ]
+    },
+    {
+     "name": "s012",
+     "driver": "u_c012.y",
+     "sinks": [
+      "u_c0123.lo"
+     ]
+    },
+    {
+     "name": "s3",
+     "driver": "u_fa3.s",
+     "sinks": [
+      "u_c0123.hi"
+     ]
+    },
+    {
+     "name": "s_net",
+     "driver": "u_c0123.y",
+     "sinks": [
+      "top.s"
+     ]
+    }
+   ]
+  },
+  "reg4": {
+   "ports": [
+    {
+     "name": "clk",
+     "direction": "input",
+     "width": 1,
+     "x": 20,
+     "y": 140,
+     "role": "clock"
+    },
+    {
+     "name": "rst_n",
+     "direction": "input",
+     "width": 1,
+     "x": 20,
+     "y": 180,
+     "role": "reset",
+     "active": "low"
+    },
+    {
+     "name": "d",
+     "direction": "input",
+     "width": 4,
+     "x": 20,
+     "y": 60
+    },
+    {
+     "name": "q",
+     "direction": "output",
+     "width": 4,
+     "x": 360,
+     "y": 60
+    }
+   ],
+   "instances": [
+    {
+     "name": "u_q",
+     "module": "dff",
+     "parameters": {
+      "WIDTH": 4
+     },
+     "x": 180,
+     "y": 40
+    }
+   ],
+   "nets": [
+    {
+     "name": "d_net",
+     "driver": "top.d",
+     "sinks": [
+      "u_q.d"
+     ]
+    },
+    {
+     "name": "q_net",
+     "driver": "u_q.q",
+     "sinks": [
+      "top.q"
+     ]
+    }
+   ]
+  }
+ }
+}

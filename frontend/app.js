@@ -1,4 +1,4 @@
-// RTL Playground v0.9.4 front end. draw.io (iframe) is the editor; this page only adds the RTL commands
+// RTL Playground v1.0.0 front end. draw.io (iframe) is the editor; this page only adds the RTL commands
 // around it. Parts are placed from draw.io's own "RTL 部品" palette, registered with the embed "configure" action.
 const $=id=>document.getElementById(id), frame=$('editor');
 let xml='',ready=false,url=null,symbolModule=null,circuitXML='',lastVcd=null,lastRTL=null,paletteEntries=[],lib={};
@@ -70,8 +70,10 @@ async function applyEditNow(compute,opts){
 function page(){return Number($('page').value||0)}
 // Wire paths as draw.io drew them (bridge mode only): used to place junction dots. select: show the page if needed.
 async function routes(select){if(!bridge)return null;try{return (await call('routes',{page:page(),select})).routes}catch(e){return null}}
-async function refreshPages(){const snapshot=xml;try{const ps=await api('pages',{text:snapshot});if(snapshot!==xml)return;const old=$('page').selectedOptions[0]?.textContent;
- $('page').replaceChildren(...ps.map(p=>el('option',{value:p.index,text:p.name})));const match=ps.find(p=>p.name===old)||ps.find(p=>p.name==='RTL')||ps[0];if(match)$('page').value=match.index}catch(e){status(e.message)}}
+// The selected page is kept by page id (a renamed page stays selected), else by name.
+async function refreshPages(){const snapshot=xml;try{const ps=await api('pages',{text:snapshot});if(snapshot!==xml)return;const sel=$('page').selectedOptions[0],oldId=sel?.dataset.id,old=sel?.textContent;
+ $('page').replaceChildren(...ps.map(p=>el('option',{value:p.index,text:p.name,'data-id':p.id||''})));const match=ps.find(p=>oldId&&p.id===oldId)||ps.find(p=>p.name===old)||ps.find(p=>p.name==='RTL')||ps[0];if(match)$('page').value=match.index;await renderModules(snapshot)}catch(e){status(e.message)}}
+$('page').onchange=()=>{renderModules(xml).catch(()=>{});scheduleCheck()};
 async function design(){if(symbolModule)throw Error('回路に戻ってから実行してください');if(!ready)throw Error('エディタの準備ができていません');return api('import',{text:xml,page:page()})}
 
 // --- tabs and splitter --------------------------------------------------------------------
@@ -91,6 +93,11 @@ function renderParts(){$('parts').replaceChildren(...Object.entries(lib).map(([k
  const edit=el('button',{class:'btn sm',title:'部品形状を draw.io で編集','data-module':key,text:'形状'});
  edit.onclick=async()=>{try{message(null);await editSymbol(key)}catch(e){message(e.message)}};
  return el('li',{'data-module':key},el('div',{class:'info'},el('div',{text:m.label+'  '},el('span',{class:'muted small',text:key})),el('div',{class:'ports',title:portsSummary(m),text:portsSummary(m)}),el('span',{class:'tag'+(verified?' ok':''),text:verified?'検証済み':'未検証'})),edit)}))}
+// Modules of this file (other pages with RTL ports/parts), placed on the selected page with 置く.
+async function renderModules(snapshot){if(symbolModule)return;const ms=await api('file-modules',{text:snapshot,page:page()});if(snapshot!==xml)return;
+ $('modules').replaceChildren(...(ms.length?ms.map(m=>{const put=el('button',{class:'btn sm',title:m.error||'選択中のページに置く','data-module':m.name,text:'置く'});put.disabled=!!m.error;
+  put.onclick=async()=>{try{message(null);if(!await applyEdit(async base=>(await api('insert',{text:base,page:page(),module:m.name})).text))return;status('置きました: '+m.name);await runCheck().catch(()=>{})}catch(e){message(e.message)}};
+  return el('li',{'data-module':m.name},el('div',{class:'info'},el('div',{text:m.name}),el('div',{class:'ports',title:portsSummary(m),text:m.error||portsSummary(m)})),put)}):[el('li',{class:'muted small',text:'ほかのページに回路を描くとモジュールとして置けます'})]))}
 function swatch(color){const s=document.createElementNS('http://www.w3.org/2000/svg','svg');s.setAttribute('width',12);s.setAttribute('height',12);s.innerHTML=`<path d="M6 1L11 11H1z" fill="${color||'#999'}"/>`;return s}
 function renderDomains(c){const items=Object.entries(c.clock_domains).map(([name,v])=>el('li',{},swatch(v.color),el('span',{class:'mono',text:name+(v.derived?'（派生）':'')}),el('span',{class:'count',text:v.pins.length+' ピン'})));
  $('domains').replaceChildren(...(items.length?items:[el('li',{class:'muted',text:'クロックなし'})]))}
@@ -137,7 +144,7 @@ bind('run',async()=>{
 
 // --- symbol editing ----------------------------------------------------------------------
 function symbolMode(active){for(const id of ['sample','example','open','save','check','rtl','run','page','sync','tidy','lib'])$(id).disabled=active;
- for(const b of $('parts').querySelectorAll('button'))b.disabled=active;$('symbolBar').hidden=!active}
+ for(const b of $('parts').querySelectorAll('button'))b.disabled=active;for(const b of $('modules').querySelectorAll('button'))b.disabled=active;$('symbolBar').hidden=!active}
 async function editSymbol(m){if(!ready||symbolModule)throw Error('エディタの準備ができていません');const r=await api('symbol',{module:m});circuitXML=xml;symbolModule=m;$('symbolName').textContent=lib[m]?.label||m;symbolMode(true);load(r.text);status('部品形状編集中: '+m)}
 bind('saveSymbol',async()=>{if(!symbolModule)return;const r=await api('register-symbol',{module:symbolModule,text:xml});
  status('形状登録済み');message(['形状を登録しました。既存の部品へは「外観更新」で反映、パレットへはページ再読み込みで反映されます。',...(r.warnings||[])].join('\n'))});
@@ -146,13 +153,13 @@ bind('back',()=>{if(!symbolModule)return;symbolModule=null;symbolMode(false);loa
 // --- waveform viewer ---------------------------------------------------------------------
 // Times from the server are in timescale units; the viewer works in ns.
 let sim=null,zoom=null;const ROW=28,GROUP=22,HEAD=22,NS='http://www.w3.org/2000/svg';
-const GROUPS={port:'ポート',net:'内部ネット',alias:'別名（ポートと同じ信号）',internal:'部品内部'};
+const GROUPS={port:'ポート',net:'内部ネット',alias:'別名（ポートと同じ信号）',internal:'部品内部',hier:'下位モジュール'};
 function hex(v,width){if(/[xz]/i.test(v))return v.length===1?v:v.toUpperCase().includes('X')?'X':'Z';const n=BigInt('0b'+(v||'0'));return width>1?n.toString(16).toUpperCase():n.toString()}
 function valueAt(w,t){let v=null;for(const [et,ev] of w.events){if(et*sim.scale<=t)v=ev;else break}return v===null?'':hex(v,w.width)}
 function niceStep(raw){const p=10**Math.floor(Math.log10(raw));return [1,2,5,10].map(k=>k*p).find(s=>s>=raw)}
 function drawWave(){
  const box=$('wave');if(!sim||box.closest('[hidden]'))return;
- const show=$('showInternal').checked,list=sim.waves.filter(w=>show||w.group==='port'||w.group==='net');
+ const show=$('showInternal').checked,hier=$('showHier').checked,list=sim.waves.filter(w=>w.group==='port'||w.group==='net'||(w.group==='hier'?hier:show));
  const width=Math.max(200,box.clientWidth-224);if(zoom===null)zoom=width/Math.max(1,sim.end);
  const W=Math.ceil(sim.end*zoom)+20,names=el('div',{class:'names'},el('div',{class:'head'}));
  const svg=document.createElementNS(NS,'svg'),add=(tag,a,text)=>{const n=document.createElementNS(NS,tag);for(const k in a)n.setAttribute(k,a[k]);if(text!==undefined)n.textContent=text;svg.append(n);return n};
@@ -177,7 +184,7 @@ function drawWave(){
 $('zoomIn').onclick=()=>{if(sim){zoom*=1.5;drawWave()}};
 $('zoomOut').onclick=()=>{if(sim){zoom/=1.5;drawWave()}};
 $('zoomFit').onclick=()=>{if(sim){zoom=null;drawWave()}};
-$('showInternal').onchange=drawWave;
+$('showInternal').onchange=drawWave;$('showHier').onchange=drawWave;
 addEventListener('resize',()=>drawWave());
 
 // --- start-up ----------------------------------------------------------------------------

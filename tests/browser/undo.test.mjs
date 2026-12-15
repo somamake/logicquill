@@ -1,5 +1,6 @@
 // Browser acceptance test (v0.6.2 undo preservation, v0.7.1 palette placement and 図面を整える,
-// v0.8.0 ANSI symbols: stub pins, user-drawn wires, junction dots, placeholders, plain draw.io rendering).
+// v0.8.0 ANSI symbols: stub pins, user-drawn wires, junction dots, placeholders, plain draw.io rendering,
+// v1.0.0 hierarchy: module list, page link, 置く + undo, hierarchical waves).
 // Requires: RTL_DRAWIO_DIR = unpacked draw.io webapp (e.g. draw.war of jgraph/drawio), and
 //   npm install --prefix tests/browser && npx --prefix tests/browser playwright install chromium
 // Run: RTL_DRAWIO_DIR=/path/to/drawio node tests/browser/undo.test.mjs
@@ -244,6 +245,43 @@ try {
     const e = Object.values(g.model.cells).find(c => c.edge && c.target && c.target.id === 'u_mux.sel'), p = v.getState(e).absolutePoints.slice(-1)[0];
     return [Math.round((p.x - (pin.x + pin.width / 2)) / v.scale), Math.round((p.y - (pin.y + pin.height)) / v.scale)]; });
   check('bottom stub: MUX select wire ends at the stub tip', tipGap[0] === 0 && tipGap[1] === 0, JSON.stringify(tipGap));
+
+  // v1.0.0 hierarchy (one page = one module): hier_adder = top -> adder4 -> full_adder -> half_adder, and reg4.
+  await page.selectOption('#example', 'hier_adder'); await page.evaluate(() => sample());
+  await frame.waitForFunction(() => __ui.pages.length === 5 && __ui.editor.graph.model.getCell('u_reg'), null, { timeout: 20000 });
+  await page.waitForFunction(() => document.querySelectorAll('#modules li[data-module]').length === 4, null, { timeout: 20000 });
+  const fileMods = await page.evaluate(() => [...document.querySelectorAll('#modules li')].map(l => l.dataset.module));
+  check('hier: side panel lists the modules of the file', eq(fileMods, ['half_adder', 'full_adder', 'adder4', 'reg4']), JSON.stringify(fileMods));
+  // The instance links to its page: draw.io shows the link under the selection; clicking it opens the page.
+  await frame.evaluate(() => __ui.editor.graph.setSelectionCell(__ui.editor.graph.model.getCell('u_reg'))); await page.waitForTimeout(500);
+  const link = await frame.evaluateHandle(() => [...document.querySelectorAll('a')].find(a => a.offsetParent && a.getAttribute('href') === 'data:page/id,mod_reg4'));
+  check('hier: selected instance shows the link to its page', !!link.asElement());
+  if (link.asElement()) { await link.asElement().click(); await page.waitForTimeout(500); }
+  check('hier: clicking the link opens the module page', await frame.evaluate(() => __ui.currentPage.getName()) === 'reg4');
+  await frame.evaluate(() => { __ui.editor.graph.clearSelection(); __ui.selectPage(__ui.pages[0]); }); await page.waitForTimeout(500);
+  const h0 = await state(frame);
+  await page.click('#modules li[data-module="reg4"] button');
+  await frame.waitForFunction(() => __ui.editor.graph.model.getCell('u_reg4'), null, { timeout: 10000 });
+  const h1 = await state(frame);
+  check('hier: 置く places the module on the selected page, one undo step', h1.insts.includes('u_reg4') && h1.next === h0.next + 1 && h1.page === 'RTL', JSON.stringify([h0.next, h1.next, h1.insts, h1.page]));
+  const placed = await frame.evaluate(() => { const m = __ui.editor.graph.model, c = m.getCell('u_reg4');
+    return { link: c.value.getAttribute('link'), pins: m.getChildCells(c).filter(k => k.value && k.value.getAttribute && k.value.getAttribute('rtl_kind') === 'pin').map(k => k.value.getAttribute('rtl_pin')).sort(), label: c.value.getAttribute('label') }; });
+  check('hier: placed block = module ports as pins, linked to the page', eq(placed, { link: 'data:page/id,mod_reg4', pins: ['clk', 'd', 'q', 'rst_n'], label: 'reg4' }), JSON.stringify(placed));
+  await act(frame, page, 'undo');
+  check('hier: undo removes the placed module', !(await state(frame)).insts.includes('u_reg4'));
+  if (hasIcarus) {
+    await page.waitForFunction(() => !xml.includes('u_reg4'), null, { timeout: 10000 });
+    await page.click('#run');
+    await page.waitForFunction(() => ['シミュレーション完了', 'エラー'].includes(document.getElementById('status').textContent), null, { timeout: 60000 });
+    check('hier: simulation of the hierarchy completed', (await page.textContent('#status')) === 'シミュレーション完了', await page.textContent('#message'));
+    const rows = () => page.evaluate(() => [...document.querySelectorAll('#wave .row')].map(r => r.dataset.signal));
+    const w0 = await rows();
+    check('hier: module signals hidden by default', w0.includes('sum') && w0.includes('q') && !w0.some(n => n.startsWith('u_')), JSON.stringify(w0));
+    await page.check('#showHier');
+    const w1 = await rows();
+    check('hier: 下位モジュールも表示 shows u_reg.u_q.q and u_add.u_fa3.u_ha2.s', w1.includes('u_reg.u_q.q') && w1.includes('u_add.u_fa3.u_ha2.s'), JSON.stringify(w1.slice(0, 40)));
+    await page.uncheck('#showHier');
+  } else console.log('SKIP hier run: iverilog not installed');
   await page.selectOption('#example', 'demo');
 
   // Run Icarus: grouped waveform, no automatic download.

@@ -6,14 +6,14 @@ The domain of an instance clock pin is the driver of its net:
   unconnected     -> no domain
 Components are not looked into, so a clock through combinational logic is its own derived domain.
 """
-from core.ir import library,resolve
+from core.ir import lib_for,resolve
 
 PALETTE=['#0072B2','#D55E00','#009E73','#CC79A7','#E69F00','#56B4E9']  # Okabe-Ito (yellow omitted)
 RESET_COLOR='#666666'
 
 def analyze(d,lib=None,port_colors=None):
  """port_colors: optional {port name: color} chosen by the user for primary domains."""
- lib=lib or library();r,_=resolve(d,lib);port_colors=port_colors or {}
+ lib=lib or lib_for(d);r,_=resolve(d,lib);port_colors=port_colors or {}
  driver={b:n['driver'] for n in r['nets'] for b in n['sinks']}
  implicit={b for n in r['nets'] for b in n.get('implicit',[])}
  pins={};resets={}

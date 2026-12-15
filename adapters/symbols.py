@@ -212,7 +212,8 @@ def custom_spec(module):
  return spec
 
 def spec_for(meta, module, inst_params=None, mirror=False):
- s = custom_spec(module)
+ # A module of the file (v1.0 hierarchy) always gets the generated block: its pins follow the module's ports.
+ s = None if meta.get('hier') else custom_spec(module)
  if s is None: return builtin(meta, inst_params, mirror)
  s['decors'] = [d for d in [params_decor(meta, inst_params, s['body']['h'])] if d]
  return mirror_spec(s) if mirror else s
@@ -251,7 +252,12 @@ def register(module, xml):
  model = E.Element('mxGraphModel'); model.append(copy.deepcopy(r)); custom_path(module).write_text(E.tostring(model, encoding='unicode'))
  return {'module': module, 'saved': True, 'warnings': warnings}
 
-def version(module, mirror=False):
+def version(module, mirror=False, meta=None):
+ """Symbol version stored on instances (symbol_version): Check / 外観更新 compare it with the current one.
+ A module of the file: a hash of its ports, so adding, removing or resizing a port asks for 外観更新."""
+ if meta is not None and meta.get('hier'):
+  key = json.dumps([[p['name'], p['direction'], p['width'], p.get('role'), p.get('active')] for p in meta['ports']])
+  return 'mod-' + hashlib.sha256(key.encode()).hexdigest()[:12] + ('-m' if mirror else '')
  p = custom_path(module)
  v = hashlib.sha256(p.read_bytes()).hexdigest()[:12] if p.exists() else BUILTIN
  return v + ('-m' if mirror else '')

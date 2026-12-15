@@ -4,6 +4,73 @@ ROOT=Path(__file__).resolve().parents[1]
 def library():
  return {p.parent.name:json.loads(p.read_text()) for p in sorted((ROOT/'components').glob('*/component.json'))}
 
+# Hierarchy (v1.0): a design may carry the modules it uses, d['modules'] = {name: design without
+# 'modules'}. Each module is a flat design like the top one; an instance names a module by its name.
+# A module is described to its users exactly like a component (component.json form, see module_meta),
+# so resolve / validate / RTL generation treat component and module instances the same way.
+KEYWORDS=set("""always and assign automatic begin buf bufif0 bufif1 case casex casez cell cmos config deassign default defparam
+design disable edge else end endcase endconfig endfunction endgenerate endmodule endprimitive endspecify endtable endtask event for
+force forever fork function generate genvar highz0 highz1 if ifnone incdir include initial inout input instance integer join large
+liblist library localparam macromodule medium module nand negedge nmos nor noshowcancelled not notif0 notif1 or output parameter
+pmos posedge primitive pull0 pull1 pulldown pullup pulsestyle_ondetect pulsestyle_onevent rcmos real realtime reg release repeat
+rnmos rpmos rtran rtranif0 rtranif1 scalared showcancelled signed small specify specparam strong0 strong1 supply0 supply1 table task
+time tran tranif0 tranif1 tri tri0 tri1 triand trior trireg unsigned use uwire vectored wait wand weak0 weak1 while wire wor xnor xor
+alias always_comb always_ff always_latch assert assume before bind bins binsof bit break byte chandle class clocking const constraint
+context continue cover covergroup coverpoint cross dist do endclass endclocking endgroup endinterface endpackage endprogram
+endproperty endsequence enum expect export extends extern final first_match foreach forkjoin iff ignore_bins illegal_bins import
+inside int interface intersect join_any join_none local logic longint matches modport new null package packed priority program
+property protected pure rand randc randcase randsequence ref return sequence shortint shortreal solve static string struct super
+tagged this throughout timeprecision timeunit type typedef union unique var virtual void wait_order wildcard with within""".split())
+# Names the generated RTL uses itself: the top module and the testbench.
+RESERVED={'top','tb'}
+
+def ident(n):return isinstance(n,str) and re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*',n) is not None
+
+def module_meta(name,sd):
+ """component.json-style description of module `name` (design sd) for the designs that instantiate it:
+ a block symbol with the module name in it, pins = the module's top ports (roles and reset polarity kept),
+ no parameters. Ports that are not well formed are left out (validate reports them inside the module)."""
+ ports=[]
+ for p in sd.get('ports',[]):
+  if not ident(p.get('name')) or p.get('direction') not in ('input','output') or type(p.get('width'))!=int:continue
+  q={'name':p['name'],'direction':p['direction'],'width':p['width'],'role':p.get('role') or 'data'}
+  if p.get('active'):q['active']=p['active']
+  ports.append(q)
+ return {'module':name,'label':name,'symbol':'block','qualifier':name,'parameters':{},'ports':ports,'hier':True}
+
+def lib_for(d,lib=None):
+ """Components plus the modules of design d (a module never replaces a component of the same name;
+ validate reports the clash)."""
+ lib=lib if lib is not None else library()
+ return {**{n:module_meta(n,sd) for n,sd in d.get('modules',{}).items()},**lib}
+
+def module_order(d):
+ """Modules used by the top design, callees before callers (the order RTL is written in). Modules on a
+ cycle are left out; see cycles()."""
+ mods=d.get('modules',{});out=[];state={}
+ def visit(n):
+  if state.get(n):return
+  state[n]=1
+  for i in mods[n]['instances']:
+   if i['module'] in mods:visit(i['module'])
+  out.append(n)
+ for i in d['instances']:
+  if i['module'] in mods:visit(i['module'])
+ return out
+
+def cycles(d):
+ """Modules that (directly or indirectly) instantiate themselves, as 'a -> b -> a' paths."""
+ mods=d.get('modules',{});found=[];done=set()
+ def walk(n,path):
+  if n in path:
+   c=path[path.index(n):]+[n];key=frozenset(c)
+   if key not in done:done.add(key);found.append(' -> '.join(c))
+   return
+  for i in mods[n]['instances']:
+   if i['module'] in mods:walk(i['module'],path+[n])
+ for n in mods:walk(n,[])
+ return found
+
 def active(port):
  """Reset polarity: explicit 'active' ('low'|'high'), else inferred from a trailing _n."""
  return port.get('active') or ('low' if port['name'].endswith('_n') else 'high')
@@ -51,7 +118,7 @@ def resolve(d,lib=None):
  Derived parameters (see derive) are filled in as well.
  Returns (resolved design, errors). Implicit sinks are listed in net['implicit'].
  """
- lib=lib or library();r=copy.deepcopy(d);errors=[]
+ lib=lib or lib_for(d);r=copy.deepcopy(d);errors=[]
  sinks={b for n in r['nets'] for b in n['sinks']}
  ports={p['name']:p for p in r['ports']}
  sources={role:[p['name'] for p in r['ports'] if p.get('role')==role and p['direction']=='input'] for role in ('clock','reset')}
@@ -80,11 +147,24 @@ def resolve(d,lib=None):
  return r,errors
 
 def validate(d):
- lib=library(); d,resolve_errors=resolve(d,lib); endpoints={}; errors=[]; names=set()
+ """Errors of the top design and of every module it uses (prefixed 'module name: '), and the top's
+ endpoints {endpoint: (direction, width)}."""
+ comps=library();mods=d.get('modules',{});errors=[]
+ for n in mods:
+  if not ident(n) or n in KEYWORDS:errors.append(f'Invalid module name {n!r} (page name must be a Verilog identifier)')
+  elif n in comps:errors.append(f'Module name {n} is already a component name')
+  elif n in RESERVED:errors.append(f'Module name {n} is reserved')
+ errors+=[f'Recursive module: {c}' for c in cycles(d)]
+ lib=lib_for(d,comps);errs,endpoints=validate_flat(d,lib);errors+=errs
+ if not any(e.startswith('Recursive') for e in errors):
+  for n in module_order(d):errors+=[f'{n}: {e}' for e in validate_flat(mods[n],lib)[0]]
+ return errors,endpoints
+
+def validate_flat(d,lib):
+ d,resolve_errors=resolve(d,lib); endpoints={}; errors=[]; names=set()
  def add(key,direction,width):
   if key in endpoints: errors.append('Duplicate endpoint '+key)
   endpoints[key]=(direction,width)
- def ident(n): return isinstance(n,str) and re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*',n)
  for p in d['ports']:
   if not ident(p['name']) or p['direction'] not in ('input','output') or type(p['width'])!=int or not 1<=p['width']<=64 or p.get('role') not in (None,'clock','reset') or p.get('active') not in (None,'low','high'): errors.append('Invalid top port '+str(p))
   add('top.'+p['name'],'output' if p['direction']=='input' else 'input',p['width'])
