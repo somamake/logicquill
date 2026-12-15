@@ -1,7 +1,6 @@
 /*
- * RTL Playground bridge plugin. Runs inside the draw.io frame; injected by app.js only when
- * draw.io is served from the same origin (server.py --drawio DIR). Hosted draw.io blocks
- * custom plugins, so app.js falls back to the official "merge" embed action there.
+ * RTL Playground bridge plugin. Runs inside the draw.io frame; injected by app.js (draw.io is served
+ * from the same origin, server.py --drawio DIR). The tool does not work without it.
  *
  * Purpose: apply a server-side XML transform (insert component, update symbols) as ONE
  * undoable draw.io edit, without reloading the document. Earlier undo history, current page,
@@ -11,6 +10,7 @@
  *   parent -> frame  {rtl:{id, op:'getXml'}}                       -> {xml}
  *   parent -> frame  {rtl:{id, op:'apply', base, next, merge}}     -> {changed, xml, pageId, merged}
  *   parent -> frame  {rtl:{id, op:'routes', page, select}}         -> {routes: {wireId: [[x,y],...]} | null}
+ *   parent -> frame  {rtl:{id, op:'modules', title, below, entries}} -> {count}
  *   frame  -> parent {rtl:{event:'ready', version}}
  *   frame  -> parent {rtl:{id, ok:true, result}} | {rtl:{id, ok:false, error}}
  *
@@ -23,13 +23,16 @@
  * 'routes' returns the wire paths draw.io actually drew (model coordinates) for the page with the given
  * index; draw.io only routes the displayed page, so with select:false another page gives null.
  *
- * DrawioFile.patch is draw.io-internal (used for realtime collaboration); verified with v32.8.3
- * by tests/browser/undo.test.mjs.
+ * 'modules' shows entries ({xml, w, h, title}) as a palette right below the palette named `below`,
+ * replacing the one shown before; no entries: no palette. Items behave like draw.io's own.
+ *
+ * DrawioFile.patch (used for realtime collaboration) and the Sidebar functions are draw.io-internal;
+ * verified with v32.8.3 by tests/browser/undo.test.mjs.
  */
 Draw.loadPlugin(function (ui) {
   if (window.__rtlPlaygroundBridge) return;
   window.__rtlPlaygroundBridge = true;
-  var VERSION = 2, origin = window.location.origin, lastEdit = null;
+  var VERSION = 3, MODULES = 'rtlmodules', origin = window.location.origin, lastEdit = null;
 
   // Same serialization draw.io embed mode uses for 'autosave' / 'save' events.
   function fileXml() {
@@ -80,6 +83,30 @@ Draw.loadPlugin(function (ui) {
           .map(function (p) { return [p.x / s - t.x, p.y / s - t.y]; });
       }
       return { routes: out };
+    },
+    modules: function (m) {
+      var sb = ui.sidebar, old = sb.palettes[MODULES], open = true;
+      if (old != null) {
+        // [title, content]: keep it collapsed if the user collapsed it.
+        open = old[1].firstChild == null || old[1].firstChild.style.display != 'none';
+        // Sidebar.removePalette fails in v32.8.3 (it looks for the elements in the wrong container).
+        old.forEach(function (n) { sb.unobserveElements(n); n.remove(); });
+        delete sb.palettes[MODULES];
+      }
+      if (!m.entries.length) return { count: 0 };
+      sb.addPalette(MODULES, m.title, open, function (content) {
+        m.entries.forEach(function (e) {
+          content.appendChild(sb.createVertexTemplateFromCells(ui.stringToCells(e.xml), e.w, e.h, e.title, true));
+        });
+      }, true);  // true: build the items now (draw.io otherwise defers palettes that are out of view)
+      var added = sb.palettes[MODULES];
+      var above = Array.prototype.filter.call(sb.container.querySelectorAll('.geTitle'),
+        function (t) { return t.textContent.indexOf(m.below) >= 0; })[0];
+      if (above != null) {
+        var after = above.nextElementSibling;
+        added.forEach(function (n) { after.parentNode.insertBefore(n, after.nextSibling); after = n; });
+      }
+      return { count: m.entries.length };
     }
   };
 

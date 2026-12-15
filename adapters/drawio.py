@@ -141,12 +141,14 @@ def module_status(name):
  return None
 
 def file_modules(s,page):
- """Pages that can be placed as modules on page `page` (side panel list): [{name, index, id, ports, error}]."""
+ """Pages that can be placed as modules on page `page` (side panel list): [{name, index, id, ports,
+ error, entry}]. entry is the draw.io palette entry (None if the page cannot be a module)."""
  f=E.fromstring(s);out=[]
  for t in page_table(f):
   if not t['rtl'] or t['index']==page:continue
-  sd,_=load_root(t['root'],page_table(f))
-  out.append({'name':t['name'],'index':t['index'],'id':t['id'],'ports':module_meta(t['name'],sd)['ports'],'error':module_status(t['name'])})
+  sd,_=load_root(t['root'],page_table(f));meta=module_meta(t['name'],sd);err=module_status(t['name'])
+  out.append({'name':t['name'],'index':t['index'],'id':t['id'],'ports':meta['ports'],'error':err,
+   'entry':None if err else library_entry(symbol_doc(t['name'],meta,t['id']),t['name'])})
  return out
 
 def page_index(f,page=None):
@@ -728,19 +730,21 @@ def sync(s,page,auto=False):
  if not ok:raise ValueError('Symbol update changed logical IR')
  return {'text':out,'count':count,'removed':removed}
 
+def library_entry(s,title):
+ """Palette entry of the first part on the first page of s."""
+ r=root(s);model=E.Element('mxGraphModel');model.append(r);g=r.find("object[@rtl_kind]/mxCell/mxGeometry")
+ return {'xml':E.tostring(model,encoding='unicode'),'w':float(g.get('width')),'h':float(g.get('height')),'title':title}
+
 def library_entries():
  """draw.io library entries (one per component), for the palette and the downloadable library."""
  entries=[]
  for m,meta in library().items():
   # component.json "palette" gives several entries with preset parameters (a constant: 0 and 1)
   for item in meta.get('palette',[{'title':meta['label'],'parameters':{}}]):
-   d={'ports':[],'instances':[{'name':'u_'+m,'module':m,'parameters':item['parameters'],'x':0,'y':0}],'nets':[]};r=root(export(d));model=E.Element('mxGraphModel');model.append(r)
-   g=r.find("object[@rtl_kind='instance']/mxCell/mxGeometry")
-   entries.append({'xml':E.tostring(model,encoding='unicode'),'w':float(g.get('width')),'h':float(g.get('height')),'title':item['title']})
+   d={'ports':[],'instances':[{'name':'u_'+m,'module':m,'parameters':item['parameters'],'x':0,'y':0}],'nets':[]};entries.append(library_entry(export(d),item['title']))
  # Top ports last (palette indexes of the parts stay as before). Copies are renamed in -> in_2 by 図面を整える.
  for name,direction,title in (('in','input','入力ポート'),('out','output','出力ポート')):
-  r=root(export({'ports':[{'name':name,'direction':direction,'width':1,'x':0,'y':0}],'instances':[],'nets':[]}));model=E.Element('mxGraphModel');model.append(r)
-  entries.append({'xml':E.tostring(model,encoding='unicode'),'w':80,'h':20,'title':title})
+  entries.append(library_entry(export({'ports':[{'name':name,'direction':direction,'width':1,'x':0,'y':0}],'instances':[],'nets':[]}),title))
  return entries
 
 def custom_library():

@@ -1,6 +1,7 @@
 // Browser acceptance test (v0.6.2 undo preservation, v0.7.1 palette placement and 図面を整える,
 // v0.8.0 ANSI symbols: stub pins, user-drawn wires, junction dots, placeholders, plain draw.io rendering,
-// v1.0.0 hierarchy: module list, page link, 置く + undo, hierarchical waves).
+// v1.0.0 hierarchy: module list, page link, 置く + undo, hierarchical waves,
+// v1.0.1 module palette, offline only).
 // Requires: RTL_DRAWIO_DIR = unpacked draw.io webapp (e.g. draw.war of jgraph/drawio), and
 //   npm install --prefix tests/browser && npx --prefix tests/browser playwright install chromium
 // Run: RTL_DRAWIO_DIR=/path/to/drawio node tests/browser/undo.test.mjs
@@ -31,12 +32,18 @@ const browser = await chromium.launch();
 const MEMO = '<diagram name="Memo" id="memo"><mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/><mxCell id="note" value="memo note" style="text;" vertex="1" parent="1"><mxGeometry x="10" y="10" width="100" height="30" as="geometry"/></mxCell></root></mxGraphModel></diagram>';
 const ANNOT = '<mxCell id="annot1" value="annotation" style="text;" vertex="1" parent="1"><mxGeometry x="400" y="300" width="100" height="30" as="geometry"/></mxCell></root>';
 
-async function open(query = '') {
+const external = [];
+async function newPage() {
   const page = await browser.newPage();
+  page.on('request', r => { if (/^(https?|wss?):/.test(r.url()) && !r.url().startsWith(`http://127.0.0.1:${PORT}/`)) external.push(r.url()); });
+  return page;
+}
+async function open() {
+  const page = await newPage();
   const downloads = [];
   page.on('download', d => downloads.push(d.suggestedFilename()));
   page.on('pageerror', e => console.log('  pageerror:', e.message));
-  await page.goto(`http://127.0.0.1:${PORT}/${query}`);
+  await page.goto(`http://127.0.0.1:${PORT}/`);
   await page.waitForFunction(() => document.getElementById('status').textContent.includes('準備完了'), null, { timeout: 90000 });
   const frame = page.frames().find(f => f.url().includes('/drawio/'));
   await frame.waitForFunction(() => window.Draw && (window.Draw.loadPlugin(ui => { window.__ui = ui; }), window.__ui), null, { timeout: 30000 });
@@ -77,11 +84,9 @@ const tidy = async page => { await page.evaluate(() => { document.getElementById
 const memoKept = page => page.evaluate(() => xml.includes('memo note') && xml.includes('annotation'));
 
 try {
-  // ---------------------------------------------------------------- plugin (same-origin) mode
-  console.log('# same-origin draw.io with RTL bridge plugin');
+  console.log('# draw.io with RTL bridge plugin');
   const { page, frame, downloads } = await open();
-  await page.waitForFunction(() => document.getElementById('mode').textContent.includes('Undo対応'), null, { timeout: 30000 });
-  check('plugin mode active', true);
+  check('offline: a request to another host is refused by the page policy, in the tool and in draw.io', await Promise.all([page, frame].map(p => p.evaluate(() => new Promise(ok => { addEventListener('securitypolicyviolation', e => ok(e.effectiveDirective === 'connect-src'), { once: true }); fetch('http://example.invalid/').catch(() => {}); setTimeout(() => ok(false), 3000); })))).then(a => a.every(Boolean)));
   const mods = await page.evaluate(async () => Object.keys(await api('library')));
   const titles = await page.evaluate(async () => (await api('library-entries')).map(e => e.title));
   NPARTS = mods.length; NENTRIES = titles.length;
@@ -269,6 +274,51 @@ try {
   check('hier: placed block = module ports as pins, linked to the page', eq(placed, { link: 'data:page/id,mod_reg4', pins: ['clk', 'd', 'q', 'rst_n'], label: 'reg4' }), JSON.stringify(placed));
   await act(frame, page, 'undo');
   check('hier: undo removes the placed module', !(await state(frame)).insts.includes('u_reg4'));
+
+  // v1.0.1: the same modules as a draw.io palette right below "RTL 部品".
+  const modPalette = () => frame.evaluate(() => { const ts = [...document.querySelectorAll('.geSidebarContainer .geTitle')].filter(t => t.offsetParent || t.isConnected), i = ts.findIndex(t => t.textContent.includes('このファイルのモジュール'));
+    return i < 0 ? null : { n: ts.filter(t => t.textContent.includes('このファイルのモジュール')).length, above: ts[i - 1].textContent.includes('RTL 部品'), items: ts[i].nextElementSibling.querySelectorAll('.geItem').length, open: ts[i].nextElementSibling.firstChild.style.display !== 'none' }; });
+  const until = async (what, f) => { let v; for (let i = 0; i < 40; i++) { v = await f(); if (v) return true; await page.waitForTimeout(250); } console.log('  timeout: ' + what); return false; };
+  const palIs = (n, open = true) => until('palette ' + n, async () => eq(await modPalette(), { n: 1, above: true, items: n, open }));
+  const modItem = async i => (await frame.evaluateHandle(i => [...document.querySelectorAll('.geSidebarContainer .geTitle')].find(t => t.textContent.includes('このファイルのモジュール')).nextElementSibling.querySelectorAll('.geItem')[i], i)).asElement();
+  check('module palette: 4 modules, right below RTL 部品', await palIs(4), JSON.stringify(await modPalette()));
+  const m0 = await state(frame);
+  await (await modItem(3)).click(); await page.waitForTimeout(800);
+  const m1 = await state(frame);
+  check('module palette: click places the module in one undo step', m1.next === m0.next + 1 && m1.insts.length === m0.insts.length + 1 && m1.insts.includes('u_reg4'), JSON.stringify([m0.next, m1.next, m1.insts]));
+  await page.waitForFunction(() => xml.includes('u_reg4'), null, { timeout: 10000 });
+  const mi = (await ir(page, true)).instances.find(i => i.name === 'u_reg4');
+  check('module palette: placed part is the module, linked to its page', !!mi && mi.module === 'reg4' && await frame.evaluate(() => Object.values(__ui.editor.graph.model.cells).some(c => c.value && c.value.getAttribute && c.value.getAttribute('rtl_instance') === 'u_reg4' && c.value.getAttribute('link') === 'data:page/id,mod_reg4')), JSON.stringify(mi));
+  await act(frame, page, 'undo');
+  check('module palette: undo removes it', eq((await state(frame)).insts, m0.insts));
+  // Drag and drop with the mouse.
+  { const it = await (await modItem(3)).boundingBox(), cv = await frame.evaluate(() => { const r = __ui.diagramContainer.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }), fr = await (await page.$('#editor')).boundingBox();
+    await page.mouse.move(it.x + it.width / 2, it.y + it.height / 2); await page.mouse.down();
+    await page.mouse.move(fr.x + cv[0] - 20, fr.y + cv[1], { steps: 8 }); await page.mouse.move(fr.x + cv[0], fr.y + cv[1], { steps: 4 }); await page.mouse.up(); await page.waitForTimeout(800); }
+  check('module palette: drag and drop places the module', (await state(frame)).insts.includes('u_reg4'));
+  await act(frame, page, 'undo');
+  await page.waitForFunction(() => !xml.includes('u_reg4'), null, { timeout: 10000 });
+  const shows = name => frame.evaluate(n => [...[...document.querySelectorAll('.geSidebarContainer .geTitle')].find(t => t.textContent.includes('このファイルのモジュール')).nextElementSibling.querySelectorAll('.geItem')].some(i => i.textContent.includes(n)), name);
+  // It follows the file: page names and ports, the selected page, files without modules; a collapsed palette stays collapsed.
+  await frame.evaluate(() => { const p = __ui.pages.find(p => p.getName() === 'reg4'); __ui.editor.graph.model.execute(new RenamePage(__ui, p, 'store4')); });
+  const entryTitles = () => page.evaluate(() => JSON.parse(shownModules).map(e => e.title));
+  check('module palette: follows a renamed page', await until('rename', async () => (await entryTitles()).includes('store4')) && await palIs(4) && await shows('store4') && !await shows('reg4'), JSON.stringify(await entryTitles()));
+  await act(frame, page, 'undo');
+  check('module palette: and its undo', await until('rename undo', async () => (await entryTitles()).includes('reg4')) && await palIs(4) && await shows('reg4') && !await shows('store4'));
+  await frame.evaluate(() => [...document.querySelectorAll('.geSidebarContainer .geTitle')].find(t => t.textContent.includes('このファイルのモジュール')).click());
+  await page.selectOption('#page', { label: 'adder4' });
+  check('module palette: another target page: the list changes, stays collapsed', await until('page', async () => { const t = await entryTitles(); return t.includes('RTL') && !t.includes('adder4'); }) && await until('collapsed', async () => { const p = await modPalette(); return p && p.n === 1 && p.above && !p.open; }), JSON.stringify([await entryTitles(), await modPalette()]));
+  await page.selectOption('#page', { label: 'RTL' });
+  await frame.evaluate(() => [...document.querySelectorAll('.geSidebarContainer .geTitle')].find(t => t.textContent.includes('このファイルのモジュール')).click());
+  check('module palette: opens again with the items', await palIs(4), JSON.stringify(await modPalette()));
+  // If draw.io's internals changed, nothing is reported to the user and 置く still works.
+  await frame.evaluate(() => { window.__add = __ui.sidebar.addPalette; __ui.sidebar.addPalette = () => { throw Error('changed'); }; });
+  await page.evaluate(() => { shownModules = ''; return renderModules(xml); }); await page.waitForTimeout(500);
+  const quiet = await page.evaluate(() => document.getElementById('message').hidden);
+  await page.click('#modules li[data-module="reg4"] button');
+  check('module palette: failure is quiet, 置く still works', quiet && await until('put', async () => (await state(frame)).insts.includes('u_reg4')));
+  await act(frame, page, 'undo'); await frame.evaluate(() => { __ui.sidebar.addPalette = window.__add; });
+  await page.evaluate(() => { shownModules = ''; return renderModules(xml); });
   if (hasIcarus) {
     await page.waitForFunction(() => !xml.includes('u_reg4'), null, { timeout: 10000 });
     await page.click('#run');
@@ -282,7 +332,8 @@ try {
     check('hier: 下位モジュールも表示 shows u_reg.u_q.q and u_add.u_fa3.u_ha2.s', w1.includes('u_reg.u_q.q') && w1.includes('u_add.u_fa3.u_ha2.s'), JSON.stringify(w1.slice(0, 40)));
     await page.uncheck('#showHier');
   } else console.log('SKIP hier run: iverilog not installed');
-  await page.selectOption('#example', 'demo');
+  await page.selectOption('#example', 'demo'); await page.evaluate(() => sample());
+  check('module palette: removed for a file without modules', await until('no palette', async () => await modPalette() === null));
 
   // Run Icarus: grouped waveform, no automatic download.
   if (hasIcarus) {
@@ -328,28 +379,22 @@ try {
   check('port palette: label follows the name', await frame.evaluate(() => Object.values(__ui.editor.graph.model.cells).some(c => c.value && c.value.getAttribute && c.value.getAttribute('rtl_name') === 'in_2' && c.value.getAttribute('label') === 'in_2')));
   await page.close();
 
-  // ---------------------------------------------------------------- fallback (cross-origin) mode
-  console.log('# cross-origin draw.io (fallback: merge)');
-  const fb = await open('?editor=' + encodeURIComponent(`http://localhost:${PORT}/drawio/`));
-  await fb.page.waitForTimeout(1500);
-  check('fallback mode shown', (await fb.page.textContent('#mode')).includes('互換モード'));
-  check('fallback: palette registered', await paletteItems(fb.frame) === NENTRIES);
-  await clickPalette(fb.frame, fb.page, EQ); await clickPalette(fb.frame, fb.page, EQ);
-  await fb.page.waitForFunction(() => (xml.match(/rtl_instance="u_comparator"/g) || []).length === 2, null, { timeout: 10000 });
-  const f0 = await state(fb.frame);
-  const cells = f => f.evaluate(() => Object.keys(__ui.editor.graph.model.cells).length), n0 = await cells(fb.frame);
-  await tidy(fb.page);
-  const f1 = await state(fb.frame);
-  check('fallback: tidy renames', eq(f1.insts.filter(n => n.startsWith('u_comparator')), ['u_comparator', 'u_comparator_2']), JSON.stringify(f1.insts));
-  check('fallback: no duplicated cells', await cells(fb.frame) === n0, JSON.stringify([n0, await cells(fb.frame)]));
-  await fb.page.waitForTimeout(1500);
-  check('fallback: document and draw.io agree after tidy', eq(await ir(fb.page, true), await fb.page.evaluate(async () => { const d = await api('import', { text: await new Promise(ok => { const h = e => { const m = JSON.parse(e.data); if (m.event === 'export') { removeEventListener('message', h); ok(m.xml || m.data); } }; addEventListener('message', h); post({ action: 'export', format: 'xml' }); }), page: page() }); for (const o of [...d.ports, ...d.instances]) { delete o.x; delete o.y; } return d; })));
-  check('fallback: earlier undo history kept', f1.hist === f0.hist && f1.next === f0.next);
-  check('fallback: zoom/scroll/layout kept', f1.scale === f0.scale && eq(f1.scroll, f0.scroll) && eq(f1.ucnt, f0.ucnt) && eq(f1.points, f0.points));
-  check('fallback: status says junction dots need Undo mode', (await fb.page.textContent('#status')).includes('分岐点の黒丸は Undo 対応モードでのみ更新'));
-  // Without the plugin (plain draw.io rendering): stub pins, the clock's dynamic-input triangle and the
+  // ---------------------------------------------------------------- without the plugin
+  // The same local draw.io with the plugin blocked: the tool says so and stays locked; the drawing itself
+  // (posted directly, as any draw.io would open the file) still shows everything.
+  console.log('# draw.io without the plugin (plain rendering)');
+  const pp = await newPage();
+  await pp.route('**/drawio-plugin.js', r => r.abort());
+  await pp.goto(`http://127.0.0.1:${PORT}/`);
+  await pp.waitForFunction(() => document.getElementById('message').textContent.includes('plugin を組み込めません'), null, { timeout: 90000 });
+  check('no plugin: error shown, editing commands refuse', await pp.evaluate(() => applyEdit(async b => b).then(() => false, e => e.message.includes('準備ができていません'))));
+  const pf = pp.frames().find(f => f.url().includes('/drawio/'));
+  await pf.waitForFunction(() => window.Draw && (window.Draw.loadPlugin(ui => { window.__ui = ui; }), window.__ui), null, { timeout: 30000 });
+  await pp.evaluate(() => post({ action: 'load', xml, autosave: 1 }));
+  await pf.waitForFunction(() => __ui.editor.graph.model.getCell('u_ff.clk'), null, { timeout: 30000 }); await pp.waitForTimeout(500);
+  // Stub pins, the clock's dynamic-input triangle and the
   // inversion bubble, port flags, domain colors and labels are visible.
-  const plain = await fb.frame.evaluate(() => { const g = __ui.editor.graph, m = g.model, st = c => c && g.view.getState(c);
+  const plain = await pf.evaluate(() => { const g = __ui.editor.graph, m = g.model, st = c => c && g.view.getState(c);
     const kid = (inst, f) => Object.values(m.cells).find(c => c.parent && c.parent.id === inst && c.value && c.value.getAttribute && f(c.value));
     const pin = st(m.getCell('u_ff.clk')), dyn = st(kid('u_ff', v => v.getAttribute('rtl_decor') === 'dyn')), neg = st(kid('u_ff', v => v.getAttribute('rtl_decor') === 'neg'));
     const tag = st(kid('u_ff', v => v.getAttribute('rtl_kind') === 'domain_tag' && v.getAttribute('rtl_for_pin') === 'clk')), port = st(m.getCell('top.en'));
@@ -359,7 +404,10 @@ try {
   check('plain draw.io: clock = stub + colored dynamic-input triangle', plain.pin === 'line' && plain.dyn === 'triangle' && plain.dynShown && /^#/.test(plain.fill) && plain.fill === plain.stroke, JSON.stringify(plain));
   check('plain draw.io: inversion bubble and port flag', plain.neg === 'ellipse' && plain.port === 'mxgraph.arrows2.arrow', JSON.stringify(plain));
   check('plain draw.io: domain label rendered', plain.tag === 'clk' && plain.tagShown, JSON.stringify(plain));
-  await fb.page.close();
+  await pp.close();
+
+  // Offline: nothing was requested from another host in the whole run, and the browser refuses such requests.
+  check('offline: no request to another host', external.length === 0, JSON.stringify(external.slice(0, 5)));
 } catch (e) {
   failures++; console.log('FAIL exception', e.stack);
 } finally {

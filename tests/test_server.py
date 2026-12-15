@@ -1,7 +1,8 @@
-import unittest,json,tempfile,threading,urllib.request,urllib.error
+import unittest,json,os,subprocess,sys,tempfile,threading,urllib.request,urllib.error
 from pathlib import Path
 from http.server import ThreadingHTTPServer
 import server
+from core.ir import ROOT
 
 class Server(unittest.TestCase):
  def start(self,drawio_dir):
@@ -17,7 +18,6 @@ class Server(unittest.TestCase):
   with tempfile.TemporaryDirectory() as tmp:
    Path(tmp,'index.html').write_text('drawio-index');Path(tmp,'js').mkdir();Path(tmp,'js','a.js').write_text('A')
    base=self.start(Path(tmp))
-   self.assertEqual(json.loads(self.get(base+'/api/config')[1]),{'drawio':'/drawio/'})
    self.assertEqual(self.get(base+'/drawio/?embed=1&proto=json'),(200,b'drawio-index'))
    self.assertEqual(self.get(base+'/drawio/js/a.js'),(200,b'A'))
    # Frontend (and the bridge plugin) are still served from frontend/.
@@ -25,10 +25,20 @@ class Server(unittest.TestCase):
    # No escape from the draw.io directory.
    self.assertEqual(self.get(base+'/drawio/../server.py')[0],404)
    self.assertEqual(self.get(base+'/drawio/%2e%2e/%2e%2e/server.py')[0],404)
- def test_without_drawio(self):
-  base=self.start(None)
-  self.assertEqual(json.loads(self.get(base+'/api/config')[1]),{'drawio':None})
-  self.assertEqual(self.get(base+'/drawio/index.html')[0],404)
+ def test_drawio_is_required(self):
+  env={k:v for k,v in os.environ.items() if k!='RTL_DRAWIO_DIR'}
+  with tempfile.TemporaryDirectory() as tmp:
+   for args in ([],['--drawio',tmp]):  # not given; not a draw.io webapp
+    r=subprocess.run([sys.executable,'server.py',*args],cwd=ROOT,env=env,capture_output=True,text=True,timeout=20)
+    self.assertEqual(r.returncode,2);self.assertIn('--drawio',r.stderr.splitlines()[-1])
+ def test_other_hosts_are_refused(self):
+  with tempfile.TemporaryDirectory() as tmp:
+   Path(tmp,'index.html').write_text('x');base=self.start(Path(tmp))
+   for p in ('/','/drawio/','/api/library'):
+    with urllib.request.urlopen(base+p) as r:csp=r.headers['Content-Security-Policy']
+    self.assertTrue(csp.startswith("default-src 'self'"));self.assertNotIn('http',csp)
+  for f in ('app.js','index.html','drawio-plugin.js','style.css'):
+   t=(ROOT/'frontend'/f).read_text();self.assertNotIn('https://',t);self.assertNotIn('diagrams.net',t)
 
  def test_examples(self):
   base=self.start(None)

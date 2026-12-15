@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>RTL Playground v1.0.0</title>
+<title>RTL Playground v1.0.1</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header class="bar">
   <div class="brand">
     <svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><rect x="1" y="1" width="20" height="20" rx="5" fill="#0b5cad"/><path d="M5 15h3V7h3v8h3V7h3" stroke="#fff" stroke-width="1.6" fill="none"/></svg>
-    <strong>RTL Playground</strong><span class="muted small">v1.0.0</span>
+    <strong>RTL Playground</strong><span class="muted small">v1.0.1</span>
   </div>
   <div class="seg">
     <button id="open">開く</button>
@@ -21,7 +21,6 @@
   <label class="field">対象ページ <select id="page"></select></label>
   <div class="spacer"></div>
   <span id="status" class="status">起動中</span>
-  <span id="mode" class="badge"></span>
   <div class="sep"></div>
   <button id="check" class="btn">Check</button>
   <button id="rtl" class="btn">RTL 生成</button>
@@ -52,7 +51,7 @@
     </section>
     <section>
       <h2>このファイルのモジュール</h2>
-      <p class="hint">ほかのページの回路を、選択中のページに置きます（ページ名＝モジュール名）</p>
+      <p class="hint">ほかのページの回路です（ページ名＝モジュール名）。draw.io の同名のパレットからも置けます</p>
       <ul id="modules" class="parts"></ul>
     </section>
     <section>

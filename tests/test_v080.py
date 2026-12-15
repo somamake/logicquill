@@ -133,7 +133,7 @@ class Junctions(unittest.TestCase):
   self.assertEqual(dots,[('u_ff0.q','327','217')]);self.assertTrue(out['junctions'])
   j=[o for o in objs(out['text']) if o.get('rtl_kind')=='junction'][0];self.assertIn('fillColor='+drawio.style_value(obj(x,'edge_s0_0').find('mxCell'),'strokeColor'),j.find('mxCell').get('style'))
   self.assertEqual(drawio.tidy(out['text'],0,self.routes(x))['count'],0)
-  self.assertEqual(drawio.tidy(out['text'],0)['count'],0)  # without routes (compatibility mode) dots are left alone
+  self.assertEqual(drawio.tidy(out['text'],0)['count'],0)  # without routes dots are left alone
   self.assertEqual(drawio.load(out['text']),drawio.load(x))
   moved=dict(self.routes(x));moved['edge_s0_1']=[[300,220],[360,220],[360,330],[380,330]]
   # The port branch now runs on to x=360, so the clock branch at x=340 becomes a T as well.

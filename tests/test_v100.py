@@ -122,6 +122,22 @@ class Pages(unittest.TestCase):
   self.assertEqual([p['name'] for p in ms['reg4']['ports']],['clk','rst_n','d','q'])
   s=rename_page(self.s,'reg4','reg-4');self.assertIn('識別子',{m['name']:m for m in drawio.file_modules(s,0)}['reg-4']['error'])
   self.assertNotIn('RTL',ms)
+ def test_palette_entries(self):
+  """v1.0.1: the palette entry of a module is the part 置く places: same IR when dropped, linked to its page."""
+  ms={m['name']:m for m in drawio.file_modules(self.s,0)}
+  for name,m in ms.items():
+   e=m['entry'];self.assertEqual(e['title'],name);r=E.fromstring(e['xml']).find('root')
+   o=r.find("object[@rtl_kind='instance']");self.assertEqual((o.get('rtl_module'),o.get('link')),(name,'data:page/id,'+m['id']))
+   self.assertEqual(sorted(p.get('rtl_pin') for p in r.findall("object[@rtl_kind='pin']")),sorted(p['name'] for p in m['ports']))
+   g=o.find('mxCell/mxGeometry');self.assertEqual((e['w'],e['h']),(float(g.get('width')),float(g.get('height'))))
+  # Dropped on the page (draw.io appends the cells): the same design as with 置く, nothing for Check to update.
+  f=E.fromstring(self.s);top=f.find('diagram/mxGraphModel/root')
+  for o in E.fromstring(ms['adder4']['entry']['xml']).find('root'):
+   if o.get('id') not in ('0','1'):top.append(o)
+  dropped=E.tostring(f,encoding='unicode');strip=lambda d:[{k:v for k,v in i.items() if k not in 'xy'} for i in d['instances']]
+  self.assertEqual(strip(drawio.load(dropped,0)),strip(drawio.load(drawio.insert(self.s,0,'adder4'),0)))
+  self.assertFalse([w for w in drawio.check(dropped,0)['warnings'] if '外観更新' in w])
+  bad=rename_page(self.s,'reg4','reg-4');self.assertIsNone({m['name']:m for m in drawio.file_modules(bad,0)}['reg-4']['entry'])
 
 class Place(unittest.TestCase):
  def setUp(self):self.s=drawio.export(sample())
