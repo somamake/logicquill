@@ -8,12 +8,43 @@ def active(port):
  """Reset polarity: explicit 'active' ('low'|'high'), else inferred from a trailing _n."""
  return port.get('active') or ('low' if port['name'].endswith('_n') else 'high')
 
+def width_of(w,ps):
+ """Port width from component.json: an int, a parameter name, or a sum such as 'HI_WIDTH+LO_WIDTH'."""
+ if isinstance(w,int):return w
+ return sum(int(t) if t.strip().isdigit() else ps[t.strip()] for t in w.split('+'))
+
+def holds(rule,ps):
+ """component.json constraint such as 'LSB+WIDTH<=IN_WIDTH' (sums of parameters/integers compared)."""
+ m=re.fullmatch(r'\s*(.+?)\s*(<=|>=|<|>|==)\s*(.+?)\s*',rule);a,op,b=width_of(m.group(1),ps),m.group(2),width_of(m.group(3),ps)
+ return {'<=':a<=b,'>=':a>=b,'<':a<b,'>':a>b,'==':a==b}[op]
+
+def derive(r,lib):
+ """Parameters a component takes from its connections (component.json 'derived': {PARAM: pin}), e.g. a
+ slice's IN_WIDTH is the width of the net driving its input. A parameter set on the instance wins."""
+ drv={b:n['driver'] for n in r['nets'] for b in n['sinks']};ports={'top.'+p['name']:p['width'] for p in r['ports']}
+ explicit={i['name']:set(i['parameters']) for i in r['instances']}
+ for _ in range(len(r['instances'])+1):  # chains (slice -> concat -> slice) settle in a few rounds
+  widths=dict(ports);changed=False
+  for i in r['instances']:
+   m=lib.get(i['module']);ps={**(m or {}).get('parameters',{}),**i['parameters']}
+   if not m or any(type(v)!=int for v in ps.values()):continue
+   for p in m['ports']:
+    try:widths[i['name']+'.'+p['name']]=width_of(p['width'],ps)
+    except KeyError:pass
+  for i in r['instances']:
+   m=lib.get(i['module'])
+   for prm,pin in (m or {}).get('derived',{}).items():
+    w=widths.get(drv.get(i['name']+'.'+pin))
+    if prm not in explicit[i['name']] and type(w)==int and i['parameters'].get(prm)!=w:i['parameters'][prm]=w;changed=True
+  if not changed:break
+
 def resolve(d,lib=None):
  """Expand implicit clock/reset connections into explicit nets.
 
  An instance pin with role clock/reset that no wire drives is connected to a top input port:
  instance field 'clock'/'reset' names the port; absent (auto) means the single top input port
  with that role; 'none' disables the implicit connection. Explicit wires always win.
+ Derived parameters (see derive) are filled in as well.
  Returns (resolved design, errors). Implicit sinks are listed in net['implicit'].
  """
  lib=lib or library();r=copy.deepcopy(d);errors=[]
@@ -41,6 +72,7 @@ def resolve(d,lib=None):
     while name in taken:name=f'{src}_net{j}';j+=1
     net={'name':name,'driver':'top.'+src,'sinks':[]};r['nets'].append(net)
    net['sinks'].append(ep);net.setdefault('implicit',[]).append(ep);sinks.add(ep)
+ derive(r,lib)
  return r,errors
 
 def validate(d):
@@ -58,8 +90,9 @@ def validate(d):
   names.add(n)
   if not m: errors.append('Unknown module '+i['module']);continue
   ps=m['parameters']|i['parameters']
-  if set(ps)!=set(m['parameters']) or any(type(v)!=int for v in ps.values()) or not 1<=ps.get('WIDTH',1)<=64 or not 0<=ps.get('VALUE',0)<2**ps.get('WIDTH',1): errors.append('Invalid parameters '+n);continue
-  for p in m['ports']: add(n+'.'+p['name'],p['direction'],ps[p['width']] if isinstance(p['width'],str) else p['width'])
+  if set(ps)!=set(m['parameters']) or any(type(v)!=int for v in ps.values()) or not 1<=ps.get('WIDTH',1)<=64 or not 0<=ps.get('VALUE',0)<2**ps.get('WIDTH',1) \
+     or not all(holds(c,ps) for c in m.get('constraints',[])) or not all(1<=width_of(p['width'],ps)<=64 for p in m['ports']): errors.append('Invalid parameters '+n);continue
+  for p in m['ports']: add(n+'.'+p['name'],p['direction'],width_of(p['width'],ps))
  used=set(); drivers=set(); netnames=set()
  for net in d['nets']:
   n=net['name']; a=net['driver'];

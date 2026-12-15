@@ -1,0 +1,45 @@
+{
+  "module": "concat",
+  "version": "0.1.0",
+  "label": "CONCAT",
+  "symbol": "concat",
+  "palette": [
+    {
+      "title": "ビット束ね（上が上位）",
+      "parameters": {}
+    }
+  ],
+  "parameters": {
+    "HI_WIDTH": 1,
+    "LO_WIDTH": 1
+  },
+  "derived": {
+    "HI_WIDTH": "hi",
+    "LO_WIDTH": "lo"
+  },
+  "label_parameters": [
+    "HI_WIDTH",
+    "LO_WIDTH"
+  ],
+  "ports": [
+    {
+      "name": "hi",
+      "direction": "input",
+      "width": "HI_WIDTH",
+      "role": "data"
+    },
+    {
+      "name": "lo",
+      "direction": "input",
+      "width": "LO_WIDTH",
+      "role": "data"
+    },
+    {
+      "name": "y",
+      "direction": "output",
+      "width": "HI_WIDTH+LO_WIDTH",
+      "role": "data"
+    }
+  ],
+  "verification": "not_run"
+}

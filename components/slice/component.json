@@ -1,0 +1,43 @@
+{
+  "module": "slice",
+  "version": "0.1.0",
+  "label": "SLICE",
+  "symbol": "slice",
+  "palette": [
+    {
+      "title": "ビット取り出し",
+      "parameters": {}
+    }
+  ],
+  "parameters": {
+    "IN_WIDTH": 1,
+    "LSB": 0,
+    "WIDTH": 1
+  },
+  "derived": {
+    "IN_WIDTH": "a"
+  },
+  "label_parameters": [
+    "LSB",
+    "WIDTH"
+  ],
+  "constraints": [
+    "LSB>=0",
+    "LSB+WIDTH<=IN_WIDTH"
+  ],
+  "ports": [
+    {
+      "name": "a",
+      "direction": "input",
+      "width": "IN_WIDTH",
+      "role": "data"
+    },
+    {
+      "name": "y",
+      "direction": "output",
+      "width": "WIDTH",
+      "role": "data"
+    }
+  ],
+  "verification": "not_run"
+}

@@ -71,7 +71,7 @@ async function clickPalette(frame, page, idx) {
   const h = await frame.evaluateHandle(i => { const t = [...document.querySelectorAll('.geSidebarContainer .geTitle')].find(t => /RTL 部品/.test(t.textContent)); if (t.nextElementSibling.style.display == 'none') t.click(); return t.nextElementSibling.querySelectorAll('.geItem')[i]; }, idx);
   await h.asElement().click(); await page.waitForTimeout(800);
 }
-let DFF, EQ, INPORT, ZERO, ONE, NPARTS, NENTRIES;  // palette indexes (from /api/library-entries) and counts
+let DFF, EQ, INPORT, ZERO, ONE, SLICE, NPARTS, NENTRIES;  // palette indexes (from /api/library-entries) and counts
 const tidy = async page => { await page.evaluate(() => { document.getElementById('status').textContent = ''; }); await page.click('#tidy'); await page.waitForFunction(() => document.getElementById('status').textContent.startsWith('図面を整える'), null, { timeout: 30000 }); return page.textContent('#status'); };
 const memoKept = page => page.evaluate(() => xml.includes('memo note') && xml.includes('annotation'));
 
@@ -84,8 +84,8 @@ try {
   const mods = await page.evaluate(async () => Object.keys(await api('library')));
   const titles = await page.evaluate(async () => (await api('library-entries')).map(e => e.title));
   NPARTS = mods.length; NENTRIES = titles.length;
-  DFF = titles.indexOf('DFF'); EQ = titles.indexOf('EQ'); INPORT = titles.indexOf('入力ポート'); ZERO = titles.indexOf('定数 0'); ONE = titles.indexOf('定数 1');
-  check('palette: every component (incl. gates), constants 0/1 and input/output ports', await paletteItems(frame) === NENTRIES && NENTRIES === NPARTS + 3 && mods.includes('nand2') && mods.includes('constant') && Math.min(DFF, EQ, INPORT, ZERO, ONE) >= 0, JSON.stringify([await paletteItems(frame), titles]));
+  DFF = titles.indexOf('DFF'); EQ = titles.indexOf('EQ'); INPORT = titles.indexOf('入力ポート'); ZERO = titles.indexOf('定数 0'); ONE = titles.indexOf('定数 1'); SLICE = titles.indexOf('ビット取り出し');
+  check('palette: every component (incl. gates), constants 0/1 and input/output ports', await paletteItems(frame) === NENTRIES && NENTRIES === NPARTS + 3 && mods.includes('nand2') && mods.includes('constant') && Math.min(DFF, EQ, INPORT, ZERO, ONE, SLICE) >= 0, JSON.stringify([await paletteItems(frame), titles]));
   check('outer add-part UI removed', await page.evaluate(n => !document.getElementById('insert') && !document.getElementById('module') && document.querySelectorAll('#parts li').length === n, NPARTS));
   const s0 = await state(frame), ir0 = await ir(page, false);
 
@@ -269,6 +269,8 @@ try {
   await frame.waitForFunction(() => Object.values(__ui.editor.graph.model.cells).some(c => c.value && c.value.getAttribute && c.value.getAttribute('label') === "4'hA"), null, { timeout: 10000 });
   const k2 = await state(frame);
   check('constant: tidy shows the edited value 4\'hA in one undo step', k2.next === k0.next + 1, JSON.stringify([k0.next, k2.next]));
+  await clickPalette(frame, page, SLICE);
+  check('slice palette: small bar showing [0], no name or parameter text', await frame.evaluate(() => { const cs = Object.values(__ui.editor.graph.model.cells), c = cs.find(c => c.value && c.value.getAttribute && c.value.getAttribute('rtl_module') === 'slice'); return !!c && c.value.getAttribute('label') === '[0]' && c.geometry.width === 10 && !cs.some(k => k.parent === c && k.value && k.value.getAttribute && k.value.getAttribute('rtl_kind') === 'decor'); }));
   check('port palette: label follows the name', await frame.evaluate(() => Object.values(__ui.editor.graph.model.cells).some(c => c.value && c.value.getAttribute && c.value.getAttribute('rtl_name') === 'in_2' && c.value.getAttribute('label') === 'in_2')));
   await page.close();
 

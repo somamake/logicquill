@@ -1,5 +1,5 @@
 import xml.etree.ElementTree as E,json,base64,zlib,urllib.parse,re,copy
-from core.ir import library,validate,resolve
+from core.ir import library,validate,resolve,width_of
 from core import clocks
 from adapters import symbols
 
@@ -463,14 +463,15 @@ def junctions(r,routes):
  return changes
 
 def endpoint_widths(d):
- """Endpoint -> bit width, for well-formed ports/instances (the rest is left to validate())."""
- lib=library();out={}
+ """Endpoint -> bit width, for well-formed ports/instances (the rest is left to validate()). Derived
+ parameters (a slice's input width) come from the connections."""
+ lib=library();out={};d=resolve(d,lib)[0]
  for p in d['ports']:
   if type(p['width'])==int:out['top.'+p['name']]=p['width']
  for i in d['instances']:
   m=lib.get(i['module']);ps={**(m or {}).get('parameters',{}),**i['parameters']}
   if not m or any(type(v)!=int for v in ps.values()):continue
-  for p in m['ports']:out[i['name']+'.'+p['name']]=ps[p['width']] if isinstance(p['width'],str) else p['width']
+  for p in m['ports']:out[i['name']+'.'+p['name']]=width_of(p['width'],ps)
  return out
 
 def tidy(s,page,routes=None):

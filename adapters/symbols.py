@@ -7,7 +7,8 @@ Built-in symbols (version builtin-3):
   dynamic-input triangle inside the body; resets (and MUX select) are on the bottom edge.
 - Gates use draw.io's built-in electrical logic gate shape, NOT is a triangle with a bubble, a buffer the
   same triangle without it, MUX is a trapezoid, a constant is a pentagon flag (like an input port)
-  with its value written in it. Everything renders in plain draw.io.
+  with its value written in it, a bit slice / concatenation a thin bar (like a bus tap) with short stubs.
+  Everything renders in plain draw.io.
 - Grid 10, pin pitch 20: every connection tip lies on the grid when the body does.
 Mirroring (rtl_mirror) swaps left and right (e.g. an inverter in a feedback path pointing left).
 """
@@ -28,6 +29,9 @@ SHAPES = {'block': 'rounded=0;verticalAlign=top;spacingTop=2;',
           'mux': 'shape=trapezoid;direction=south;perimeter=trapezoidPerimeter;size=0.2;',
           'not': 'shape=triangle;direction=east;perimeter=trianglePerimeter;',
           'const': 'shape=mxgraph.arrows2.arrow;dy=0;dx=10;notch=0;direction=east;'}
+# Slice / concat: a thick vertical line in a 10-wide cell; the bit range is written below it (net names and
+# bus width marks sit above the wires).
+TAP = 'shape=line;direction=south;strokeWidth=3;strokeColor=#000000;fillColor=none;html=0;connectable=0;fontSize=9;labelPosition=center;verticalLabelPosition=bottom;align=center;verticalAlign=top;spacingTop=0;'
 
 def stub_style(side, clock=False):
  s = STUB_STYLES[side] + 'fillColor=none;' + COMMON
@@ -40,13 +44,19 @@ def shown_parameters(meta, inst_params):
  """Parameters written under the symbol: those that differ from the default, plus the ones that
  define what the part does (component.json display_parameters, e.g. the comparator's VALUE).
  Parameters already written in the body (label_parameters, e.g. a constant's value) are left out."""
- ps = params_of(meta, inst_params); keep = set(meta.get('display_parameters', [])); body = set(meta.get('label_parameters', []))
+ ps = params_of(meta, inst_params); keep = set(meta.get('display_parameters', [])); body = set(meta.get('label_parameters', [])) | set(meta.get('derived', {}))
  return {k: v for k, v in ps.items() if k not in body and (k in keep or v != meta['parameters'][k])}
 
 def body_text(meta, inst_params):
  """Text written in the body when it depends on parameters (a constant: 0, 1, 8'hA5); else None."""
- if meta.get('symbol') != 'const': return None
- ps = params_of(meta, inst_params); w, v = ps.get('WIDTH', 1), ps.get('VALUE', 0)
+ kind = meta.get('symbol'); ps = params_of(meta, inst_params)
+ if kind == 'slice':
+  lsb, w = ps.get('LSB', 0), ps.get('WIDTH', 1)
+  if type(lsb) != int or type(w) != int: return None
+  return f'[{lsb}]' if w == 1 else f'[{lsb + w - 1}:{lsb}]'
+ if kind == 'concat': return ''
+ if kind != 'const': return None
+ w, v = ps.get('WIDTH', 1), ps.get('VALUE', 0)
  if type(w) != int or type(v) != int: return None
  return str(v) if w == 1 else f"{w}'h{v:X}"
 
@@ -78,7 +88,7 @@ def builtin(meta, inst_params=None, mirror=False):
  pins, decors = [], []
  def pin(p, side, x, y, w, h):
   label, template = pin_label(meta, p, inst_params)
-  if kind in ('gate', 'not', 'buf', 'const') or meta.get('pin_labels', {}).get(p['name']) == '': label = template = ''
+  if kind in ('gate', 'not', 'buf', 'const', 'slice', 'concat') or meta.get('pin_labels', {}).get(p['name']) == '': label = template = ''
   pins.append({'pin': p['name'], 'label': label, 'template': template if '%' in template else None, 'x': x, 'y': y, 'w': w, 'h': h,
                'style': stub_style(side, p.get('role') == 'clock' and side == 'L')})
   if p.get('role') == 'clock' and side == 'L':
@@ -113,6 +123,11 @@ def builtin(meta, inst_params=None, mirror=False):
   for p, y in zip(left, ys): pin(p, 'L', -STUB, y - 5, STUB, 10)
   for p in right: pin(p, 'R', W, H / 2 - 5, STUB, 10)
   for p in bottom: pin(p, 'B', W / 2 - 5, H - 8, 10, STUB + 8)
+ elif kind in ('slice', 'concat'):
+  W, H = 10, 20 * max(len(left), 1); body = {'style': TAP, 'w': W, 'h': H, 'label': body_text(meta, inst_params)}
+  # stubs reach the bar (the cell's centre line); tips stay on the grid at -10 and W+10
+  for i, p in enumerate(left): pin(p, 'L', -10, PITCH * i + 5, 10 + W / 2, 10)
+  for p in right: pin(p, 'R', W / 2, H / 2 - 5, 10 + W / 2, 10)
  else:
   qual = meta.get('qualifier', '')
   n = max(len(left), len(right), 1); H = PITCH * (n + 1)
@@ -124,7 +139,7 @@ def builtin(meta, inst_params=None, mirror=False):
   for i, p in enumerate(right): pin(p, 'R', W, PITCH * (i + 1) - 5, STUB, 10)
   for i, p in enumerate(bottom): pin(p, 'B', W - PITCH * (i + 1) - 5, H, 10, STUB)
  W, H = body['w'], body['h']
- if kind != 'const': decors.append({'decor': 'name', 'pin': None, 'label': '%rtl_instance%', 'placeholders': '1', 'x': 0, 'y': -16, 'w': max(W, 60), 'h': 14,
+ if kind not in ('const', 'slice', 'concat'): decors.append({'decor': 'name', 'pin': None, 'label': '%rtl_instance%', 'placeholders': '1', 'x': 0, 'y': -16, 'w': max(W, 60), 'h': 14,
                 'style': 'text;align=left;verticalAlign=bottom;fontSize=10;' + DECO})
  decors.append(params_decor(meta, inst_params, H))
  spec = {'body': body, 'pins': pins, 'decors': [d for d in decors if d]}

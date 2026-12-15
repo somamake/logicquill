@@ -2,7 +2,7 @@
 adder), and Icarus unit tests for every component on its versioned RTL."""
 import unittest,json,shutil,random,itertools,xml.etree.ElementTree as E
 from functools import reduce
-from core.ir import library,validate
+from core.ir import library,validate,width_of
 from adapters import drawio,symbols,rtl
 from simulation.run import run
 import comptest
@@ -22,7 +22,8 @@ def comb_model(module,ps):
   g=m['gate'];f=lambda v:reduce(OPS[g['operation']],[v[n] for n in ins]);return lambda v:{'y':(~f(v)&mask) if g['negating'] else f(v)}
  return {'inv':lambda v:{'y':~v['a']&mask},'buffer':lambda v:{'y':v['a']},'mux':lambda v:{'q':v['b'] if v['sel'] else v['a']},
          'comparator':lambda v:{'hit':int(v['a']==ps['VALUE'])},'add':lambda v:{'s':(v['a']+v['b'])&mask,'co':(v['a']+v['b'])>>W},
-         'constant':lambda v:{'y':ps['VALUE']}}[module]
+         'constant':lambda v:{'y':ps['VALUE']},
+         'slice':lambda v:{'y':(v['a']>>ps['LSB'])&mask},'concat':lambda v:{'y':(v['hi']<<ps['LO_WIDTH'])|v['lo']}}[module]
 def seq_model(module,ps):
  W=ps.get('WIDTH',1);mask=(1<<W)-1
  def step(q,v,edge):
@@ -39,10 +40,12 @@ def configs(module):
  if module=='constant':return [{'WIDTH':1,'VALUE':0},{'WIDTH':1,'VALUE':1},{'WIDTH':8,'VALUE':0xA5},{'WIDTH':40,'VALUE':2**39+5},{'WIDTH':64,'VALUE':2**64-1}]
  if module=='comparator':return [{'WIDTH':3,'VALUE':3},{'WIDTH':8,'VALUE':200},{'WIDTH':40,'VALUE':2**39+5}]
  if module=='counter':return [{'WIDTH':3},{'WIDTH':8}]
+ if module=='slice':return [{'IN_WIDTH':1,'LSB':0,'WIDTH':1},{'IN_WIDTH':8,'LSB':0,'WIDTH':1},{'IN_WIDTH':8,'LSB':7,'WIDTH':1},{'IN_WIDTH':8,'LSB':3,'WIDTH':4},{'IN_WIDTH':64,'LSB':40,'WIDTH':24}]
+ if module=='concat':return [{'HI_WIDTH':1,'LO_WIDTH':1},{'HI_WIDTH':3,'LO_WIDTH':5},{'HI_WIDTH':32,'LO_WIDTH':32}]
  return [{'WIDTH':1},{'WIDTH':4},{'WIDTH':64}] if 'WIDTH' in m['parameters'] else [{}]
 
 def vectors(module,ps,rnd):
- m=library()[module];w={p['name']:(ps.get(p['width'],m['parameters'].get(p['width'])) if isinstance(p['width'],str) else p['width']) for p in m['ports'] if p['direction']=='input'}
+ m=library()[module];w={p['name']:width_of(p['width'],{**m['parameters'],**ps}) for p in m['ports'] if p['direction']=='input'}
  if module=='comparator':V=ps['VALUE'];W=ps['WIDTH'];return [{'a':a} for a in sorted({V,V-1,(V+1)%2**W,V^(1<<(W-1)),0,2**W-1}|({V^(1<<32)} if W>33 else set()))] if W>8 else [{'a':a} for a in range(2**W)]
  if not w:return [{}]
  if sum(w.values())<=12:return [dict(zip(w,v)) for v in itertools.product(*[range(2**x) for x in w.values()])]

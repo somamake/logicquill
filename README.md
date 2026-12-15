@@ -1,4 +1,4 @@
-# RTL Playground v0.9.0 — draw.io Embed prototype
+# RTL Playground v0.9.1 — draw.io Embed prototype
 
 Python 3.9+ / browser. `sudo apt install iverilog` (simulation only), then `python3 server.py`, open http://127.0.0.1:8765. Default editor is hosted at https://embed.diagrams.net/ and requires internet. Do not use confidential circuits with this default. For a separately installed local draw.io web server, pass `?editor=http%3A%2F%2Flocalhost%3A8080%2F` (local deployment and offline behavior not tested).
 
@@ -86,3 +86,9 @@ Decisions are recorded in `docs/v0.9-decisions.md` (items 1–3; 4–8 were drop
 - **comparator 0.1.1:** VALUE is a 64-bit parameter (it was a 32-bit integer, wrong for WIDTH > 31). Generated RTL writes parameter values ≥ 2^31 as sized literals.
 - **Component unit tests** (`tests/test_v090.py`, harness `tests/comptest.py`): every component in `components/` is run on Icarus for several configurations (e.g. WIDTH 1 / 4 / 64; comparator and constant with values above 32 bits) and compared with a small Python reference function: exhaustive vectors where the inputs total ≤ 12 bits, otherwise 300 seeded random vectors; sequential parts get 60 random steps including resets between clock edges. A new component without a test case fails the suite. Integration test: constant + adder + DFFE through draw.io export/import and a full simulation.
 - Verification status in component.json is still `not_run`; the unit tests are the evidence, but the status is not written automatically.
+
+## v0.9.1: Bit slices and concatenation
+- **`slice`** (palette 「ビット取り出し」): bits `[LSB+WIDTH-1:LSB]` of its input. Set `param_LSB` and `param_WIDTH` (output width); the input width is taken from the connected net. **`concat`** (palette 「ビット束ね（上が上位）」): `{hi, lo}`, the upper pin gives the upper bits; both input widths come from the connected nets. More inputs: chain concats.
+- Both are drawn small: a thick 10-wide bar with 10-long stubs (tips on the grid), the bit range (`[0]`, `[3:1]`) below the bar, no instance name or parameter line. Editing LSB/WIDTH is reflected by 図面を整える.
+- **Derived parameters (IR):** component.json `derived` maps a parameter to an input pin; `core.ir.resolve` fills it from the width of the net driving that pin (chains settle). A value set on the instance wins (a conflict is a width mismatch). Port widths may be sums (`HI_WIDTH+LO_WIDTH`, `core.ir.width_of`), and component.json `constraints` (e.g. `LSB+WIDTH<=IN_WIDTH`) are checked by validation along with port widths 1..64. The saved design is unchanged; generated RTL gets the derived values.
+- Tests: `tests/test_v091.py` (derivation, chains, constraints, symbols, bus marks, Icarus run of a counter's bits through slice/AND/concat); slice and concat are also in the per-component unit tests (`tests/test_v090.py`).

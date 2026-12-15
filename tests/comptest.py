@@ -3,12 +3,12 @@ what the RTL produced. The expected values come from small Python reference func
 (test oracles only; simulation always runs the real RTL)."""
 import subprocess,tempfile
 from pathlib import Path
-from core.ir import ROOT,library
+from core.ir import ROOT,library,width_of
 from adapters.rtl import literal
 
 def _widths(module,params):
  m=library()[module];ps={**m['parameters'],**params}
- return m,ps,{p['name']:(ps[p['width']] if isinstance(p['width'],str) else p['width']) for p in m['ports']}
+ return m,ps,{p['name']:width_of(p['width'],ps) for p in m['ports']}
 
 def _bench(module,params,body):
  m,ps,w=_widths(module,params);ins=[p['name'] for p in m['ports'] if p['direction']=='input'];outs=[p['name'] for p in m['ports'] if p['direction']=='output']
