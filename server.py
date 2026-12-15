@@ -2,6 +2,7 @@ from http.server import SimpleHTTPRequestHandler,ThreadingHTTPServer
 from pathlib import Path
 import argparse,json,os,urllib.parse
 from core.ir import ROOT,library,validate
+from core import projects
 from adapters import rtl,drawio,symbols
 from simulation.run import run
 DRAWIO_PREFIX='/drawio'
@@ -17,6 +18,7 @@ class Handler(SimpleHTTPRequestHandler):
  # Directory of a separately obtained draw.io webapp, served same-origin under /drawio/
  # so the RTL bridge plugin can be injected (undoable edits, module palette).
  drawio_dir=None
+ projects_dir=None  # where 保存 writes (--projects)
  def __init__(self,*a,**kw):super().__init__(*a,directory=str(ROOT/'frontend'),**kw)
  def translate_path(self,path):
   p=path.split('?',1)[0].split('#',1)[0]
@@ -28,8 +30,19 @@ class Handler(SimpleHTTPRequestHandler):
  def end_headers(self):self.send_header('Content-Security-Policy',CSP);super().end_headers()
  def send_json(self,data,status=200):
   b=json.dumps(data).encode();self.send_response(status);self.send_header('Content-Type','application/json');self.send_header('Content-Length',str(len(b)));self.end_headers();self.wfile.write(b)
+ # The API reads and writes files of the user: only pages served by this server may call it (no other web
+ # site through the browser: Origin; nor through a name that resolves to 127.0.0.1: Host).
+ def allowed(self):
+  host=self.headers.get('Host','');origin=self.headers.get('Origin')
+  if host.rsplit(':',1)[0] in ('127.0.0.1','localhost') and origin in (None,'http://'+host):return True
+  self.send_json({'error':'Forbidden'},403);return False
  def do_GET(self):
+  if not self.allowed():return
   if self.path=='/api/library':self.send_json(library())
+  elif self.path=='/api/projects':self.send_json({'dir':str(self.projects_dir),'projects':projects.listing(self.projects_dir)})
+  elif self.path.split('?')[0]=='/api/project':
+   try:self.send_json(projects.load(self.projects_dir,urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query).get('name',[''])[0]))
+   except Exception as e:self.send_json({'error':str(e)},400)
   elif self.path=='/api/custom-library':self.send_json({'text':drawio.custom_library()})
   elif self.path=='/api/library-entries':self.send_json(drawio.library_entries())
   elif self.path=='/api/examples':self.send_json(sorted(examples()))
@@ -42,18 +55,21 @@ class Handler(SimpleHTTPRequestHandler):
     self.send_json({'text':drawio.export(example_design(f)) if f.suffix=='.json' else f.read_text(),'scenario':json.loads(sc.read_text()) if sc.is_file() else None})
   else:super().do_GET()
  def do_POST(self):
+  if not self.allowed():return
   try:
-   b=json.loads(self.rfile.read(int(self.headers['Content-Length'])));d=b.get('design');actions={'/api/symbol':lambda:{'text':drawio.symbol_design(b['module'])},'/api/register-symbol':lambda:symbols.register(b['module'],b['text']),'/api/validate':lambda:{'errors':validate(d)[0]},'/api/rtl':lambda:{'text':rtl.generate(d)},'/api/export':lambda:{'text':drawio.export(d)},'/api/pages':lambda:drawio.pages(b['text']),'/api/file-modules':lambda:drawio.file_modules(b['text'],b['page']),'/api/insert':lambda:{'text':drawio.insert(b['text'],b['page'],b['module'])},'/api/clock-colors':lambda:drawio.color_clocks(b['text'],b['page']),'/api/tidy':lambda:drawio.tidy(b['text'],b['page'],b.get('routes')),'/api/check':lambda:drawio.check(b['text'],b['page'],b.get('routes')),'/api/sync':lambda:drawio.sync(b['text'],b['page'],b.get('auto',False)),'/api/import':lambda:drawio.load(b['text'],b.get('page')),'/api/simulate':lambda:run(d,b['scenario'])};self.send_json(actions[self.path]())
+   b=json.loads(self.rfile.read(int(self.headers['Content-Length'])));d=b.get('design');actions={'/api/symbol':lambda:{'text':drawio.symbol_design(b['module'])},'/api/register-symbol':lambda:symbols.register(b['module'],b['text']),'/api/validate':lambda:{'errors':validate(d)[0]},'/api/rtl':lambda:{'text':rtl.generate(d)},'/api/export':lambda:{'text':drawio.export(d)},'/api/project-save':lambda:projects.save(self.projects_dir,b['name'],drawio.set_top(b['text'],b.get('top')),b['scenario'],b.get('revision'),b.get('force',False)),'/api/set-top':lambda:{'text':drawio.set_top(b['text'],b.get('top'))},'/api/pages':lambda:drawio.pages(b['text']),'/api/file-modules':lambda:drawio.file_modules(b['text'],b['page']),'/api/insert':lambda:{'text':drawio.insert(b['text'],b['page'],b['module'])},'/api/clock-colors':lambda:drawio.color_clocks(b['text'],b['page']),'/api/tidy':lambda:drawio.tidy(b['text'],b['page'],b.get('routes')),'/api/check':lambda:drawio.check(b['text'],b['page'],b.get('routes')),'/api/sync':lambda:drawio.sync(b['text'],b['page'],b.get('auto',False)),'/api/import':lambda:drawio.load(b['text'],b.get('page')),'/api/simulate':lambda:run(d,b['scenario'])};self.send_json(actions[self.path]())
   except Exception as e:self.send_json({'error':str(e)},400)
 def main(argv=None):
  a=argparse.ArgumentParser(description='RTL Playground server')
  a.add_argument('--port',type=int,default=8765)
  a.add_argument('--drawio',metavar='DIR',default=os.environ.get('RTL_DRAWIO_DIR'),help='unpacked draw.io webapp (draw.war of https://github.com/jgraph/drawio/releases), served at /drawio/; required (or set RTL_DRAWIO_DIR)')
+ a.add_argument('--projects',metavar='DIR',default=os.environ.get('RTL_PROJECTS_DIR') or '~/rtl-projects',help='folder for saved projects (default: ~/rtl-projects, or RTL_PROJECTS_DIR); created at the first save')
  o=a.parse_args(argv)
  if not o.drawio:a.error('--drawio DIR (or RTL_DRAWIO_DIR) is required: the unpacked draw.war of https://github.com/jgraph/drawio/releases')
  d=Path(o.drawio).expanduser().resolve()
  if not (d/'index.html').is_file():a.error(f'--drawio must contain index.html of the draw.io webapp: {d}')
- Handler.drawio_dir=d
- print(f'Open http://127.0.0.1:{o.port}  (draw.io: {d})',flush=True)
+ Handler.drawio_dir=d;Handler.projects_dir=Path(o.projects).expanduser().resolve()
+ if Handler.projects_dir.exists() and not Handler.projects_dir.is_dir():a.error(f'--projects is not a folder: {Handler.projects_dir}')
+ print(f'Open http://127.0.0.1:{o.port}  (draw.io: {d}, projects: {Handler.projects_dir})',flush=True)
  ThreadingHTTPServer(('127.0.0.1',o.port),Handler).serve_forever()
 if __name__=='__main__':main()

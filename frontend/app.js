@@ -1,4 +1,4 @@
-// RTL Playground v1.0.1 front end. draw.io (iframe) is the editor; this page only adds the RTL commands
+// RTL Playground v1.0.2 front end. draw.io (iframe) is the editor; this page only adds the RTL commands
 // around it. Parts are placed from draw.io's own "RTL 部品" palette, registered with the embed "configure" action.
 const $=id=>document.getElementById(id), frame=$('editor');
 let xml='',ready=false,symbolModule=null,circuitXML='',lastVcd=null,lastRTL=null,paletteEntries=[],lib={};
@@ -20,9 +20,10 @@ function paletteConfig(){return {libraries:[{title:{main:'RTL'},entries:[{id:'rt
  // Schematic wires: orthogonal, no arrowheads (ANSI); applies to wires the user draws.
  defaultEdgeStyle:{edgeStyle:'orthogonalEdgeStyle',rounded:'0',endArrow:'none',html:'0'}}}
 
-function load(s){xml=s;refreshPages();if(ready)post({action:'load',xml,autosave:1})}
+// fresh: another document (its recorded target page is selected, and it counts as saved); else the page is kept.
+function load(s,fresh=false){xml=s;if(fresh){freshPages=true;saved=null}refreshPages();if(ready){awaitLoad=fresh;post({action:'load',xml,autosave:1})}}
 // A sample brings its own simulation scenario (examples/scenarios/<name>.json) into the シナリオ tab.
-async function sample(){const r=await api('example-file?name='+encodeURIComponent($('example').value||'demo'));load(r.text);if(r.scenario)$('scenario').value=JSON.stringify(r.scenario)}
+async function sample(){const r=await api('example-file?name='+encodeURIComponent($('example').value||'demo'));if(r.scenario)$('scenario').value=JSON.stringify(r.scenario);suggested=$('example').value||'design';setProject(null);load(r.text,true)}
 api('examples').then(names=>{for(const n of names)$('example').append(el('option',{value:n,text:n}));$('example').value='demo'}).catch(()=>{});
 
 // --- draw.io bridge -----------------------------------------------------------------------
@@ -34,7 +35,7 @@ function injectPlugin(){const failed=()=>{status('エラー');message('draw.io �
  const s=frame.contentDocument.createElement('script');s.src=new URL('drawio-plugin.js',location.href).href;s.onerror=()=>{clearTimeout(pluginTimer);failed()};frame.contentDocument.head.appendChild(s)}
 function call(op,args={}){return new Promise((resolve,reject)=>{const id=++seq,timer=setTimeout(()=>{pending.delete(id);reject(Error('draw.io plugin timeout: '+op))},15000);pending.set(id,{resolve,reject,timer});frame.contentWindow.postMessage({rtl:{...args,id,op}},location.origin)})}
 function onBridge(m){
- if(m.event==='ready'){clearTimeout(pluginTimer);ready=true;message(null);post({action:'load',xml,autosave:1});status('draw.io 準備完了');if(xml)refreshPages();return}
+ if(m.event==='ready'){clearTimeout(pluginTimer);ready=awaitLoad=true;if(!startError)message(null);post({action:'load',xml,autosave:1});status('draw.io 準備完了');if(xml)refreshPages();return}
  const p=pending.get(m.id);if(!p)return;pending.delete(m.id);clearTimeout(p.timer);m.ok?p.resolve(m.result):p.reject(Error(m.error))}
 window.addEventListener('message',e=>{
  if(e.source!==frame.contentWindow||e.origin!==location.origin)return;
@@ -42,7 +43,8 @@ window.addEventListener('message',e=>{
  if(m.rtl){onBridge(m.rtl);return}
  if(m.event==='configure')post({action:'configure',config:paletteConfig()});
  if(m.event==='init')injectPlugin();
- if(['save','autosave'].includes(m.event)&&typeof m.xml==='string'){xml=m.xml;refreshPages();status('編集内容同期済み');scheduleCheck()}});
+ if(m.event==='load'&&awaitLoad){awaitLoad=false;markLoaded()}
+ if(['save','autosave'].includes(m.event)&&typeof m.xml==='string'){xml=m.xml;refreshPages();status('編集内容同期済み');scheduleCheck();showDirty();if(m.event==='save')saveProject().catch(saveFailed)}});
 
 // Connectivity view of the IR (layout coordinates excluded) used to confirm an applied edit.
 async function logicalIR(text){const d=await api('import',{text,page:page()});for(const o of [...d.ports,...d.instances]){delete o.x;delete o.y}return JSON.stringify(d)}
@@ -54,18 +56,65 @@ async function applyEditNow(compute,opts){
  if(!ready||symbolModule)throw Error('エディタの準備ができていません');
  const {xml:base}=await call('getXml');
  const next=await compute(base);if(next==null)return false;
- const r=await call('apply',{base,next,merge:!!opts.merge});if(!r.changed)return false;xml=r.xml;refreshPages();
+ const r=await call('apply',{base,next,merge:!!opts.merge});if(!r.changed)return false;xml=r.xml;refreshPages();showDirty();
  if(await logicalIR(xml)!==await logicalIR(next))message('警告: 適用後の論理接続がサーバー結果と一致しません（同時編集の可能性）');
  return true}
 
 function page(){return Number($('page').value||0)}
 // Wire paths as draw.io drew them, used to place junction dots; null if the page is not displayed (select: show it).
 async function routes(select){return ready?(await call('routes',{page:page(),select})).routes:null}
-// The selected page is kept by page id (a renamed page stays selected), else by name.
-async function refreshPages(){const snapshot=xml;try{const ps=await api('pages',{text:snapshot});if(snapshot!==xml)return;const sel=$('page').selectedOptions[0],oldId=sel?.dataset.id,old=sel?.textContent;
- $('page').replaceChildren(...ps.map(p=>el('option',{value:p.index,text:p.name,'data-id':p.id||''})));const match=ps.find(p=>oldId&&p.id===oldId)||ps.find(p=>p.name===old)||ps.find(p=>p.name==='RTL')||ps[0];if(match)$('page').value=match.index;await renderModules(snapshot)}catch(e){status(e.message)}}
-$('page').onchange=()=>{renderModules(xml).catch(()=>{});scheduleCheck()};
+// The selected page is kept by page id (a renamed page stays selected), else by name. A newly opened document:
+// the page recorded in the file (rtl_top), else "RTL", else the first.
+let freshPages=true;
+async function refreshPages(){if(symbolModule)return;const snapshot=xml;try{const ps=await api('pages',{text:snapshot});if(snapshot!==xml)return;const sel=$('page').selectedOptions[0],oldId=sel?.dataset.id,old=sel?.textContent;
+ $('page').replaceChildren(...ps.map(p=>el('option',{value:p.index,text:p.name,'data-id':p.id||''})));const match=(freshPages?ps.find(p=>p.top):ps.find(p=>oldId&&p.id===oldId)||ps.find(p=>p.name===old))||ps.find(p=>p.name==='RTL')||ps[0];freshPages=false;if(match)$('page').value=match.index;await renderModules(snapshot)}catch(e){status(e.message)}}
+$('page').onchange=()=>{showDirty();renderModules(xml).catch(()=>{});scheduleCheck()};
 async function design(){if(symbolModule)throw Error('回路に戻ってから実行してください');if(!ready)throw Error('エディタの準備ができていません');return api('import',{text:xml,page:page()})}
+
+// --- project: saving, opening, unsaved changes ----------------------------------------------
+// A project is <name>.drawio + <name>.scenario.json in the server's project folder (--projects).
+// saved: what is on disk (or was opened): {doc, scenario, top}; null while a document is loading.
+let project=null,saved=null,awaitLoad=false,startError=false,suggested='design';
+const topId=()=>$('page').selectedOptions[0]?.dataset.id||null;
+// A document without what draw.io changes by merely showing a page: scroll position, attribute order, page defaults, x/y = 0, cells listed by parent.
+const PAGE_DEFAULTS={grid:'1',gridSize:'10',guides:'1',tooltips:'1',connect:'1',arrows:'1',fold:'1',page:'1',pageScale:'1',pageWidth:'850',pageHeight:'1100',math:'0',shadow:'0'};
+function canonical(text){const walk=n=>{if(n.nodeType!==1)return n.nodeValue.trim();const a={};for(const {name,value} of n.attributes)a[name]=value;
+  if(n.tagName==='mxfile')for(const k in a)delete a[k];if(n.tagName==='diagram')delete a.rtl_top;
+  if(n.tagName==='mxGeometry'||n.tagName==='mxPoint')for(const k of ['x','y'])if(Number(a[k])===0)delete a[k];
+  if(n.tagName==='mxGraphModel'){delete a.dx;delete a.dy;for(const k in PAGE_DEFAULTS)if(a[k]===PAGE_DEFAULTS[k])delete a[k]}
+  let kids=[...n.childNodes];
+  // Cells are grouped by parent; the order of siblings (stacking) counts.
+  if(n.tagName==='root'){const parent=c=>(c.tagName==='mxCell'?c:c.querySelector('mxCell'))?.getAttribute('parent')||'';kids=kids.filter(c=>c.nodeType===1).map(c=>[parent(c),c]).sort((x,y)=>x[0]<y[0]?-1:x[0]>y[0]?1:0).map(x=>x[1])}
+  return [n.tagName,Object.entries(a).sort((x,y)=>x[0]<y[0]?-1:1),kids.map(walk).filter(c=>c!=='')]};
+ return JSON.stringify(walk(new DOMParser().parseFromString(text,'text/xml').documentElement))}
+function dirty(){return !!saved&&($('scenario').value!==saved.scenario||topId()!==saved.top||canonical(symbolModule?circuitXML:xml)!==saved.doc)}
+function showDirty(){if(symbolModule)return;const d=dirty(),name=project?.name||'（無題）';$('project').textContent=name;$('project').classList.toggle('dirty',d);$('project').title=(project?.path||'まだ保存されていません')+(d?'\n未保存の変更があります':'');document.title=(d?'● ':'')+name+' - RTL Playground'}
+async function markLoaded(){const r=await call('getXml');xml=r.xml;await refreshPages();saved={doc:canonical(r.xml),scenario:$('scenario').value,top:topId()};showDirty()}
+function setProject(p){project=p;const u=new URL(location.href);p?u.searchParams.set('project',p.name):u.searchParams.delete('project');history.replaceState(null,'',u)}
+function discardOk(){return !dirty()||confirm('保存していない変更があります。破棄してよいですか？')}
+addEventListener('beforeunload',e=>{if(dirty())e.preventDefault()});
+$('scenario').addEventListener('input',showDirty);
+
+function saveFailed(e){status('保存できませんでした');message('保存できませんでした: '+e.message)}
+let saveChain=Promise.resolve();
+function saveProject(name){const r=saveChain.then(()=>saveNow(name));saveChain=r.catch(()=>{});return r}
+async function saveNow(name){
+ if(symbolModule)throw Error('部品形状の編集中です。「形状を登録」か「回路に戻る」の後に保存してください');
+ if(!ready||!saved)throw Error('エディタの準備ができていません');
+ name=name||project?.name;if(!name){openSaveDialog();return}
+ const {xml:text}=await call('getXml'),scenario=$('scenario').value,top=topId(),body={name,text,scenario,top,revision:project?.name===name?project.revision:null};
+ let r=await api('project-save',body);
+ if(r.conflict){if(!confirm(r.new?`「${name}」は既にあります。上書きしますか？`:`「${name}」のファイルは、開いた後にほかで変更されています。上書きしますか？\n（キャンセルして「開く」で読み直すこともできます）`)){status('保存を中止しました');return}r=await api('project-save',{...body,force:true})}
+ setProject({name,revision:r.revision,path:r.path});saved={doc:canonical(text),scenario:r.scenario_error?null:scenario,top};showDirty();
+ post({action:'status',message:'',modified:false});
+ if(r.scenario_error)message('図面は保存しましたが、入力シナリオは JSON が不正なため保存していません: '+r.scenario_error);
+ status('保存しました: '+name)}
+async function openSaveDialog(){$('projectName').value=project?.name||suggested;await folder('saveDialog');if(!$('saveDialog').open)$('saveDialog').showModal();$('projectName').select()}
+async function folder(id){const r=await api('projects');$(id).querySelector('[data-dir]').textContent=r.dir;return r.projects}
+$('saveForm').onsubmit=e=>{e.preventDefault();$('saveDialog').close();message(null);saveProject($('projectName').value.trim()).catch(saveFailed)};
+for(const b of document.querySelectorAll('dialog [data-close]'))b.onclick=()=>b.closest('dialog').close();
+async function openProject(name){const r=await api('project?name='+encodeURIComponent(name));await api('pages',{text:r.text});if(r.scenario!==null)$('scenario').value=r.scenario;setProject({name,revision:r.revision,path:r.path});load(r.text,true);status('開きました: '+name)}
+addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&!e.shiftKey&&!e.altKey&&e.key.toLowerCase()==='s'){e.preventDefault();if(!document.querySelector('dialog[open]'))$('save').click()}});
 
 // --- tabs and splitter --------------------------------------------------------------------
 function tab(name){for(const b of document.querySelectorAll('[role=tab]'))b.setAttribute('aria-selected',String(b.dataset.tab===name));for(const p of document.querySelectorAll('[data-panel]'))p.hidden=p.dataset.panel!==name;if(name==='wave')drawWave()}
@@ -114,10 +163,16 @@ let checkTimer=null;
 function scheduleCheck(){clearTimeout(checkTimer);checkTimer=setTimeout(()=>{if(!symbolModule&&xml)runCheck().catch(()=>{})},800)}
 
 // --- commands ----------------------------------------------------------------------------
-bind('sample',()=>{if(symbolModule)throw Error('回路に戻ってください');return sample()});
-bind('open',()=>{if(symbolModule)throw Error('回路に戻ってください');$('file').click()});
-$('file').onchange=async()=>{if($('file').files[0])load(await $('file').files[0].text())};
-bind('save',()=>download('design.drawio',xml));
+bind('sample',()=>{if(symbolModule)throw Error('回路に戻ってください');if(discardOk())return sample()});
+bind('open',async()=>{if(symbolModule)throw Error('回路に戻ってください');const ps=await folder('openDialog');
+ $('projects').replaceChildren(...(ps.length?ps.map(p=>{const b=el('button',{'data-project':p.name},el('span',{text:p.name}),el('span',{class:'muted small',text:new Date(p.modified*1000).toLocaleString('ja-JP')}));
+  b.onclick=async()=>{try{if(!discardOk())return;$('openDialog').close();await openProject(p.name)}catch(e){message(e.message)}};return el('li',{},b)}):[el('li',{class:'muted',text:'保存したプロジェクトはまだありません'})]));
+ $('openDialog').showModal()});
+$('openFile').onclick=()=>$('file').click();
+$('file').onchange=async()=>{const f=$('file').files[0];$('file').value='';if(!f||!discardOk())return;$('openDialog').close();try{const text=await f.text();await api('pages',{text});suggested=f.name.replace(/\.(drawio|xml)$/i,'');setProject(null);load(text,true)}catch(e){message('読み込めませんでした: '+e.message)}};
+bind('save',()=>saveProject());
+bind('saveAs',()=>openSaveDialog());
+$('downloadFile').onclick=async()=>{try{download(($('projectName').value.trim()||'design')+'.drawio',(await api('set-top',{text:xml,top:topId()})).text);$('saveDialog').close()}catch(e){message(e.message)}};
 bind('lib',async()=>{download('rtl-library.xml',(await api('custom-library')).text);status('draw.io の ファイル → ライブラリを開く で読み込めます')});
 bind('check',async()=>{await design();const c=await runCheck();tab('check');status(c.errors.length?'Check: エラー '+c.errors.length:c.warnings.length?'Check: 警告 '+c.warnings.length:'Check: OK')});
 bind('rtl',async()=>{const r=await api('rtl',{design:await design()});lastRTL=r.text;$('rtlText').textContent=r.text;$('sv').disabled=false;tab('rtlview');status('RTL 生成完了')});
@@ -139,7 +194,7 @@ bind('run',async()=>{
  tab('wave');status('シミュレーション完了')});
 
 // --- symbol editing ----------------------------------------------------------------------
-function symbolMode(active){for(const id of ['sample','example','open','save','check','rtl','run','page','sync','tidy','lib'])$(id).disabled=active;
+function symbolMode(active){for(const id of ['sample','example','open','save','saveAs','check','rtl','run','page','sync','tidy','lib'])$(id).disabled=active;
  for(const b of $('parts').querySelectorAll('button'))b.disabled=active;for(const b of $('modules').querySelectorAll('button'))b.disabled=active;$('symbolBar').hidden=!active}
 async function editSymbol(m){if(!ready||symbolModule)throw Error('エディタの準備ができていません');const r=await api('symbol',{module:m});circuitXML=xml;symbolModule=m;$('symbolName').textContent=lib[m]?.label||m;symbolMode(true);load(r.text);status('部品形状編集中: '+m)}
 bind('saveSymbol',async()=>{if(!symbolModule)return;const r=await api('register-symbol',{module:symbolModule,text:xml});
@@ -186,4 +241,6 @@ addEventListener('resize',()=>drawWave());
 // --- start-up ----------------------------------------------------------------------------
 // The palette entries must be known before draw.io asks for its configuration.
 api('library').then(l=>{lib=l;renderParts()}).catch(e=>message(e.message));
-Promise.all([sample(),api('library-entries').then(e=>{paletteEntries=e})]).then(()=>{frame.src=url.href}).catch(e=>message(e.message));
+// ?project=<name> (kept in the address bar) reopens the project after a reload.
+async function start(){const name=new URLSearchParams(location.search).get('project');if(name)try{return await openProject(name)}catch(e){startError=true;message(e.message)}return sample()}
+Promise.all([start(),api('library-entries').then(e=>{paletteEntries=e})]).then(()=>{frame.src=url.href}).catch(e=>message(e.message));

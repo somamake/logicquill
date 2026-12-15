@@ -113,8 +113,17 @@ def export(d):
 
 def pages(s):
  f=E.fromstring(s)
- if f.tag=='mxGraphModel':return [{'index':0,'name':'RTL','id':None}]
- return [{'index':i,'name':p.get('name','Page '+str(i+1)),'id':p.get('id')} for i,p in enumerate(f.findall('diagram'))]
+ if f.tag=='mxGraphModel':return [{'index':0,'name':'RTL','id':None,'top':False}]
+ return [{'index':i,'name':p.get('name','Page '+str(i+1)),'id':p.get('id'),'top':p.get('rtl_top')=='1'} for i,p in enumerate(f.findall('diagram'))]
+
+def set_top(s,page_id):
+ """Record the target page (対象ページ) in the file: rtl_top="1" on its <diagram> (draw.io keeps the attribute)."""
+ f=E.fromstring(s);ps=f.findall('diagram')
+ if page_id is None or page_id not in [p.get('id') for p in ps]:return s
+ for p in ps:
+  p.attrib.pop('rtl_top',None)
+  if p.get('id')==page_id:p.set('rtl_top','1')
+ return E.tostring(f,encoding='unicode')
 
 def page_root(p):
  r=p.find('mxGraphModel/root')
@@ -153,7 +162,7 @@ def file_modules(s,page):
 
 def page_index(f,page=None):
  ps=f.findall('diagram')
- if page is None:page=next((i for i,p in enumerate(ps) if p.get('name')=='RTL'),0)
+ if page is None:page=next((i for i,p in enumerate(ps) if p.get('rtl_top')=='1'),next((i for i,p in enumerate(ps) if p.get('name')=='RTL'),0))
  if not 0<=page<len(ps):raise ValueError('Select an RTL page')
  return page
 

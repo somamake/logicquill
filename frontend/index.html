@@ -3,21 +3,23 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>RTL Playground v1.0.1</title>
+<title>RTL Playground v1.0.2</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header class="bar">
   <div class="brand">
     <svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><rect x="1" y="1" width="20" height="20" rx="5" fill="#0b5cad"/><path d="M5 15h3V7h3v8h3V7h3" stroke="#fff" stroke-width="1.6" fill="none"/></svg>
-    <strong>RTL Playground</strong><span class="muted small">v1.0.1</span>
+    <strong>RTL Playground</strong><span class="muted small">v1.0.2</span>
   </div>
   <div class="seg">
     <button id="open">開く</button>
-    <button id="save">保存</button>
+    <button id="save" title="Ctrl+S、draw.io の Save でも保存できます">保存</button>
+    <button id="saveAs">別名で保存</button>
     <select id="example" aria-label="サンプルの選択"></select>
     <button id="sample">サンプルを開く</button>
   </div>
+  <span id="project" class="project"></span>
   <label class="field">対象ページ <select id="page"></select></label>
   <div class="spacer"></div>
   <span id="status" class="status">起動中</span>
@@ -105,6 +107,21 @@
     </section>
   </main>
 </div>
+<dialog id="openDialog">
+  <h2>プロジェクトを開く</h2>
+  <p class="hint mono" data-dir></p>
+  <ul id="projects" class="projects"></ul>
+  <div class="actions"><button id="openFile" class="btn">ほかの .drawio ファイルを読み込む…</button><div class="spacer"></div><button class="btn" data-close>閉じる</button></div>
+</dialog>
+<dialog id="saveDialog">
+  <form id="saveForm">
+    <h2>名前を付けて保存</h2>
+    <p class="hint mono" data-dir></p>
+    <input id="projectName" aria-label="プロジェクト名" autocomplete="off" required>
+    <p class="hint">図面（.drawio）と入力シナリオ（.scenario.json）を同じ名前で保存します。</p>
+    <div class="actions"><button type="button" id="downloadFile" class="btn">.drawio をダウンロード</button><div class="spacer"></div><button type="button" class="btn" data-close>キャンセル</button><button class="btn primary">保存</button></div>
+  </form>
+</dialog>
 <div id="dragShield" class="shield" hidden></div>
 <script src="app.js"></script>
 </body>
