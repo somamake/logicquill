@@ -1,4 +1,4 @@
-# RTL Playground v0.9.1 — draw.io Embed prototype
+# RTL Playground v0.9.2 — draw.io Embed prototype
 
 Python 3.9+ / browser. `sudo apt install iverilog` (simulation only), then `python3 server.py`, open http://127.0.0.1:8765. Default editor is hosted at https://embed.diagrams.net/ and requires internet. Do not use confidential circuits with this default. For a separately installed local draw.io web server, pass `?editor=http%3A%2F%2Flocalhost%3A8080%2F` (local deployment and offline behavior not tested).
 
@@ -92,3 +92,8 @@ Decisions are recorded in `docs/v0.9-decisions.md` (items 1–3; 4–8 were drop
 - Both are drawn small: a thick 10-wide bar with 10-long stubs (tips on the grid), the bit range (`[0]`, `[3:1]`) below the bar, no instance name or parameter line. Editing LSB/WIDTH is reflected by 図面を整える.
 - **Derived parameters (IR):** component.json `derived` maps a parameter to an input pin; `core.ir.resolve` fills it from the width of the net driving that pin (chains settle). A value set on the instance wins (a conflict is a width mismatch). Port widths may be sums (`HI_WIDTH+LO_WIDTH`, `core.ir.width_of`), and component.json `constraints` (e.g. `LSB+WIDTH<=IN_WIDTH`) are checked by validation along with port widths 1..64. The saved design is unchanged; generated RTL gets the derived values.
 - Tests: `tests/test_v091.py` (derivation, chains, constraints, symbols, bus marks, Icarus run of a counter's bits through slice/AND/concat); slice and concat are also in the per-component unit tests (`tests/test_v090.py`).
+
+## v0.9.2: More samples
+- New samples (select next to サンプルを開く): `shift` (4-stage shift register), `lfsr` (4-bit XNOR LFSR, x^4+x^3+1, 15 states from reset value 0), `edge` (2-stage synchronizer and rising-edge pulse), `accumulator` (`acc <= clr ? 0 : acc + a`; add, mux, constant, 4-bit DFF), `bits` (4-bit counter; nibble halves swapped with slice/concat, `ge12 = q[3] & q[2]`).
+- A sample is a design (`examples/<name>.json`, laid out by export) or a drawing (`examples/<name>.drawio`, kept as drawn; used where feedback wires need waypoints so they do not cross blocks). `examples/scenarios/<name>.json` is its simulation scenario: opening a sample also fills the シナリオ tab. Endpoint `/api/example-file?name=` returns `{text, scenario}`; `/api/example?name=` still returns the design.
+- Tests: `tests/test_v092.py` — every sample loads, validates, has a scenario and survives the draw.io roundtrip; each sample is simulated on Icarus with its scenario and checked cycle by cycle against a Python model (a sample without a model fails the test).

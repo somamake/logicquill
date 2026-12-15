@@ -1,4 +1,4 @@
-// RTL Playground v0.9.1 front end. draw.io (iframe) is the editor; this page only adds the RTL commands
+// RTL Playground v0.9.2 front end. draw.io (iframe) is the editor; this page only adds the RTL commands
 // around it. Parts are placed from draw.io's own "RTL 部品" palette, registered with the embed "configure" action.
 const $=id=>document.getElementById(id), frame=$('editor');
 let xml='',ready=false,url=null,symbolModule=null,circuitXML='',lastVcd=null,lastRTL=null,paletteEntries=[],lib={};
@@ -23,7 +23,8 @@ function paletteConfig(){return {libraries:[{title:{main:'RTL'},entries:[{id:'rt
  defaultEdgeStyle:{edgeStyle:'orthogonalEdgeStyle',rounded:'0',endArrow:'none',html:'0'}}}
 
 function load(s){xml=s;refreshPages();if(ready)post({action:'load',xml,autosave:1})}
-async function sample(){load((await api('export',{design:await api('example?name='+encodeURIComponent($('example').value||'demo'))})).text)}
+// A sample brings its own simulation scenario (examples/scenarios/<name>.json) into the シナリオ tab.
+async function sample(){const r=await api('example-file?name='+encodeURIComponent($('example').value||'demo'));load(r.text);if(r.scenario)$('scenario').value=JSON.stringify(r.scenario)}
 api('examples').then(names=>{for(const n of names)$('example').append(el('option',{value:n,text:n}));$('example').value='demo'}).catch(()=>{});
 
 // --- draw.io bridge -----------------------------------------------------------------------

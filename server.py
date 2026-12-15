@@ -5,6 +5,11 @@ from core.ir import ROOT,library,validate
 from adapters import rtl,drawio,symbols
 from simulation.run import run
 DRAWIO_PREFIX='/drawio'
+def examples():
+ """Samples in examples/: a design (.json, laid out by export) or a drawing (.drawio, kept as drawn, e.g.
+ with waypoints on feedback wires). examples/scenarios/<name>.json is the matching simulation scenario."""
+ return {p.stem:p for p in sorted((ROOT/'examples').glob('*.drawio'))+sorted((ROOT/'examples').glob('*.json'))}
+def example_design(f):return json.loads(f.read_text()) if f.suffix=='.json' else drawio.load(f.read_text())
 class Handler(SimpleHTTPRequestHandler):
  # Optional directory of a separately obtained draw.io webapp, served same-origin under /drawio/
  # so the RTL bridge plugin can be injected (required for undoable edits).
@@ -24,11 +29,14 @@ class Handler(SimpleHTTPRequestHandler):
   elif self.path=='/api/config':self.send_json({'drawio':DRAWIO_PREFIX+'/' if self.drawio_dir else None})
   elif self.path=='/api/custom-library':self.send_json({'text':drawio.custom_library()})
   elif self.path=='/api/library-entries':self.send_json(drawio.library_entries())
-  elif self.path=='/api/examples':self.send_json(sorted(p.stem for p in (ROOT/'examples').glob('*.json')))
-  elif self.path.split('?')[0]=='/api/example':
-   name=urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query).get('name',['demo'])[0]
-   if name not in {p.stem for p in (ROOT/'examples').glob('*.json')}:self.send_json({'error':'Unknown example'},404)
-   else:self.send_json(json.loads((ROOT/'examples'/(name+'.json')).read_text()))
+  elif self.path=='/api/examples':self.send_json(sorted(examples()))
+  elif self.path.split('?')[0] in ('/api/example','/api/example-file'):
+   name=urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query).get('name',['demo'])[0];f=examples().get(name)
+   if f is None:self.send_json({'error':'Unknown example'},404)
+   elif self.path.split('?')[0]=='/api/example':self.send_json(example_design(f))
+   else:
+    sc=ROOT/'examples'/'scenarios'/(name+'.json')
+    self.send_json({'text':drawio.export(example_design(f)) if f.suffix=='.json' else f.read_text(),'scenario':json.loads(sc.read_text()) if sc.is_file() else None})
   else:super().do_GET()
  def do_POST(self):
   try:

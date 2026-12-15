@@ -228,6 +228,14 @@ try {
   check('junctions: undo removes dots and restores the wire end', await dots() === 0 && await frame.evaluate(() => /entryX=0.6/.test(__ui.editor.graph.model.getCell('edge_s0_1').style)));
   await act(frame, page, 'redo');
   check('junctions: redo restores them', await dots() === 5);
+  check('samples: ripple brings its scenario', JSON.parse(await page.inputValue('#scenario')).cycles === 20, await page.inputValue('#scenario'));
+
+  // A .drawio sample opens as drawn (feedback wire keeps its waypoints) with its own scenario.
+  await page.selectOption('#example', 'lfsr'); await page.evaluate(() => sample());
+  await frame.waitForFunction(() => __ui.editor.graph.model.getCell('c_next'), null, { timeout: 20000 }); await page.waitForTimeout(1000);
+  const loopPoints = await frame.evaluate(() => { const e = Object.values(__ui.editor.graph.model.cells).find(c => c.edge && c.target && c.target.id === 'u_reg.d'); return e && e.geometry.points ? e.geometry.points.length : 0; });
+  check('samples: lfsr feedback wire keeps its waypoints', loopPoints === 4, String(loopPoints));
+  check('samples: lfsr brings its scenario', JSON.parse(await page.inputValue('#scenario')).cycles === 20 && !('en' in JSON.parse(await page.inputValue('#scenario')).patterns), await page.inputValue('#scenario'));
   await page.selectOption('#example', 'demo');
 
   // Run Icarus: grouped waveform, no automatic download.

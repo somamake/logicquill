@@ -1,0 +1,118 @@
+{
+  "version": 1,
+  "ports": [
+    {
+      "name": "btn",
+      "direction": "input",
+      "width": 1,
+      "x": 20,
+      "y": 90
+    },
+    {
+      "name": "clk",
+      "direction": "input",
+      "width": 1,
+      "x": 20,
+      "y": 260,
+      "role": "clock"
+    },
+    {
+      "name": "rst_n",
+      "direction": "input",
+      "width": 1,
+      "x": 20,
+      "y": 300,
+      "role": "reset",
+      "active": "low"
+    },
+    {
+      "name": "rise",
+      "direction": "output",
+      "width": 1,
+      "x": 1020,
+      "y": 100
+    }
+  ],
+  "instances": [
+    {
+      "name": "u_s1",
+      "module": "dff",
+      "parameters": {},
+      "x": 200,
+      "y": 80
+    },
+    {
+      "name": "u_s2",
+      "module": "dff",
+      "parameters": {},
+      "x": 380,
+      "y": 80
+    },
+    {
+      "name": "u_prev",
+      "module": "dff",
+      "parameters": {},
+      "x": 560,
+      "y": 140
+    },
+    {
+      "name": "u_inv",
+      "module": "inv",
+      "parameters": {},
+      "x": 720,
+      "y": 140
+    },
+    {
+      "name": "u_and",
+      "module": "and2",
+      "parameters": {},
+      "x": 860,
+      "y": 90
+    }
+  ],
+  "nets": [
+    {
+      "name": "btn_net",
+      "driver": "top.btn",
+      "sinks": [
+        "u_s1.d"
+      ]
+    },
+    {
+      "name": "meta",
+      "driver": "u_s1.q",
+      "sinks": [
+        "u_s2.d"
+      ]
+    },
+    {
+      "name": "sync",
+      "driver": "u_s2.q",
+      "sinks": [
+        "u_prev.d",
+        "u_and.a"
+      ]
+    },
+    {
+      "name": "prev",
+      "driver": "u_prev.q",
+      "sinks": [
+        "u_inv.a"
+      ]
+    },
+    {
+      "name": "nprev",
+      "driver": "u_inv.y",
+      "sinks": [
+        "u_and.b"
+      ]
+    },
+    {
+      "name": "rise_net",
+      "driver": "u_and.y",
+      "sinks": [
+        "top.rise"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,103 @@
+{
+  "version": 1,
+  "ports": [
+    {
+      "name": "din",
+      "direction": "input",
+      "width": 1,
+      "x": 20,
+      "y": 90
+    },
+    {
+      "name": "clk",
+      "direction": "input",
+      "width": 1,
+      "x": 20,
+      "y": 200,
+      "role": "clock"
+    },
+    {
+      "name": "rst_n",
+      "direction": "input",
+      "width": 1,
+      "x": 20,
+      "y": 240,
+      "role": "reset",
+      "active": "low"
+    },
+    {
+      "name": "dout",
+      "direction": "output",
+      "width": 1,
+      "x": 940,
+      "y": 90
+    }
+  ],
+  "instances": [
+    {
+      "name": "u_ff0",
+      "module": "dff",
+      "parameters": {},
+      "x": 200,
+      "y": 80
+    },
+    {
+      "name": "u_ff1",
+      "module": "dff",
+      "parameters": {},
+      "x": 380,
+      "y": 80
+    },
+    {
+      "name": "u_ff2",
+      "module": "dff",
+      "parameters": {},
+      "x": 560,
+      "y": 80
+    },
+    {
+      "name": "u_ff3",
+      "module": "dff",
+      "parameters": {},
+      "x": 740,
+      "y": 80
+    }
+  ],
+  "nets": [
+    {
+      "name": "din_net",
+      "driver": "top.din",
+      "sinks": [
+        "u_ff0.d"
+      ]
+    },
+    {
+      "name": "q0",
+      "driver": "u_ff0.q",
+      "sinks": [
+        "u_ff1.d"
+      ]
+    },
+    {
+      "name": "q1",
+      "driver": "u_ff1.q",
+      "sinks": [
+        "u_ff2.d"
+      ]
+    },
+    {
+      "name": "q2",
+      "driver": "u_ff2.q",
+      "sinks": [
+        "u_ff3.d"
+      ]
+    },
+    {
+      "name": "q3",
+      "driver": "u_ff3.q",
+      "sinks": [
+        "top.dout"
+      ]
+    }
+  ]
+}

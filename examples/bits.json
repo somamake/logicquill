@@ -1,0 +1,167 @@
+{
+  "version": 1,
+  "ports": [
+    {
+      "name": "en",
+      "direction": "input",
+      "width": 1,
+      "x": 20,
+      "y": 90
+    },
+    {
+      "name": "clk",
+      "direction": "input",
+      "width": 1,
+      "x": 20,
+      "y": 260,
+      "role": "clock"
+    },
+    {
+      "name": "rst_n",
+      "direction": "input",
+      "width": 1,
+      "x": 20,
+      "y": 300,
+      "role": "reset",
+      "active": "low"
+    },
+    {
+      "name": "swap",
+      "direction": "output",
+      "width": 4,
+      "x": 760,
+      "y": 100
+    },
+    {
+      "name": "ge12",
+      "direction": "output",
+      "width": 1,
+      "x": 760,
+      "y": 200
+    }
+  ],
+  "instances": [
+    {
+      "name": "u_cnt",
+      "module": "counter",
+      "parameters": {
+        "WIDTH": 4
+      },
+      "x": 200,
+      "y": 80
+    },
+    {
+      "name": "s_lo",
+      "module": "slice",
+      "parameters": {
+        "LSB": 0,
+        "WIDTH": 2
+      },
+      "x": 400,
+      "y": 90
+    },
+    {
+      "name": "s_hi",
+      "module": "slice",
+      "parameters": {
+        "LSB": 2,
+        "WIDTH": 2
+      },
+      "x": 400,
+      "y": 130
+    },
+    {
+      "name": "s_b3",
+      "module": "slice",
+      "parameters": {
+        "LSB": 3
+      },
+      "x": 400,
+      "y": 190
+    },
+    {
+      "name": "s_b2",
+      "module": "slice",
+      "parameters": {
+        "LSB": 2
+      },
+      "x": 400,
+      "y": 230
+    },
+    {
+      "name": "c_swap",
+      "module": "concat",
+      "parameters": {},
+      "x": 560,
+      "y": 90
+    },
+    {
+      "name": "u_and",
+      "module": "and2",
+      "parameters": {},
+      "x": 540,
+      "y": 180
+    }
+  ],
+  "nets": [
+    {
+      "name": "en_net",
+      "driver": "top.en",
+      "sinks": [
+        "u_cnt.en"
+      ]
+    },
+    {
+      "name": "count",
+      "driver": "u_cnt.q",
+      "sinks": [
+        "s_lo.a",
+        "s_hi.a",
+        "s_b3.a",
+        "s_b2.a"
+      ]
+    },
+    {
+      "name": "lo",
+      "driver": "s_lo.y",
+      "sinks": [
+        "c_swap.hi"
+      ]
+    },
+    {
+      "name": "hi",
+      "driver": "s_hi.y",
+      "sinks": [
+        "c_swap.lo"
+      ]
+    },
+    {
+      "name": "swapped",
+      "driver": "c_swap.y",
+      "sinks": [
+        "top.swap"
+      ]
+    },
+    {
+      "name": "b3",
+      "driver": "s_b3.y",
+      "sinks": [
+        "u_and.a"
+      ]
+    },
+    {
+      "name": "b2",
+      "driver": "s_b2.y",
+      "sinks": [
+        "u_and.b"
+      ]
+    },
+    {
+      "name": "ge12_net",
+      "driver": "u_and.y",
+      "sinks": [
+        "top.ge12"
+      ]
+    }
+  ]
+}
