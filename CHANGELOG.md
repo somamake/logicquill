@@ -1,0 +1,134 @@
+# Changelog
+
+Development notes of each version, newest first. A section describes the state at that version; later ones may supersede it. For current usage see the [user guide](docs/usage-ja.md) (Japanese).
+
+## v1.0.2: Projects (save and resume)
+- **Project = two files** in the project folder (`--projects DIR` or `RTL_PROJECTS_DIR`, default `~/rtl-projects`, created at the first save): `<name>.drawio` and `<name>.scenario.json` (the シナリオ text as typed). 保存 overwrites, 別名で保存 asks for a name, 開く lists the folder (last saved first) or reads any other `.drawio` file. 保存 also works with Ctrl+S and with draw.io's own Save button / Ctrl+S. The save dialog can still download the drawing.
+- **Resume:** open the project from 開く. The address bar keeps `?project=<name>`, so a reload or a bookmark reopens it. The target page (対象ページ) is recorded in the drawing (`rtl_top="1"` on the `<diagram>`; draw.io keeps it) and is the default page of `drawio.load`.
+- **Unsaved changes** are marked `●` next to the project name and in the tab title; leaving the page or opening something else asks first. The comparison ignores what draw.io rewrites by merely showing a page (`canonical` in app.js).
+- **Nothing is lost silently:** files are replaced in one step (temporary file, fsync, rename). If a file was changed outside the tool since it was opened, or the name already exists, saving asks before overwriting. A scenario that is not valid JSON is not written and the previous file is kept; the drawing is saved.
+- **Access:** the API answers only to pages of this server (`Host` 127.0.0.1 / localhost, matching `Origin`), since it can now write files.
+- Not saved: waveforms, generated RTL (use their own save buttons). Registered part shapes stay in `components/<part>/symbol.xml`.
+- Tests: `tests/test_v102.py` (files, conflicts, failed write, names, target page, refused origins); the browser test covers saving by every route, reload, unsaved marks, warnings, conflicts, invalid scenario, opening, download and reading a file.
+
+## v1.0.1: Module palette, offline only
+- **Module palette:** the modules of the file are also shown as a draw.io palette 「このファイルのモジュール」 right below 「RTL 部品」 (click or drag; a native edit, one undo step). It follows page names, ports and 対象ページ (which is not listed itself), and disappears for a file without modules. `/api/file-modules` returns the palette entries; the plugin's `modules` op shows them. This uses draw.io's internal Sidebar functions: if a future draw.io changes them, only this palette is missing (no error is shown) and 置く still works. The browser test covers it, so run it after changing the draw.io version.
+- **Offline only:** `--drawio` (or `RTL_DRAWIO_DIR`) is required. Online draw.io, `?editor=`, the `merge` fallback, `/api/config` and the mode badge are gone. If the plugin cannot be loaded, an error is shown and editing commands stay locked.
+- **No external traffic:** every response carries a Content-Security-Policy that makes the browser refuse loading from or posting to other hosts (following a link to another site is still possible), and draw.io runs with `stealth=1`. draw.io functions that need an online service do not work, and images in a drawing that point to other sites are not shown.
+- Tests: `tests/test_v100.py` (palette entries give the same design as 置く), `tests/test_server.py` (draw.io required, policy header), browser test (palette placing by click and drag, undo, refresh, collapsed state, quiet failure, no external request, behavior without the plugin). The browser test also passed in a network namespace with only the loopback interface.
+
+## v1.0.0: Hierarchy (one draw.io page = one module)
+Decisions: `docs/v1.0-hierarchy-decisions.md` (including the draw.io spike results).
+- Every page with RTL ports or parts can be used as a module; the page name is the module name. The selected page (対象ページ) is the top; Check, RTL and simulation cover it and every module below it.
+- IR: `d['modules'] = {name: flat design}` (only the modules the top uses). A module is described to its users like a component (`core.ir.module_meta`: block symbol, pins = its top ports, roles and reset polarity kept, no parameters), so resolve, validate, implicit clock/reset and RTL generation treat both alike. Roundtrip `load(export(d)) == d` holds with modules; `export` writes one page per module.
+- Instances of a module store `rtl_page` (the page id) and a draw.io page link (`link="data:page/id,..."`): clicking the link opens the module's page, in plain draw.io too. A renamed page is followed (load uses the id; 図面を整える writes the new name, Check lists it as 要整理).
+- Placing: side panel 「このファイルのモジュール」 → 置く (one undo step), or the draw.io palette (v1.0.1).
+- When a module's ports change, Check reports 外観更新で反映 for its instances; 外観更新 adds/removes pins (wires of removed pins are deleted; Check then lists what is unconnected). Changes stay on the selected page only: a spike showed draw.io's undo restores only the current page of a multi-page patch.
+- Check errors: recursion (also through the top page), unknown module (deleted page), module names that are not identifiers, collide with a component or `top`/`tb`, duplicate page names, and errors inside a module (prefixed with the module name).
+- RTL: one `top.sv` with the used modules bottom-up, then `module top`. Waves: 「下位モジュールも表示」 shows signals inside module instances (`u_add.u_fa0.s`).
+- Not in v1.0: module parameters, custom module symbols, 「選択範囲をモジュール化」, modules from other files, clock-domain tracing across levels.
+- Sample `hier_adder`: top -> adder4 -> full_adder -> half_adder, and reg4 (clocked module with implicit clock/reset).
+- Tests: `tests/test_v100.py` (IR checks, pages, rename, placing, 外観更新 after port changes, Icarus with a module used twice); `hier_adder` is simulated on Icarus against a Python model (`tests/test_v092.py`); the browser test covers the module list, page link, 置く + undo and hierarchical waves.
+
+## v0.9.4: Wires to bottom stubs
+- Fix: a wire connected to a stub on the bottom edge (MUX select, reset R) ended beside the stub after 図面を整える. draw.io rotates the connection points of a `direction=south` shape ((x, y) is drawn at (1-y, x)), so the tip (0.5, 1) is now written as `points=[[1,0.5,0,0,0]]`; mirroring keeps it.
+- 図面を整える moves the point of existing drawings and re-attaches their wires (Check lists it as 要整理). The `lfsr` and `accumulator` samples were updated.
+- Tests: `tests/test_v094.py`; the browser test measures where draw.io draws the end of the MUX select wire.
+
+## v0.9.3: Reset values, decimal counters, comparison, reduction, subtraction
+- **Reset value:** `dff`, `dffe`, `sdff` take `INIT` (value loaded by reset; default 0, so existing drawings are unchanged). Checked: `0 <= INIT < 2**WIDTH`.
+- **Counter that returns to 0:** `counter` takes `MAX`, its last value (`MAX=9`: 0..9, a decimal counter; default 0 = full range). Palette entry 「10 進カウンタ」 (WIDTH 4, MAX 9). Checked: `MAX < 2**WIDTH`.
+- **`compare`** (palette 「比較 (A, B)」): unsigned `eq` / `lt` / `gt` of two inputs `a`, `b` (the existing `comparator` compares with a constant).
+- **`reduce_and` / `reduce_or` / `reduce_xor`** (「全ビット AND / OR / XOR（パリティ）」): one bus input, 1-bit output; drawn as a gate with a single input. The input width comes from the connected net (like `slice`).
+- **`sub`**: `d = a - b`, `bo` (borrow) = 1 when `a < b`.
+- component.json `constraints` may use powers (`INIT<2**WIDTH`). The parameter line under a block with a reset pin stays left of the pin and wraps (`WIDTH=4` / `INIT=10`); mirrored parts put it on the right.
+- Tests: `tests/test_v093.py` (ranges, defaults for old drawings, derived reduction width, symbols, palette, counter wrap and reset values on Icarus, an Icarus run using all new parts); every new part and configuration is in the per-component unit tests (`tests/test_v090.py`).
+
+## v0.9.2: More samples
+- New samples (select next to サンプルを開く): `shift` (4-stage shift register), `lfsr` (4-bit XNOR LFSR, x^4+x^3+1, 15 states from reset value 0), `edge` (2-stage synchronizer and rising-edge pulse), `accumulator` (`acc <= clr ? 0 : acc + a`; add, mux, constant, 4-bit DFF), `bits` (4-bit counter; nibble halves swapped with slice/concat, `ge12 = q[3] & q[2]`).
+- A sample is a design (`examples/<name>.json`, laid out by export) or a drawing (`examples/<name>.drawio`, kept as drawn; used where feedback wires need waypoints so they do not cross blocks). `examples/scenarios/<name>.json` is its simulation scenario: opening a sample also fills the シナリオ tab. Endpoint `/api/example-file?name=` returns `{text, scenario}`; `/api/example?name=` still returns the design.
+- Tests: `tests/test_v092.py` — every sample loads, validates, has a scenario and survives the draw.io roundtrip; each sample is simulated on Icarus with its scenario and checked cycle by cycle against a Python model (a sample without a model fails the test).
+
+## v0.9.1: Bit slices and concatenation
+- **`slice`** (palette 「ビット取り出し」): bits `[LSB+WIDTH-1:LSB]` of its input. Set `param_LSB` and `param_WIDTH` (output width); the input width is taken from the connected net. **`concat`** (palette 「ビット束ね（上が上位）」): `{hi, lo}`, the upper pin gives the upper bits; both input widths come from the connected nets. More inputs: chain concats.
+- Both are drawn small: a thick 10-wide bar with 10-long stubs (tips on the grid), the bit range (`[0]`, `[3:1]`) below the bar, no instance name or parameter line. Editing LSB/WIDTH is reflected by 図面を整える.
+- **Derived parameters (IR):** component.json `derived` maps a parameter to an input pin; `core.ir.resolve` fills it from the width of the net driving that pin (chains settle). A value set on the instance wins (a conflict is a width mismatch). Port widths may be sums (`HI_WIDTH+LO_WIDTH`, `core.ir.width_of`), and component.json `constraints` (e.g. `LSB+WIDTH<=IN_WIDTH`) are checked by validation along with port widths 1..64. The saved design is unchanged; generated RTL gets the derived values.
+- Tests: `tests/test_v091.py` (derivation, chains, constraints, symbols, bus marks, Icarus run of a counter's bits through slice/AND/concat); slice and concat are also in the per-component unit tests (`tests/test_v090.py`).
+
+## v0.9.0: Constants, more parts, component unit tests
+Decisions are recorded in `docs/v0.9-decisions.md` (items 1–3; 4–8 were dropped to keep the tool simple).
+- **Constants:** component `constant` (parameters WIDTH, VALUE; RTL `assign y = VALUE[WIDTH-1:0];`, VALUE is a 64-bit parameter). Drawn as a pentagon flag with the value in it (`1`, `0`, `8'hA5`). The palette has 「定数 0」 and 「定数 1」 (component.json `palette` gives entries with preset parameters). After editing VALUE/WIDTH, 図面を整える rewrites the value (Check reports it).
+- **New parts:** 3- and 4-input gates `and3` `or3` `nand3` `nor3` `and4` `or4` `nand4` `nor4`; `buffer` (triangle without bubble; `buf` is a Verilog keyword); `dffe` (DFF with enable, async reset); `sdff` (DFF with synchronous reset, pins labelled C1 / 1D / 1R); `add` (WIDTH-bit adder with carry out, qualifier Σ).
+- **comparator 0.1.1:** VALUE is a 64-bit parameter (it was a 32-bit integer, wrong for WIDTH > 31). Generated RTL writes parameter values ≥ 2^31 as sized literals.
+- **Component unit tests** (`tests/test_v090.py`, harness `tests/comptest.py`): every component in `components/` is run on Icarus for several configurations (e.g. WIDTH 1 / 4 / 64; comparator and constant with values above 32 bits) and compared with a small Python reference function: exhaustive vectors where the inputs total ≤ 12 bits, otherwise 300 seeded random vectors; sequential parts get 60 random steps including resets between clock edges. A new component without a test case fails the suite. Integration test: constant + adder + DFFE through draw.io export/import and a full simulation.
+- Verification status in component.json is still `not_run`; the unit tests are the evidence, but the status is not written automatically.
+
+## v0.8.1: Design data as plain attributes
+- `rtl_data` (a JSON copy of the IR entry) is no longer written. Top ports carry `rtl_name`, `rtl_direction` (`input`/`output`), `rtl_width` (and `rtl_role`, `rtl_active` as before); instances carry `rtl_instance`, `rtl_module`, `param_NAME`, `rtl_clock`, `rtl_reset`, `rtl_mirror`. All are editable with draw.io's Edit Data.
+- The 「RTL 部品」 palette has 入力ポート / 出力ポート entries (after the parts). A copy gets a unique name (`in` → `in_2`), written back by 図面を整える like instance names.
+- 図面を整える refreshes a port's label (`name[w-1:0]`) and its connection point after `rtl_name` / `rtl_width` / `rtl_direction` are edited.
+- Files with `rtl_data` still load (attributes win, `rtl_data` is the fallback); 図面を整える converts it to attributes (Check reports it as `要整理`).
+- Non-integer `rtl_width` / `param_NAME` values are reported by Check's validation instead of failing.
+
+## v0.8.0: ANSI schematic conventions
+Decisions are recorded in `docs/schematic-conventions.md`. Everything is stored in the .drawio file and drawn with draw.io's built-in shapes, so plain draw.io shows the same schematic.
+
+- **Pins are short stubs** (`shape=line`) with one fixed connection point at the tip (`points=[[..]]`); pin names (D, Q, EN, R, …) are written inside the body. A circle on a pin means inversion: active-low inputs (e.g. `rst_n`, from `rtl_active`/`active`/`_n`) get a bubble. Built-in symbol version `builtin-3`; 外観更新 migrates older diagrams (pin ids kept, wire ends re-attached to the new tips, IR unchanged, one undo step).
+- **Layout:** inputs left, outputs right; the clock is the bottom-most left pin with the dynamic-input triangle (▷) inside the body; resets (and the MUX select) on the bottom edge. Grid 10, pin pitch 20: pin tips are on the grid.
+- **Shapes:** AND/OR/XOR/NAND/NOR/XNOR use draw.io's electrical logic gate shape; NOT is a triangle with a bubble; MUX a trapezoid (inputs 0/1); others are rectangles with a qualifier (CTR, COMP). Instance name above the part (`%rtl_instance%` placeholder, resolved by draw.io from the part); parameters below it, only those that differ from the default plus the ones that define the function (`display_parameters`, e.g. COMP's `VALUE`). Presentation data lives in `component.json` (`symbol`, `qualifier`, `pin_labels`, `pin_sides`, `display_parameters`, `gate`).
+- **Mirroring:** `rtl_mirror=1` on a part (IR: `"mirror": true`, a layout hint like x/y) swaps left and right (the ripple example's feedback inverters point left). Check asks for 外観更新, which redraws it.
+- **Top ports** are pentagon flags pointing in the signal direction; buses show their range (`count[2:0]`).
+- **Wires:** no arrowheads (also the default for wires the user draws, set through the embed `configure` action); wire ends sit on pin tips (a wire dropped on the middle of a stub is re-attached by 図面を整える). Buses are thick with a slash and the bit width near the driver.
+- **Net names** are shown once, at the driver end just above the wire, as a label cell attached to the wire. A name typed on any wire of the net becomes the net name; 図面を整える moves it to the driver; different names on one net are reported by Check (the first is used). Automatically numbered nets (`net_N`) are not drawn.
+- **Junction dots** (図面を整える): placed where wires of one net meet in a T, computed from the routes draw.io actually draws (the bridge plugin's `routes` op). The pass that follows the re-routed wires is folded into the same undo step.
+- **New components** `and2`, `or2`, `xor2`, `nand2`, `nor2`, `xnor2` (parameter WIDTH, bitwise). Unit tests run each gate and `inv` on Icarus (exhaustive 1-bit truth table plus a 4-bit vector, `tests/test_v080.py`). Verification status in component.json is still `not_run`.
+- Registering a custom symbol warns about circle pins (inversion), pins without a fixed connection point and a clock without the triangle. A registered symbol's own size is used by 外観更新 (earlier versions kept the placed size).
+- Tests: `tests/test_v080.py`; the browser test now also covers wires drawn with the mouse (tips, no arrowhead), placeholder names, junction dots with undo/redo, and plain draw.io rendering of the new symbols.
+- Not done: VCC/GND symbols, unconnected-pin marks, off-page connectors; draw.io still routes wires through blocks.
+
+## v0.7.1: Palette placement, 図面を整える, new UI
+- **Parts are placed from draw.io's own palette.** The embed `configure` action registers an 「RTL 部品」 palette (one entry per component, generated from `components/`) in draw.io's left sidebar; drag or click to place. Placing is a native draw.io edit (one undo step). The outer 部品追加 panel is gone; the side panel lists the parts (ports, ▲ = clock, verification status) with a 形状 button for the symbol editor. The backend `/api/insert` remains. A newly registered symbol appears in the palette after a page reload; 外観更新 updates placed parts. ライブラリ downloads the same entries as a draw.io library file for plain draw.io.
+- **図面を整える** replaces クロック色分け: renames duplicate instance names (palette and copy/paste keep `rtl_instance`; the IR's unique name, e.g. `u_dff_2`, is written back), repaints clock pins/wires/ports and rebuilds domain labels, all as one undoable edit. Check lists what it would change as `要整理:` warnings.
+- **Domain-label identity fix:** labels are identified by their parent instance and `rtl_for_pin` (pin name), not by pin cell id, so copy/paste or palette placement no longer leaves stale labels. Older labels are rebuilt by 図面を整える.
+- **UI:** bottom panel with tabs 波形 / Check / RTL / シナリオ and a resizable splitter (drag or ↑/↓). Waveforms are grouped with IR knowledge (ports, internal nets; aliases of ports and component internals on request), buses in hex, time axis in ns, zoom, click cursor with values. Errors appear in a banner instead of the result pane. The clock-domain legend in the side panel updates after each autosave.
+- Simulation API returns `waves` (grouped), `timescale_ps` and `end` in addition to `signals`.
+- Browser test (`tests/browser/undo.test.mjs`) now covers palette placement (undo, earlier history, layout), duplicate names → Check → 図面を整える (one undo step, labels), sync, recolor from another page, waveform grouping/cursor, and plain draw.io rendering.
+- Not tested: live refresh of the RTL 部品 palette without reload; whether a user-hidden palette stays hidden.
+
+## v0.7.0: Implicit clock/reset and clock domains
+Principle: everything a designer needs to read is stored in the .drawio file and renders the same in plain draw.io (no view-only overlays). The tool never rewrites colors on its own; it writes them only on explicit commands.
+
+- **Clock pins are triangles** (IEC 60617 dynamic input), pointing into the block. Built-in symbol version is now `builtin-2`: 外観更新 migrates existing diagrams (undoable). Registering a custom symbol whose clock pin is not `shape=triangle` returns a warning.
+- **Implicit clock/reset:** an instance clock/reset pin that no wire drives connects to the top input port with `rtl_role=clock` / `rtl_role=reset`. Instance attributes `rtl_clock` / `rtl_reset` (Edit Data): `auto` (default; requires exactly one such port), a port name, or `none` (no implicit connection). Explicit wires always win (ripple counters wire the stage clock explicitly). Reset polarity (`rtl_active` on the port, `active` in component.json, else inferred from a `_n` suffix) must match. Resolution happens in the IR layer (`core.ir.resolve`); RTL generation and simulation use the resolved, fully explicit IR (`net.implicit` lists the implicit sinks).
+- **Domain labels in the file:** each implicitly connected clock/reset pin gets a small label cell (`rtl_kind=domain_tag`) naming its source port, so plain draw.io shows where it is connected.
+- **Clock domains** (`core.clocks`): a clock pin's domain is its net driver: a top port (primary) or an instance output (derived, e.g. a ripple stage; components are not looked into).
+- **クロック色分け:** paints clock pins, clock wires and clock ports by domain (Okabe-Ito palette; `rtl_domain_color` on a clock port overrides) and updates domain labels, as one undoable edit. Cells with `rtl_color=manual` are never touched. Inserted parts are placed already painted/labelled. Check reports stale colors/labels and derived clocks as warnings.
+- **Simulation defaults:** the clock is the `rtl_role=clock` port; reset ports without a pattern are asserted for the first cycle.
+- New component `inv` (not verified) and example `ripple` (select it next to サンプル). The demo now uses implicit clock/reset.
+- Known limits: draw.io's orthogonal routing does not avoid blocks (e.g. the ripple example's feedback wire passes through the inverter body); top ports could not be added from the GUI (fixed in v0.8.1); component unit tests were added in v0.9.0.
+
+## v0.6.2: Undo-preserving edits
+部品追加 and 外観更新 no longer reload the document.
+
+- **Undo:** obtain the draw.io webapp separately (e.g. unzip `draw.war` from https://github.com/jgraph/drawio/releases; tested with v32.8.3) and run `python3 server.py --drawio /path/to/drawio` (or set `RTL_DRAWIO_DIR`). draw.io is then served same-origin at `/drawio/`, and `frontend/drawio-plugin.js` is injected into it. Each edit is applied as draw.io's own page diff (server result vs. the document the server read) via `DrawioFile.patch(..., undoable=true)`: earlier undo history is kept, the edit is one undo/redo step, page/zoom/scroll and other pages are kept. Edits that change nothing add no undo step. If the RTL target page is not displayed, draw.io switches to it first; like clicking a page tab, that switch is its own undo step.
+- The former compatibility mode (online or cross-origin draw.io, `merge` action, not undoable) was removed in v1.0.1.
+- After applying, the logical IR (coordinates excluded) of the live document is compared with the server result; a mismatch is reported in the status bar.
+- `DrawioFile.patch` is a draw.io internal API (used by its realtime collaboration). Re-run the browser test after changing the draw.io version.
+- Still reload-based: opening files, サンプル, and the symbol editor (部品形状編集 / 回路に戻る).
+- Run Icarus does not download the VCD; VCD保存 does (browser-tested).
+
+Tests:
+- `python3 -m unittest discover -s tests -v` includes a real Icarus integration test (skipped without iverilog) and same-origin draw.io serving tests.
+- Browser acceptance test (Playwright, Chromium): `npm install --prefix tests/browser && npx --prefix tests/browser playwright install chromium`, then `RTL_DRAWIO_DIR=/path/to/drawio node tests/browser/undo.test.mjs` (also run by unittest when `RTL_DRAWIO_DIR` is set). It covers insert/sync undo/redo, history retention, geometry/waypoints/port IDs, IR equality, other pages, view state, and no VCD auto-download.
+- Not tested: concurrent user edits during a server round trip; Verilator.
+
+## v0.6.1
+- Select RTL target page in the outer toolbar (defaults to RTL or first page). Other pages are preserved; no hierarchy yet.
+- Select a module and press 部品追加 to insert into the selected page with unique name. (v0.6.1 reloaded XML and reset undo history; superseded by v0.6.2.) Native custom palette auto-registration is not implemented; XML library download remains available.
+- Edit Data supports rtl_instance, rtl_module, param_NAME (integer), symbol_sync and symbol_version. Legacy rtl_data remains fallback. Parameters not explicitly present can be added manually. Copy names are normalized in IR, not automatically rewritten on canvas.
+- 外観更新 updates custom symbols on the selected page except locked instances, preserving IDs, size and wire geometry. Manual only in GUI; auto mode is not wired. Generated decorations are replaced; arbitrary user decorations are not migrated. IR equality is checked before returning XML.
+- Run Icarus displays waveforms and keeps VCD in browser memory; VCD保存 explicitly downloads it. RTL生成 similarly previews, RTL保存 downloads. Temporary simulator files are cleaned by the backend.
+- Browser integration and actual Icarus execution not tested in this environment. Wait for autosave before actions. Reload-based edits may reset undo and active page (v0.6.1 only; see v0.6.2).
+
+## v0.6: Symbol editor
+Select an existing RTL component, click 部品形状編集, modify the body style/size in draw.io, wait for autosave, then click 形状登録. 回路に戻る restores the previous circuit. The server stores `components/<module>/symbol.xml`. Download the library again to use the new shape; existing placed instances are unchanged. Preserve original pin objects and their metadata; no wires or unrelated top-level decorations are accepted. Nested decorative cells are supported. MUX uses a trapezoid style; counter, comparator and DFF remain rectangular with distinct labels. Generic fallback is rectangular, with height based on port count. No RTL parsing or arbitrary new module registration yet. Browser integration and actual shape rendering are untested. Local editor option is inherited, not bundled or offline-verified. Autosave synchronization is asynchronous; wait for the sync status before registration or switching views.
