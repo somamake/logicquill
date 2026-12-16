@@ -1,4 +1,4 @@
-// RTL Playground v1.1.2 front end. draw.io (iframe) is the editor; this page only adds the RTL commands
+// LogicInk v1.1.3 front end. draw.io (iframe) is the editor; this page only adds the RTL commands
 // around it. Parts are placed from draw.io's own "RTL 部品" palette, registered with the embed "configure" action.
 const $=id=>document.getElementById(id), frame=$('editor');
 let project=null,xml='',ready=false,symbolModule=null,circuitXML='',lastVcd=null,lastRTL=null,paletteEntries=[],lib={};
@@ -17,7 +17,7 @@ function el(tag,attrs={},...kids){const n=document.createElement(tag);for(const 
 const url=new URL('/drawio/?'+new URLSearchParams({embed:'1',proto:'json',spin:'1',libraries:'1',configure:'1',saveAndExit:'0',noExitBtn:'1',stealth:'1'}),location.href);
 function post(o){frame.contentWindow.postMessage(JSON.stringify(o),location.origin)}
 // Answer to draw.io's "configure" event: the RTL parts become a normal draw.io palette.
-function paletteConfig(){return {libraries:[{title:{main:'RTL'},entries:[{id:'rtl',title:{main:'RTL 部品'},desc:{main:'RTL Playground の部品'},libs:[{title:{main:'RTL 部品'},expand:1,data:paletteEntries}]}]}],defaultLibraries:'general;rtl',
+function paletteConfig(){return {libraries:[{title:{main:'RTL'},entries:[{id:'rtl',title:{main:'RTL 部品'},desc:{main:'LogicInk の部品'},libs:[{title:{main:'RTL 部品'},expand:1,data:paletteEntries}]}]}],defaultLibraries:'general;rtl',
  // Schematic wires: orthogonal, no arrowheads (ANSI); applies to wires the user draws.
  defaultEdgeStyle:{edgeStyle:'orthogonalEdgeStyle',rounded:'0',endArrow:'none',html:'0'}}}
 
@@ -90,7 +90,7 @@ function canonical(text){const walk=n=>{if(n.nodeType!==1)return n.nodeValue.tri
   return [n.tagName,Object.entries(a).sort((x,y)=>x[0]<y[0]?-1:1),kids.map(walk).filter(c=>c!=='')]};
  return JSON.stringify(walk(new DOMParser().parseFromString(text,'text/xml').documentElement))}
 function dirty(){return !!saved&&($('scenario').value!==saved.scenario||topId()!==saved.top||canonical(symbolModule?circuitXML:xml)!==saved.doc)}
-function showDirty(){if(symbolModule)return;const d=dirty(),name=project?.name||'（無題）';$('project').textContent=name;$('project').classList.toggle('dirty',d);$('project').title=(project?.path||'まだ保存されていません')+(d?'\n未保存の変更があります':'');document.title=(d?'● ':'')+name+' - RTL Playground'}
+function showDirty(){if(symbolModule)return;const d=dirty(),name=project?.name||'（無題）';$('project').textContent=name;$('project').classList.toggle('dirty',d);$('project').title=(project?.path||'まだ保存されていません')+(d?'\n未保存の変更があります':'');document.title=(d?'● ':'')+name+' - LogicInk'}
 async function markLoaded(){const r=await call('getXml');xml=r.xml;await refreshPages();saved={doc:canonical(r.xml),scenario:$('scenario').value,top:topId()};showDirty()}
 function setProject(p){const moved=p?.name!==project?.name;project=p;if(moved)loadParts();const u=new URL(location.href);p?u.searchParams.set('project',p.name):u.searchParams.delete('project');history.replaceState(null,'',u)}
 function discardOk(){return !dirty()||confirm('保存していない変更があります。破棄してよいですか？')}

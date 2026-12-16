@@ -1,4 +1,6 @@
-# RTL Playground
+# LogicInk
+
+**Draw your RTL.** 回路図が RTL になる。
 
 Draw a digital circuit in [draw.io](https://github.com/jgraph/drawio), generate Verilog from it and simulate it with [Icarus Verilog](https://github.com/steveicarus/iverilog), all on your own machine and offline.
 

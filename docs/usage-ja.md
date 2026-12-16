@@ -1,6 +1,6 @@
-# RTL Playground 使い方
+# LogicInk 使い方
 
-RTL Playground は、draw.io で回路図を描き、そのまま Verilog（RTL）を生成して Icarus Verilog でシミュレーションするツールです。
+LogicInk は、draw.io で回路図を描き、そのまま Verilog（RTL）を生成して Icarus Verilog でシミュレーションするツールです。
 
 - 回路図は普通の draw.io ファイル（`.drawio`）として保存されます。部品の種類やパラメータもファイルに入るので、draw.io 単体で開いても同じ図が見えます。
 - シミュレーションには、`components/` にある実際の RTL を使います。

@@ -2,6 +2,9 @@
 
 Development notes of each version, newest first. A section describes the state at that version; later ones may supersede it. For current usage see the [user guide](docs/usage-ja.md) (Japanese).
 
+## v1.1.3: New name, LogicInk
+- The tool is now called **LogicInk** (before: RTL Playground). Only the displayed name changed: file formats, the project folder `~/rtl-projects` and the `RTL_...` environment variables are the same.
+
 ## v1.1.2: Edit Data lists the parameters
 - **Parameters are listed in Edit Data** (`param_VALUE`, `param_INIT`, `param_MAX`, `param_WIDTH`, ...) with their default values, for parts placed from the palettes and in the samples. Before, a row existed only after typing its name with "Add Property". Parameters that follow the connected wire (component.json `derived`, e.g. a slice's `IN_WIDTH`) are not listed: a value there would fix them.
 - **外観更新 adds the missing rows** to parts placed earlier, on the selected page (not to `symbol_sync=locked` parts). The design does not change.

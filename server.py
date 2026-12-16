@@ -88,7 +88,7 @@ class Handler(SimpleHTTPRequestHandler):
    self.send_json(out)
   except Exception as e:self.send_json({'error':str(e)},400)
 def main(argv=None):
- a=argparse.ArgumentParser(description='RTL Playground server')
+ a=argparse.ArgumentParser(description='LogicInk server')
  a.add_argument('--port',type=int,default=8765)
  a.add_argument('--drawio',metavar='DIR',default=os.environ.get('RTL_DRAWIO_DIR'),help='unpacked draw.io webapp (draw.war of https://github.com/jgraph/drawio/releases), served at /drawio/; required (or set RTL_DRAWIO_DIR)')
  a.add_argument('--projects',metavar='DIR',default=os.environ.get('RTL_PROJECTS_DIR') or '~/rtl-projects',help='folder for saved projects (default: ~/rtl-projects, or RTL_PROJECTS_DIR); created at the first save')
