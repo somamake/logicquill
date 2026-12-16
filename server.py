@@ -4,10 +4,11 @@ import argparse,json,os,urllib.parse
 import assist
 from core import ir
 from core.ir import ROOT,library,validate
-from core import parts,projects
+from core import files,parts
 from adapters import rtl,drawio,edit,symbols,verilog
 from simulation.run import run
 DRAWIO_PREFIX='/drawio'
+EXT={'drawing':files.DRAWING,'scenario':files.SCENARIO}
 # Everything is served from this machine; the browser is told to refuse any other host (draw.io has menu
 # items that use online services, and a drawing may contain image URLs).
 CSP="default-src 'self' 'unsafe-inline' 'unsafe-eval' data: blob:; form-action 'self'"
@@ -33,11 +34,29 @@ def project_parts(folder):
 def draft(folder,name):
  if folder is None or name not in ir.PROJECT.get()[1]:raise ValueError('部品がありません')
  return verilog.draft(folder/name)
+def open_drawing(roots,path):
+ """A drawing with the scenarios of its pages: {page id: {path, text, revision} | {path, error}}. Without any record
+ (v1.3.0 and before) the scenario is <drawing>.scenario.json, for the target page ('legacy')."""
+ r=files.load(roots,path,files.DRAWING);at=Path(r['path']).parent;out={};ps=drawio.pages(r['text'])
+ def one(p):
+  try:return files.load(roots,p,files.SCENARIO)
+  except (ValueError,OSError) as e:return {'path':os.path.normpath(p),'error':str(e)}
+ for p in ps:
+  if p['scenario'] and p['id']:out[p['id']]=one(at/p['scenario'])
+ old=Path(r['path']).with_suffix('.scenario.json')
+ return {**r,'scenarios':out,'legacy':one(old) if not out and old.is_file() else None}
+def save_drawing(roots,b):
+ """Scenario paths are recorded relative to the drawing, so that the folder can be moved."""
+ p=files.file(roots,b['path'],files.DRAWING);rel={k:Path(os.path.relpath(v,p.parent)).as_posix() for k,v in (b.get('scenarios') or {}).items()}
+ return files.save(roots,p,drawio.set_scenarios(drawio.set_top(b['text'],b.get('top')),rel),files.DRAWING,b.get('revision'),b.get('force',False))
 class Handler(SimpleHTTPRequestHandler):
  # Directory of a separately obtained draw.io webapp, served same-origin under /drawio/
  # so the RTL bridge plugin can be injected (undoable edits, module palette).
  drawio_dir=None
- projects_dir=None  # where 保存 writes (--projects)
+ projects_dir=None  # where the file dialog starts (--projects)
+ allow=()           # more folders that may be used (--allow)
+ @property
+ def roots(self):return [Path.home(),self.projects_dir,*self.allow]
  def __init__(self,*a,**kw):super().__init__(*a,directory=str(ROOT/'frontend'),**kw)
  def translate_path(self,path):
   p=path.split('?',1)[0].split('#',1)[0]
@@ -58,10 +77,6 @@ class Handler(SimpleHTTPRequestHandler):
  def do_GET(self):
   if not self.allowed():return
   if self.path=='/api/library':self.send_json(library())
-  elif self.path=='/api/projects':self.send_json({'dir':str(self.projects_dir),'projects':projects.listing(self.projects_dir)})
-  elif self.path.split('?')[0]=='/api/project':
-   try:self.send_json(projects.load(self.projects_dir,urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query).get('name',[''])[0]))
-   except Exception as e:self.send_json({'error':str(e)},400)
   elif self.path=='/api/custom-library':self.send_json({'text':drawio.custom_library()})
   elif self.path=='/api/library-entries':self.send_json(drawio.library_entries())
   elif self.path=='/api/examples':self.send_json(sorted(examples()))
@@ -77,12 +92,14 @@ class Handler(SimpleHTTPRequestHandler):
   if not self.allowed():return
   try:
    b=json.loads(self.rfile.read(int(self.headers['Content-Length'])));d=b.get('design')
-   # 'project': the saved drawing being edited; its project's parts are available to every action.
-   folder=projects.parts_dir(self.projects_dir,b['project']) if b.get('project') else None
-   actions={'/api/symbol':lambda:{'text':symbols.editable(drawio.symbol_design(b['module']))},'/api/register-symbol':lambda:symbols.register(b['module'],b['text']),'/api/validate':lambda:{'errors':validate(d)[0]},'/api/parts':lambda:project_parts(folder),'/api/part-draft':lambda:draft(folder,b['name']),'/api/rtl':lambda:generate(d),'/api/export':lambda:{'text':drawio.export(d)},'/api/project-save':lambda:projects.save(self.projects_dir,b['name'],drawio.set_top(b['text'],b.get('top')),b['scenario'],b.get('revision'),b.get('force',False)),'/api/set-top':lambda:{'text':drawio.set_top(b['text'],b.get('top'))},'/api/pages':lambda:drawio.pages(b['text']),'/api/file-modules':lambda:drawio.file_modules(b['text'],b['page']),'/api/insert':lambda:{'text':drawio.insert(b['text'],b['page'],b['module'])},'/api/clock-colors':lambda:drawio.color_clocks(b['text'],b['page']),'/api/tidy':lambda:drawio.tidy(b['text'],b['page'],b.get('routes')),'/api/check':lambda:assist.check(b['text'],b['page'],b.get('routes')),'/api/sync':lambda:drawio.sync(b['text'],b['page'],b.get('auto',False)),'/api/import':lambda:drawio.load(b['text'],b.get('page')),'/api/simulate':lambda:run(d,b["scenario"]),
+   # 'file': path of the saved drawing being edited; the parts next to it are available to every action.
+   folder=files.parts_dir(self.roots,b['file']) if b.get('file') else None
+   actions={'/api/symbol':lambda:{'text':symbols.editable(drawio.symbol_design(b['module']))},'/api/register-symbol':lambda:symbols.register(b['module'],b['text']),'/api/validate':lambda:{'errors':validate(d)[0]},'/api/parts':lambda:project_parts(folder),'/api/part-draft':lambda:draft(folder,b['name']),'/api/rtl':lambda:generate(d),'/api/export':lambda:{'text':drawio.export(d)},'/api/files':lambda:files.listing(self.roots,self.projects_dir if b.get('dir') is None else b['dir'],EXT[b['kind']]),'/api/file-path':lambda:{'path':files.join(self.roots,b['dir'],b['name'],EXT[b['kind']])},
+    '/api/open-drawing':lambda:open_drawing(self.roots,b['path']),'/api/save-drawing':lambda:save_drawing(self.roots,b),'/api/open-scenario':lambda:files.load(self.roots,b['path'],files.SCENARIO),'/api/save-scenario':lambda:files.save(self.roots,b['path'],b['text'],files.SCENARIO,b.get('revision'),b.get('force',False)),
+    '/api/set-top':lambda:{'text':drawio.set_top(b['text'],b.get('top'))},'/api/pages':lambda:drawio.pages(b['text']),'/api/file-modules':lambda:drawio.file_modules(b['text'],b['page']),'/api/insert':lambda:{'text':drawio.insert(b['text'],b['page'],b['module'])},'/api/clock-colors':lambda:drawio.color_clocks(b['text'],b['page']),'/api/tidy':lambda:drawio.tidy(b['text'],b['page'],b.get('routes')),'/api/check':lambda:assist.check(b['text'],b['page'],b.get('routes')),'/api/sync':lambda:drawio.sync(b['text'],b['page'],b.get('auto',False)),'/api/import':lambda:drawio.load(b['text'],b.get('page')),'/api/simulate':lambda:run(d,b["scenario"]),
     # The drawing open in the browser and proposals of an AI (assist.py; the command is logicink.py).
-    '/api/live':lambda:assist.LIVE.publish(b['session'],{k:b.get(k) for k in ('text','page','scenario','project')}) or {},'/api/live-wait':lambda:assist.LIVE.listen(b['session'],b.get('known')),
-    '/api/proposal-view':lambda:assist.view(b),'/api/proposal-dots':lambda:edit.dots(b['text'],b['page'],b['routes'],b['nets']),'/api/proposal-state':lambda:assist.LIVE.move(b['id'],b['state'],b.get('comment')),'/api/assist':lambda:assist.ask(b,self.projects_dir)}
+    '/api/live':lambda:assist.LIVE.publish(b['session'],{k:b.get(k) for k in ('text','page','scenario','scenarios','file')}) or {},'/api/live-wait':lambda:assist.LIVE.listen(b['session'],b.get('known')),
+    '/api/proposal-view':lambda:assist.view(b),'/api/proposal-dots':lambda:edit.dots(b['text'],b['page'],b['routes'],b['nets']),'/api/proposal-state':lambda:assist.LIVE.move(b['id'],b['state'],b.get('comment')),'/api/assist':lambda:assist.ask(b,self.roots)}
    with parts.use(folder):out=actions[self.path]()
    self.send_json(out)
   except Exception as e:self.send_json({'error':str(e)},400)
@@ -90,12 +107,14 @@ def main(argv=None):
  a=argparse.ArgumentParser(description='LogicInk server')
  a.add_argument('--port',type=int,default=8765)
  a.add_argument('--drawio',metavar='DIR',default=os.environ.get('RTL_DRAWIO_DIR'),help='unpacked draw.io webapp (draw.war of https://github.com/jgraph/drawio/releases), served at /drawio/; required (or set RTL_DRAWIO_DIR)')
- a.add_argument('--projects',metavar='DIR',default=os.environ.get('RTL_PROJECTS_DIR') or '~/rtl-projects',help='folder for saved projects (default: ~/rtl-projects, or RTL_PROJECTS_DIR); created at the first save')
+ a.add_argument('--projects',metavar='DIR',default=os.environ.get('RTL_PROJECTS_DIR') or '~/rtl-projects',help='folder where the file dialog starts (default: ~/rtl-projects, or RTL_PROJECTS_DIR)')
+ a.add_argument('--allow',metavar='DIR',action='append',default=[],help='another folder whose drawings and scenarios may be opened and saved, besides the home folder and --projects (can be repeated)')
  o=a.parse_args(argv)
  if not o.drawio:a.error('--drawio DIR (or RTL_DRAWIO_DIR) is required: the unpacked draw.war of https://github.com/jgraph/drawio/releases')
  d=Path(o.drawio).expanduser().resolve()
  if not (d/'index.html').is_file():a.error(f'--drawio must contain index.html of the draw.io webapp: {d}')
- Handler.drawio_dir=d;Handler.projects_dir=Path(o.projects).expanduser().resolve()
+ Handler.drawio_dir=d;Handler.projects_dir=Path(o.projects).expanduser().resolve();Handler.allow=[Path(p).expanduser().resolve() for p in o.allow]
+ if [p for p in Handler.allow if not p.is_dir()]:a.error('--allow: no such folder')
  if Handler.projects_dir.exists() and not Handler.projects_dir.is_dir():a.error(f'--projects is not a folder: {Handler.projects_dir}')
  print(f'Open http://127.0.0.1:{o.port}  (draw.io: {d}, projects: {Handler.projects_dir})',flush=True)
  ThreadingHTTPServer(('127.0.0.1',o.port),Handler).serve_forever()

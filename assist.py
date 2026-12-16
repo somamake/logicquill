@@ -4,7 +4,7 @@ accepts or rejects it there. Nothing here writes a file or calls an AI."""
 import hashlib,json
 from pathlib import Path
 from adapters import drawio,edit,verilog
-from core import parts,projects
+from core import files,parts
 from core.ir import library,part_dir
 from core.live import Live
 from simulation import expect
@@ -30,6 +30,10 @@ def scenario_of(text):
  try:v=json.loads(text)
  except (TypeError,ValueError) as e:return None,f'scenario is not valid JSON: {e}'
  return (v,None) if isinstance(v,dict) else (None,'scenario must be a JSON object')
+
+def scenario_for(doc,page):
+ """Scenario of a page of the live document: each page has its own."""
+ return doc['scenario'] if page==doc['page'] else (doc.get('scenarios') or {}).get(str(page),'{"cycles":16,"period":10,"patterns":{}}')
 
 def circuit(text,page):
  """The circuit of a page in the words of the operations, without coordinates."""
@@ -74,7 +78,7 @@ def outcome(text,page,scenario,p,routes=None):
  """Carry out proposal p on document text. (result of edit.apply, findings: Check and simulation)"""
  done=edit.apply(text,p['ops'],page,routes) if p['ops'] else {'text':text,'lines':[],'cells':[],'nets':[]}
  sc=json.dumps(p['scenario'],ensure_ascii=False) if p['scenario'] is not None else scenario
- if p['scenario'] is not None and scenario_of(scenario)[0]!=p['scenario']:done['lines']=[*done['lines'],'入力シナリオを変更']
+ if p['scenario'] is not None and scenario_of(scenario)[0]!=p['scenario']:done['lines']=[*done['lines'],'新しい入力シナリオ（保存するときに場所と名前を選びます）']
  c=check(done['text'],page);sim=simulate(done['text'],page,sc) if not c['errors'] else {'error':'not simulated: Check has errors'}
  return done,{'errors':c['errors'],'warnings':[w for w in c['warnings'] if not w.startswith('要整理')],'simulation':sim}
 
@@ -88,9 +92,9 @@ def view(b):
  p=LIVE.proposal(b['id'])
  if not p or p['state']!='shown':raise ValueError('この提案はもう有効ではありません')
  done,f=outcome(b['text'],b['page'],b['scenario'],p,b.get('routes'))
- return {**done,'scenario':None if p['scenario'] is None else json.dumps(p['scenario'],ensure_ascii=False),'brief':brief(f)}
+ return {**done,'scenario':None if p['scenario'] is None or p['scenario']==scenario_of(b['scenario'])[0] else json.dumps(p['scenario'],ensure_ascii=False),'brief':brief(f)}
 
-def ask(b,projects_dir):
+def ask(b,roots):
  """One request of logicink.py: {'do': ..., ...}."""
  do=b.get('do')
  if do=='wait':return LIVE.decided(b['id'],max(0,min(20,float(b.get('seconds',20)))))
@@ -98,10 +102,13 @@ def ask(b,projects_dir):
  if now is None:
   if do=='status':return {'open':False}
   raise ValueError('no drawing is open: ask the person to open LogicInk in the browser')
- d,q=now['doc'],now['proposal'];text,name=d['text'],d.get('project')
- with parts.use(projects.parts_dir(projects_dir,name) if name else None):
+ d,q=now['doc'],now['proposal'];text,name=d['text'],d.get('file')
+ folder=files.parts_dir(roots,name) if name else None
+ with parts.use(folder):
   ps=drawio.pages(text);state=q and {k:q[k] for k in ('id','state','comment','message')}
-  if do=='status':return {'open':True,'project':name,'page':ps[d['page']]['name'],'pages':[p['name'] for p in ps],'revision':hashlib.sha256((text+'\0'+d['scenario']).encode()).hexdigest()[:12],'proposal':state}
+  if do=='status':
+   # An AI writes own parts only into this folder; None: the drawing has not been saved yet.
+   return {'open':True,'file':name,'parts':str(folder) if folder else None,'page':ps[d['page']]['name'],'pages':[p['name'] for p in ps],'revision':hashlib.sha256((text+'\0'+d['scenario']).encode()).hexdigest()[:12],'proposal':state}
   if do=='parts':
    lib,_=edit.parts_for(text,d['page']);want=b.get('names') or []
    if [n for n in want if n not in lib]:raise ValueError('unknown part '+', '.join(n for n in want if n not in lib))
@@ -117,12 +124,12 @@ def ask(b,projects_dir):
   if do in ('read','check','sim'):
    page=page_of(text,b.get('page'),d['page'])
    if do=='check':c=check(text,page);return {'errors':c['errors'],'warnings':c['warnings'],'clock_domains':{k:v['pins'] for k,v in c['clock_domains'].items()},'implicit':c['implicit']}
-   if do=='sim':return simulate(text,page,d['scenario'])
-   sc,bad=scenario_of(d['scenario'])
-   return {'project':name,'page':ps[page]['name'],**circuit(text,page),'implicit':check(text,page)['implicit'],'scenario':sc if bad is None else {'error':bad},'proposal':state}
+   if do=='sim':return simulate(text,page,scenario_for(d,page))
+   sc,bad=scenario_of(scenario_for(d,page))
+   return {'file':name,'page':ps[page]['name'],**circuit(text,page),'implicit':check(text,page)['implicit'],'scenario':sc if bad is None else {'error':bad},'proposal':state}
   if do in ('try','propose'):
    p=given(b.get('proposal'));page=page_of(text,p['page'],d['page'])
-   done,f=outcome(text,page,d['scenario'],p);out={'changes':done['lines'],**f}
+   done,f=outcome(text,page,scenario_for(d,page),p);out={'changes':done['lines'],**f}
    if do=='try':return {**out,**circuit(done['text'],page)}
    # The page is named, so that the person may look at another one when the proposal arrives.
    return {'id':LIVE.propose(now['session'],{**p,'page':ps[page]['name'],'lines':done['lines'],'brief':brief(f)}),**out}

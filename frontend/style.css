@@ -7,8 +7,8 @@ button,select,input,textarea{font:inherit;color:inherit}
 button{cursor:pointer}
 button:disabled{cursor:default;opacity:.45}
 .muted{color:var(--muted)}.small{font-size:12px}.mono{font-family:var(--mono)}.spacer{flex:1}
-.seg select{max-width:104px}.bar .btn,.field,.project{white-space:nowrap;flex:none}.status{min-width:72px}
-.bar{height:52px;flex:none;display:flex;align-items:center;gap:10px;padding:0 16px;background:#fff;border-bottom:1px solid var(--line)}
+.seg select{max-width:104px}.bar .btn,.field,.project{white-space:nowrap;flex:none}.status{min-width:0;flex:0 1 auto}.bar .project{flex:0 1 auto;min-width:60px}.bar .field select{max-width:120px}
+.bar{height:52px;flex:none;display:flex;align-items:center;gap:8px;padding:0 12px;background:#fff;border-bottom:1px solid var(--line)}
 .brand{display:flex;align-items:center;gap:8px;margin-right:6px}.brand strong{font-size:14px}
 .seg{display:flex;gap:2px;padding:3px;background:#f0f2f5;border-radius:8px}
 .seg button,.seg select{height:30px;padding:0 8px;white-space:nowrap;border:0;background:transparent;border-radius:6px}
@@ -102,3 +102,4 @@ dialog .actions{display:flex;gap:8px;margin-top:12px}
 .proposal .bad{color:var(--err-ink);font-weight:600}
 .proposal .answer{flex:none;width:280px;display:flex;flex-direction:column;gap:6px}.proposal textarea{resize:vertical;border:1px solid #ccd3dc;border-radius:6px;padding:6px 8px}
 .proposal .actions{display:flex;justify-content:flex-end;gap:6px}
+.where{display:flex;align-items:center;gap:8px;margin:0 0 8px}.where span{overflow-wrap:anywhere}dialog .problem{margin:4px 0}dialog #fileNameRow{display:block;margin-top:10px}#scenarioPath{max-width:60ch}#files{height:38vh}

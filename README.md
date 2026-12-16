@@ -11,7 +11,7 @@ draw.io で回路図を描き、そのまま Verilog を生成してシミュレ
 - **The drawing is the source.** Circuits are ordinary `.drawio` files; they look the same in plain draw.io.
 - **Real RTL.** Simulation uses the Verilog files in `components/`, not a model of them.
 - **Parts:** gates, MUX, flip-flops, counters, adder/subtractor, comparators, constants, bit slice/concat, with parameters such as width and reset value.
-- **Your own parts:** put `<name>.sv` and a `component.json` in the project's `parts/<name>/`, the same format as `components/`.
+- **Your own parts:** put `<name>.sv` and a `component.json` in `parts/<name>/` next to the drawing, the same format as `components/`.
 - **Hierarchy:** one page is one module; place a page on another page to use it.
 - **Checks:** unconnected pins, width mismatches, multiple drivers, clock domains, recursion.
 - **Design with an AI:** it reads the open drawing and proposes changes with a command (`logicink.py`, [guide](docs/ai-guide.md)); you see each one in the drawing and accept it or take it back. LogicInk itself calls no AI service.
@@ -39,7 +39,8 @@ Open http://127.0.0.1:8765. Choose a sample (サンプルを開く) and press �
 | Option | Meaning |
 |---|---|
 | `--drawio DIR` | unpacked draw.io web app (required; or set `RTL_DRAWIO_DIR`) |
-| `--projects DIR` | where projects are saved (default `~/rtl-projects`; or set `RTL_PROJECTS_DIR`) |
+| `--projects DIR` | folder where the file dialog starts (default `~/rtl-projects`; or set `RTL_PROJECTS_DIR`) |
+| `--allow DIR` | another folder whose drawings and scenarios may be opened and saved, besides your home folder and `--projects`; can be repeated |
 | `--port N` | port (default 8765) |
 
 ## Status and limits

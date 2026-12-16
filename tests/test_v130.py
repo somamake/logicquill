@@ -71,7 +71,7 @@ class Guide(unittest.TestCase):
    for f in need|may:self.assertIn(f'`{f}`',row)
 
 class Session(unittest.TestCase):
- def setUp(self):self.now=0;self.l=Live(lambda:self.now);self.doc={'text':'<a/>','page':0,'scenario':'{}','project':None}
+ def setUp(self):self.now=0;self.l=Live(lambda:self.now);self.doc={'text':'<a/>','page':0,'scenario':'{}','file':None}
  def test_decision(self):
   l=self.l;self.assertIsNone(l.current());l.publish('a',self.doc);pid=l.propose('a',{'message':'m'});v=l.listen('a',0);self.assertEqual((v['proposal']['id'],v['proposal']['state']),(pid,'waiting'))
   self.assertEqual(l.decided(pid,0)['state'],'waiting');l.move(pid,'shown')
@@ -95,7 +95,7 @@ class Command(unittest.TestCase):
   h=type('H',(server.Handler,),{'projects_dir':Path(self.tmp.name)/'projects','log_message':lambda *a:None});s=ThreadingHTTPServer(('127.0.0.1',0),h);threading.Thread(target=s.serve_forever,daemon=True).start();self.addCleanup(s.server_close);self.addCleanup(s.shutdown);self.port=s.server_address[1]
  def post(self,path,**b):
   with urllib.request.urlopen(urllib.request.Request(f'http://127.0.0.1:{self.port}/api/{path}',json.dumps(b).encode())) as r:return json.loads(r.read())
- def publish(self,text,scenario='{"cycles":6,"patterns":{}}',project=None):self.post('live',session='s',text=text,page=0,scenario=scenario,project=project)
+ def publish(self,text,scenario='{"cycles":6,"patterns":{}}',file=None):self.post('live',session='s',text=text,page=0,scenario=scenario,file=file)
  def cli(self,*args,proposal=None):
   if proposal is not None:f=Path(self.tmp.name)/'p.json';f.write_text(json.dumps(proposal));args=(args[0],str(f),*args[1:])
   r=subprocess.run([sys.executable,str(ROOT/'logicink.py'),'--port',str(self.port),*args],capture_output=True,text=True,timeout=60);return r.returncode,json.loads(r.stdout) if r.stdout.startswith(('{','[')) and args[-1]!='--wait' else r.stdout,r.stderr
@@ -120,8 +120,15 @@ class Command(unittest.TestCase):
   pid=next(p['id'] for p in iter(lambda:self.post('live-wait',session='s',known=0)['proposal'],0) if p);self.post('proposal-state',id=pid,state='rejected',comment='不要');t.join(30);self.assertEqual(got[0][0],3);self.assertIn('不要',got[0][1])
  def test_project_parts(self):
   d=Path(self.tmp.name)/'projects'/'p'/'parts'/'my_inv';d.mkdir(parents=True);(d/'my_inv.sv').write_text('module my_inv(input wire a,output wire y);assign y=~a;endmodule\n');(d/'component.json').write_text('{"ports":[{"name":"a","direction":"input"},{"name":"y","direction":"output"}]}')
-  self.publish(demo(),project='p/x');self.assertIn('my_inv',[p['module'] for p in self.cli('parts')[1]]);self.assertEqual(self.cli('try',proposal={'ops':[{'op':'add','name':'m','module':'my_inv'}]})[1]['parts'][-1]['module'],'my_inv')
+  self.publish(demo(),file=str(d.parents[1]/'x.drawio'));self.assertIn('my_inv',[p['module'] for p in self.cli('parts')[1]]);self.assertEqual(self.cli('try',proposal={'ops':[{'op':'add','name':'m','module':'my_inv'}]})[1]['parts'][-1]['module'],'my_inv')
   self.publish(demo());self.assertEqual(self.cli('parts','my_inv')[0],1)
+ def test_what_the_ai_is_told(self):
+  f=Path(self.tmp.name)/'projects'/'p'/'x.drawio';self.publish(demo());s=self.cli('status')[1];self.assertEqual((s['file'],s['parts']),(None,None))
+  self.publish(demo(),file=str(f));s=self.cli('status')[1];self.assertEqual((s['file'],Path(s['parts'])),(str(f),f.resolve().parent/'parts'))
+ def test_scenario_of_the_page(self):
+  two=demo().replace('</mxfile>','<diagram name="Other" id="o"><mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/></root></mxGraphModel></diagram></mxfile>')
+  self.post('live',session='s',text=two,page=0,scenario='{"cycles":4}',scenarios={'0':'{"cycles":4}','1':'{"cycles":7}'},file=None)
+  self.assertEqual([self.cli('read','--page',p)[1]['scenario']['cycles'] for p in ('RTL','Other')] if 'name="RTL"' in two else [4,self.cli('read','--page','Other')[1]['scenario']['cycles']],[4,7])
  def test_bad_proposals(self):
   self.publish(demo())
   for p in ({'op':[]},{'ops':[]},{'ops':'x'},{'ops':[{'op':'add','name':'n','module':'inv'}],'scenario':'x'},{'ops':[{'op':'add','name':'n','module':'inv'}],'page':'nope'},[1]):

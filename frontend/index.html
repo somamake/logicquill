@@ -3,20 +3,20 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>LogicInk v1.3.0</title>
+<title>LogicInk v1.4.0</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header class="bar">
   <div class="brand">
     <svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><rect x="1" y="1" width="20" height="20" rx="5" fill="#0b5cad"/><path d="M5 15h3V7h3v8h3V7h3" stroke="#fff" stroke-width="1.6" fill="none"/></svg>
-    <strong>LogicInk</strong><span class="muted small">v1.3.0</span>
+    <strong>LogicInk</strong><span class="muted small">v1.4.0</span>
   </div>
   <div class="seg">
     <button id="new" title="何も置いていない図面から始めます">新規</button>
     <button id="open">開く</button>
     <button id="save" title="Ctrl+S、draw.io の Save でも保存できます">保存</button>
-    <button id="saveAs">別名で保存</button>
+    <button id="saveAs" title="場所と名前を選んで保存します">別名で保存</button>
     <select id="example" aria-label="サンプルの選択"></select>
     <button id="sample">サンプルを開く</button>
   </div>
@@ -123,6 +123,7 @@
 
       <div class="panel" data-panel="scenario" hidden>
         <div class="scenario">
+          <div class="toolbar"><span class="small">ページ <strong id="scenarioPage"></strong> のシナリオ:</span><span id="scenarioPath" class="mono small project"></span><div class="spacer"></div><button id="scenarioOpen" class="btn sm">開く</button><button id="scenarioSaveAs" class="btn sm">名前を付けて保存</button></div>
           <label for="scenario" class="small muted">入力シナリオ JSON（各サイクルの値）。expect に出力の期待値を書くと、結果と比べます（null は比べない）。クロックは rtl_role=clock のポート、リセットは最初の 1 サイクルだけ自動でアサートされます。</label>
           <textarea id="scenario" spellcheck="false">{"cycles":16,"period":10,"patterns":{"en":[0,1]}}</textarea>
         </div>
@@ -130,20 +131,14 @@
     </section>
   </main>
 </div>
-<dialog id="openDialog">
-  <h2>プロジェクトを開く</h2>
-  <p class="hint mono" data-dir></p>
-  <ul id="projects" class="projects"></ul>
-  <div class="actions"><button id="openFile" class="btn">ほかの .drawio ファイルを読み込む…</button><div class="spacer"></div><button class="btn" data-close>閉じる</button></div>
-</dialog>
-<dialog id="saveDialog">
-  <form id="saveForm">
-    <h2>名前を付けて保存</h2>
-    <p class="hint mono" data-dir></p>
-    <label>プロジェクト（フォルダ）<input id="projectFolder" list="folders" autocomplete="off" placeholder="空欄なら直下に保存"></label><datalist id="folders"></datalist>
-    <label>図面の名前<input id="projectName" autocomplete="off" required></label>
-    <p class="hint">図面（.drawio）と入力シナリオ（.scenario.json）を同じ名前で保存します。</p>
-    <div class="actions"><button type="button" id="downloadFile" class="btn">.drawio をダウンロード</button><div class="spacer"></div><button type="button" class="btn" data-close>キャンセル</button><button class="btn primary">保存</button></div>
+<dialog id="fileDialog">
+  <form id="fileForm">
+    <h2 id="fileTitle"></h2>
+    <div class="where"><button type="button" id="fileUp" class="btn sm">↑ 上へ</button><span id="fileDir" class="mono small"></span></div>
+    <ul id="files" class="projects"></ul>
+    <label id="fileNameRow">名前<input id="fileName" autocomplete="off" title="i2c/i2c.drawio のように書くと、フォルダも作ります"></label>
+    <p id="fileError" class="problem"></p>
+    <div class="actions"><button type="button" id="openFile" class="btn">ほかの .drawio ファイルを読み込む…</button><button type="button" id="downloadFile" class="btn">.drawio をダウンロード</button><div class="spacer"></div><button type="button" class="btn" data-close>キャンセル</button><button id="fileSave" class="btn primary">保存</button></div>
   </form>
 </dialog>
 <div id="dragShield" class="shield" hidden></div>

@@ -1,10 +1,10 @@
-// LogicInk v1.3.0 front end. draw.io (iframe) is the editor; this page only adds the RTL commands
+// LogicInk v1.4.0 front end. draw.io (iframe) is the editor; this page only adds the RTL commands
 // around it. Parts are placed from draw.io's own "RTL 部品" palette, registered with the embed "configure" action.
 const $=id=>document.getElementById(id), frame=$('editor');
-let project=null,xml='',ready=false,symbolModule=null,circuitXML='',lastVcd=null,lastRTL=null,paletteEntries=[],lib={};
+let drawing=null,xml='',ready=false,symbolModule=null,circuitXML='',lastVcd=null,lastRTL=null,paletteEntries=[],lib={};
 
-// Every request names the open drawing (project/drawing), so the server knows which parts/ folder applies.
-async function api(path,b){const r=await fetch('/api/'+path,b===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({project:project?.name,...b})});const j=await r.json();if(!r.ok)throw Error(j.error);return j}
+// Every request names the file of the open drawing, so the server knows which parts/ folder applies.
+async function api(path,b){const r=await fetch('/api/'+path,b===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({file:drawing?.path,...b})});const j=await r.json();if(!r.ok)throw Error(j.error);return j}
 function status(s){$('status').textContent=s;$('status').title=s}
 function message(text,info=false){const m=$('message');m.classList.toggle('info',info);if(!text){m.hidden=true;return}m.querySelector('span').textContent=text;m.hidden=false}
 $('message').querySelector('button').onclick=()=>message(null);
@@ -22,9 +22,10 @@ function paletteConfig(){return {libraries:[{title:{main:'RTL'},entries:[{id:'rt
  defaultEdgeStyle:{edgeStyle:'orthogonalEdgeStyle',rounded:'0',endArrow:'none',html:'0'}}}
 
 // fresh: another document (its recorded target page is selected, and it counts as saved); else the page is kept.
-function load(s,fresh=false){xml=s;if(fresh){freshPages=true;saved=null;dropProposal()}refreshPages();if(ready){awaitLoad=fresh;post({action:'load',xml,autosave:1})}}
+// scenarios: {byId: {page id: scenario}, top: scenario of the page that will be selected}.
+function load(s,fresh=false,scenarios={}){xml=s;if(fresh){freshPages=true;saved=null;dropProposal();scen=new Map(Object.entries(scenarios.byId||{}));topScenario=scenarios.top||null;onScreen=null}refreshPages();if(ready){awaitLoad=fresh;post({action:'load',xml,autosave:1})}}
 // A sample brings its own simulation scenario (examples/scenarios/<name>.json) into the シナリオ tab.
-async function sample(){const r=await api('example-file?name='+encodeURIComponent($('example').value||'demo'));if(r.scenario)$('scenario').value=JSON.stringify(r.scenario);suggested=$('example').value||'design';setProject(null);load(r.text,true)}
+async function sample(){const r=await api('example-file?name='+encodeURIComponent($('example').value||'demo'));suggested=$('example').value||'design';setDrawing(null);load(r.text,true,{top:r.scenario&&newScenario(JSON.stringify(r.scenario))})}
 api('examples').then(names=>{for(const n of names)$('example').append(el('option',{value:n,text:n}));$('example').value='demo'}).catch(()=>{});
 
 // --- draw.io bridge -----------------------------------------------------------------------
@@ -45,7 +46,7 @@ window.addEventListener('message',e=>{
  if(m.event==='configure')post({action:'configure',config:paletteConfig()});
  if(m.event==='init')injectPlugin();
  if(m.event==='load'&&awaitLoad){awaitLoad=false;markLoaded()}
- if(['save','autosave'].includes(m.event)&&typeof m.xml==='string'){xml=m.xml;refreshPages();status('編集内容同期済み');scheduleCheck();showDirty();if(m.event==='save')saveProject().catch(saveFailed)}});
+ if(['save','autosave'].includes(m.event)&&typeof m.xml==='string'){xml=m.xml;refreshPages();status('編集内容同期済み');scheduleCheck();showDirty();if(m.event==='save')saveAll().catch(saveFailed)}});
 
 // Connectivity view of the IR (layout coordinates excluded) used to confirm an applied edit.
 async function logicalIR(text){const d=await api('import',{text,page:page()});for(const o of [...d.ports,...d.instances]){delete o.x;delete o.y}return JSON.stringify(d)}
@@ -68,16 +69,54 @@ async function routes(select){return ready?(await call('routes',{page:page(),sel
 // the page recorded in the file (rtl_top), else "RTL", else the first.
 let freshPages=true;
 async function refreshPages(){if(symbolModule)return;const snapshot=xml;try{const ps=await api('pages',{text:snapshot});if(snapshot!==xml)return;const sel=$('page').selectedOptions[0],oldId=sel?.dataset.id,old=sel?.textContent;
- $('page').replaceChildren(...ps.map(p=>el('option',{value:p.index,text:p.name,'data-id':p.id||''})));const match=(freshPages?ps.find(p=>p.top):ps.find(p=>oldId&&p.id===oldId)||ps.find(p=>p.name===old))||ps.find(p=>p.name==='RTL')||ps[0];freshPages=false;if(match)$('page').value=match.index;await renderModules(snapshot)}catch(e){status(e.message)}}
-$('page').onchange=()=>{showDirty();renderModules(xml).catch(()=>{});scheduleCheck()};
+ $('page').replaceChildren(...ps.map(p=>el('option',{value:p.index,text:p.name,'data-id':p.id||''})));const wasFresh=freshPages;const match=(freshPages?ps.find(p=>p.top):ps.find(p=>oldId&&p.id===oldId)||ps.find(p=>p.name===old))||ps.find(p=>p.name==='RTL')||ps[0];freshPages=false;if(match)$('page').value=match.index;
+ const id=pageKey();if(wasFresh&&topScenario){scen.set(id,topScenario);topScenario=null}else if(!wasFresh&&oldId===''&&id&&scen.has('')&&!scen.has(id)){scen.set(id,scen.get(''));scen.delete('')}showScenario();await renderModules(snapshot)}catch(e){status(e.message)}}
+$('page').onchange=()=>{showScenario();showDirty();renderModules(xml).catch(()=>{});scheduleCheck()};
 async function design(){if(symbolModule)throw Error('回路に戻ってから実行してください');if(!ready)throw Error('エディタの準備ができていません');return api('import',{text:xml,page:page()})}
 
-// --- project: saving, opening, unsaved changes ----------------------------------------------
-// A project is a folder in the server's project folder (--projects): drawings (<name>.drawio + <name>.scenario.json)
-// and parts/. project.name is 'folder/drawing' (or 'drawing': directly in the project folder).
-// saved: what is on disk (or was opened): {doc, scenario, top}; null while a document is loading.
+// --- scenarios ---------------------------------------------------------------------------
+// Each page has the scenario used last on it: {path, revision, text, saved}; path null: not saved yet. saved: the text
+// on disk. Two pages that use the same file share one object. The text on screen is in the input field.
+const NO_SCENARIO='{"cycles":16,"period":10,"patterns":{}}';
+let scen=new Map(),topScenario=null,onScreen=null;
+const newScenario=(text,suggest='')=>({path:null,revision:null,text,saved:text,suggest,declined:null});
+const fromFile=f=>f.error?{...newScenario(NO_SCENARIO),path:f.path,error:f.error}:{...newScenario(f.text),path:f.path,revision:f.revision};
+const topId=()=>$('page').selectedOptions[0]?.dataset.id||null,pageKey=()=>topId()||'';
+const inDrawing=()=>{const ids=new Set([...$('page').options].map(o=>o.dataset.id||''));return [...scen].filter(([id])=>ids.has(id))};
+function keepScenario(){if(onScreen)onScreen.text=$('scenario').value}
+function setScenario(s){keepScenario();scen.set(pageKey(),s);showScenario()}
+function showScenario(){keepScenario();if(!$('page').options.length)return;let s=scen.get(pageKey());if(!s){s=newScenario(NO_SCENARIO);scen.set(pageKey(),s)}
+ if(s!==onScreen){onScreen=s;$('scenario').value=s.text}nameScenario()}
+const base=p=>p.slice(p.lastIndexOf('/')+1),folderOf=p=>p.slice(0,p.lastIndexOf('/'))||'/';
+// A path is shown from the folder of the drawing.
+const shortPath=p=>drawing&&p.startsWith(folderOf(drawing.path)+'/')?p.slice(folderOf(drawing.path).length+1):p;
+const unsavedScenario=s=>s.text!==s.saved;
+function nameScenario(){const s=onScreen;if(!s)return;const page=$('page').selectedOptions[0]?.textContent||'';
+ $('scenarioPage').textContent=page;$('scenarioPath').textContent=s.path?shortPath(s.path)+(s.error?'（見つかりません）':''):'（まだ保存していません）';$('scenarioPath').title=s.error||s.path||'';$('scenarioPath').classList.toggle('dirty',unsavedScenario(s))}
+bind('scenarioOpen',async()=>{keepScenario();const path=await chooseFile('scenario',false,onScreen?.path||'');if(!path)return;keepScenario();
+ const same=[...scen.values()].find(s=>s.path===path&&!s.error);if(same&&same===onScreen&&!unsavedScenario(same))return;
+ if(onScreen&&unsavedScenario(onScreen)&&!confirm('いまのシナリオに保存していない変更があります。破棄してよいですか？'))return;
+ const f=await api('open-scenario',{path});
+ if(same&&same!==onScreen)setScenario(same);else{const n=fromFile(f);if(same)for(const [k,v] of scen)if(v===same)scen.set(k,n);setScenario(n)}
+ showDirty();status('シナリオを開きました: '+shortPath(path))});
+bind('scenarioSaveAs',async()=>{keepScenario();const s=onScreen,path=await chooseFile('scenario',true,scenarioName(s));if(!path)return;keepScenario();
+ // Another page that uses the same file keeps it.
+ const shared=inDrawing().filter(([,v])=>v===s).length>1,n=shared?{...s}:s;if(!await writeScenario(n,path))return;
+ if(shared){s.text=s.saved;onScreen=null;scen.set(pageKey(),n);showScenario()}showDirty();status('シナリオを保存しました: '+shortPath(path))});
+const scenarioName=s=>s.path||s.suggest||(($('page').options.length>1?$('page').selectedOptions[0].textContent:drawing?base(drawing.path).replace(/\.drawio$/,''):suggested)+'.json');
+// false: the person did not want to overwrite.
+async function writeScenario(s,path){const text=s.text,b={path,text,revision:s.path===path?s.revision:null};let r=await api('save-scenario',b);
+ if(r.conflict){if(!askOverwrite(r,path))return false;r=await api('save-scenario',{...b,force:true})}
+ Object.assign(s,{path:r.path,revision:r.revision,saved:text,error:undefined,declined:null});
+ for(const [k,v] of scen)if(v!==s&&v.path===s.path){scen.set(k,s);if(v===onScreen)onScreen=null}
+ showScenario();return true}
+const askOverwrite=(r,path)=>confirm(r.new?`「${base(path)}」は既にあります。上書きしますか？`:`「${base(path)}」は、開いた後にほかで変更されています。上書きしますか？\n（キャンセルして「開く」で読み直すこともできます）`);
+
+// --- drawing file: saving, opening, unsaved changes ------------------------------------------
+// drawing: {path, revision} of the open file, null: not saved yet.
+// saved: what is on disk (or was opened): {doc, top, paths}; null while a document is loading.
 let saved=null,awaitLoad=false,startError=false,suggested='design';
-const topId=()=>$('page').selectedOptions[0]?.dataset.id||null;
+const usedPaths=()=>Object.fromEntries(inDrawing().filter(([id,s])=>id&&s.path).map(([id,s])=>[id,s.path]).sort());
 // A document without what draw.io changes by merely showing a page: scroll position, attribute order, page defaults, x/y = 0, cells listed by parent.
 const PAGE_DEFAULTS={grid:'1',gridSize:'10',guides:'1',tooltips:'1',connect:'1',arrows:'1',fold:'1',page:'1',pageScale:'1',pageWidth:'850',pageHeight:'1100',math:'0',shadow:'0'};
 function canonical(text){const walk=n=>{if(n.nodeType!==1)return n.nodeValue.trim();const a={};for(const {name,value} of n.attributes)a[name]=value;
@@ -89,33 +128,58 @@ function canonical(text){const walk=n=>{if(n.nodeType!==1)return n.nodeValue.tri
   if(n.tagName==='root'){const parent=c=>(c.tagName==='mxCell'?c:c.querySelector('mxCell'))?.getAttribute('parent')||'';kids=kids.filter(c=>c.nodeType===1).map(c=>[parent(c),c]).sort((x,y)=>x[0]<y[0]?-1:x[0]>y[0]?1:0).map(x=>x[1])}
   return [n.tagName,Object.entries(a).sort((x,y)=>x[0]<y[0]?-1:1),kids.map(walk).filter(c=>c!=='')]};
  return JSON.stringify(walk(new DOMParser().parseFromString(text,'text/xml').documentElement))}
-function dirty(){return !!saved&&($('scenario').value!==saved.scenario||topId()!==saved.top||canonical(symbolModule?circuitXML:xml)!==saved.doc)}
-function showDirty(){if(symbolModule)return;publishSoon();const d=dirty(),name=project?.name||'（無題）';$('project').textContent=name;$('project').classList.toggle('dirty',d);$('project').title=(project?.path||'まだ保存されていません')+(d?'\n未保存の変更があります':'');document.title=(d?'● ':'')+name+' - LogicInk'}
-async function markLoaded(){const r=await call('getXml');xml=r.xml;await refreshPages();saved={doc:canonical(r.xml),scenario:$('scenario').value,top:topId()};showDirty()}
-function setProject(p){const moved=p?.name!==project?.name;project=p;if(moved)loadParts();const u=new URL(location.href);p?u.searchParams.set('project',p.name):u.searchParams.delete('project');history.replaceState(null,'',u)}
+function dirty(){keepScenario();return !!saved&&(inDrawing().some(([,s])=>unsavedScenario(s))||JSON.stringify(usedPaths())!==saved.paths||topId()!==saved.top||canonical(symbolModule?circuitXML:xml)!==saved.doc)}
+function showDirty(){if(symbolModule)return;publishSoon();nameScenario();const d=dirty(),name=drawing?base(drawing.path):'（無題）';$('project').textContent=name;$('project').classList.toggle('dirty',d);$('project').title=(drawing?.path||'まだ保存されていません')+(d?'\n未保存の変更があります':'');document.title=(d?'● ':'')+name+' - LogicInk'}
+async function markLoaded(){const r=await call('getXml');xml=r.xml;await refreshPages();saved={doc:canonical(r.xml),top:topId(),paths:JSON.stringify(usedPaths())};showDirty()}
+function setDrawing(p){const moved=p?.path!==drawing?.path;drawing=p;if(moved)loadParts();const u=new URL(location.href);u.searchParams.delete('project');p?u.searchParams.set('file',p.path):u.searchParams.delete('file');history.replaceState(null,'',u)}
 function discardOk(){return !dirty()||confirm('保存していない変更があります。破棄してよいですか？')}
 addEventListener('beforeunload',e=>{if(dirty())e.preventDefault()});
 $('scenario').addEventListener('input',showDirty);
 
 function saveFailed(e){status('保存できませんでした');message('保存できませんでした: '+e.message)}
 let saveChain=Promise.resolve();
-function saveProject(name){const r=saveChain.then(()=>saveNow(name));saveChain=r.catch(()=>{});return r}
-async function saveNow(name){
+function saveAll(as=false){const r=saveChain.then(()=>saveNow(as));saveChain=r.catch(()=>{});return r}
+// The drawing and every changed scenario of its pages. Scenarios first: the drawing records where they are.
+async function saveNow(as){
  if(symbolModule)throw Error('部品形状の編集中です。「形状を登録」か「回路に戻る」の後に保存してください');
  if(!ready||!saved)throw Error('エディタの準備ができていません');
- name=name||project?.name;if(!name){openSaveDialog();return}
- const {xml:text}=await call('getXml'),scenario=$('scenario').value,top=topId(),body={name,text,scenario,top,revision:project?.name===name?project.revision:null};
- let r=await api('project-save',body);
- if(r.conflict){if(!confirm(r.new?`「${name}」は既にあります。上書きしますか？`:`「${name}」のファイルは、開いた後にほかで変更されています。上書きしますか？\n（キャンセルして「開く」で読み直すこともできます）`)){status('保存を中止しました');return}r=await api('project-save',{...body,force:true})}
- setProject({name,revision:r.revision,path:r.path});saved={doc:canonical(text),scenario:r.scenario_error?null:scenario,top};showDirty();
+ const path=as||!drawing?await chooseFile('drawing',true,drawing?.path||suggested+'.drawio'):drawing.path;if(!path){status('保存を中止しました');return}
+ keepScenario();const problems=[],near=drawing?.path||path;
+ for(const [id,s] of inDrawing()){const isNew=!s.path&&s.text!==NO_SCENARIO;if(!isNew&&!unsavedScenario(s)||s.declined===s.text)continue;
+  const page=[...$('page').options].find(o=>(o.dataset.id||'')===id)?.textContent||'';
+  // Saved under another name: a changed scenario is not written into the file of the first drawing without asking.
+  try{let to=as?null:s.path;if(!to){JSON.parse(s.text);const name=s.path||s.suggest||($('page').options.length>1?page:base(path).replace(/\.drawio$/,''))+'.json';
+    to=await chooseFile('scenario',true,name,name.includes('/')?null:folderOf(path),page);if(!to){s.declined=s.text;problems.push(`ページ ${page} のシナリオは保存していません`);continue}}
+   if(!await writeScenario(s,to))problems.push(`ページ ${page} のシナリオは保存していません`)}
+  catch(e){problems.push(`ページ ${page} のシナリオは保存していません: ${e.message}`)}}
+ const {xml:text}=await call('getXml'),top=topId(),scenarios=usedPaths(),body={path,text,top,scenarios,revision:drawing?.path===path?drawing.revision:null};
+ let r=await api('save-drawing',body);
+ if(r.conflict){if(!askOverwrite(r,path)){status('保存を中止しました');showDirty();return}r=await api('save-drawing',{...body,force:true})}
+ setDrawing({path:r.path,revision:r.revision});saved={doc:canonical(text),top,paths:JSON.stringify(scenarios)};showDirty();
  post({action:'status',message:'',modified:false});
- if(r.scenario_error)message('図面は保存しましたが、入力シナリオは JSON が不正なため保存していません: '+r.scenario_error);
- status('保存しました: '+name)}
-async function openSaveDialog(){const at=(project?.name||'').lastIndexOf('/');$('projectFolder').value=project?project.name.slice(0,Math.max(at,0)):suggested;$('projectName').value=project?project.name.slice(at+1):suggested;const ps=await folder('saveDialog');$('folders').replaceChildren(...[...new Set(ps.map(p=>p.project))].filter(Boolean).map(value=>el('option',{value})));if(!$('saveDialog').open)$('saveDialog').showModal();$('projectName').select()}
-async function folder(id){const r=await api('projects');$(id).querySelector('[data-dir]').textContent=r.dir;return r.projects}
-$('saveForm').onsubmit=e=>{e.preventDefault();$('saveDialog').close();message(null);const f=$('projectFolder').value.trim();saveProject((f?f+'/':'')+$('projectName').value.trim()).catch(saveFailed)};
-for(const b of document.querySelectorAll('dialog [data-close]'))b.onclick=()=>b.closest('dialog').close();
-async function openProject(name){const r=await api('project?name='+encodeURIComponent(name));await api('pages',{text:r.text});if(r.scenario!==null)$('scenario').value=r.scenario;setProject({name,revision:r.revision,path:r.path});load(r.text,true);status('開きました: '+name)}
+ if(problems.length)message('図面は保存しました。'+problems.join('\n'));
+ status('保存しました: '+base(path))}
+
+// --- choosing a file ------------------------------------------------------------------------
+// One dialog for drawings and scenarios. Resolves to a path, or null when closed. A new name may contain folders.
+let choosing=null;
+function chooseFile(kind,save,name='',dir=null,page=''){choosing?.done(null);
+ const at=name.lastIndexOf('/');dir=dir??(at>=0?folderOf(name):drawing?folderOf(drawing.path):localStorage.getItem('folder'));
+ const what=kind==='drawing'?'図面':'シナリオ'+(page?`（ページ ${page}）`:'');$('fileTitle').textContent=save?what+'に名前を付けて保存':what+'を開く';
+ $('fileNameRow').hidden=$('fileSave').hidden=!save;$('fileName').value=name.slice(at+1);$('downloadFile').hidden=!(save&&kind==='drawing');$('openFile').hidden=save||kind!=='drawing';$('fileError').textContent='';
+ return new Promise((resolve,reject)=>{choosing={kind,save,dir:null,done:p=>{choosing=null;if(p)localStorage.setItem('folder',folderOf(p));if($('fileDialog').open)$('fileDialog').close();resolve(p)}};
+  showFolder(dir).catch(()=>showFolder(null)).then(()=>{if(!$('fileDialog').open)$('fileDialog').showModal();if(save){const n=$('fileName');n.focus();n.setSelectionRange(0,n.value.replace(/\.\w+$/,'').length)}}).catch(e=>{choosing=null;reject(e)})})}
+async function showFolder(dir){const c=choosing,r=await api('files',{dir,kind:c.kind});if(c!==choosing)return;c.dir=r.dir;$('fileDir').textContent=r.dir||'使える場所';$('fileUp').disabled=r.up===null;$('fileUp').onclick=()=>go(r.up);$('fileError').textContent='';
+ const row=(attrs,icon,f,when,click)=>{const b=el('button',{type:'button',...attrs},el('span',{text:icon+' '+f.name}),el('span',{class:'muted small',text:when}));b.onclick=click;return el('li',{},b)};
+ $('files').replaceChildren(...r.folders.map(f=>row({'data-folder':f.name},'📁',f,'',()=>go(f.path))),...r.files.map(f=>row({'data-file':f.name},'📄',f,new Date(f.modified*1000).toLocaleString('ja-JP'),()=>{if(c.save){$('fileName').value=f.name;$('fileName').focus()}else c.done(f.path)})),
+  ...(r.folders.length||r.files.length?[]:[el('li',{class:'muted',text:'何もありません'})]))}
+const go=dir=>showFolder(dir).catch(e=>{$('fileError').textContent=e.message});
+$('fileForm').onsubmit=async e=>{e.preventDefault();const c=choosing;if(!c?.save)return;try{const r=await api('file-path',{dir:c.dir||'',name:$('fileName').value,kind:c.kind});c.done(r.path)}catch(x){$('fileError').textContent=x.message}};
+$('fileDialog').oncancel=()=>choosing?.done(null);
+$('fileDialog').querySelector('[data-close]').onclick=()=>choosing?.done(null);
+async function openDrawing(path){const r=await api('open-drawing',{path}),pages=await api('pages',{text:r.text}),byFile=new Map(),use=f=>{const k=f.path;if(!byFile.has(k))byFile.set(k,fromFile(f));return byFile.get(k)};
+ setDrawing({path:r.path,revision:r.revision});load(r.text,true,{byId:Object.fromEntries(Object.entries(r.scenarios).map(([id,f])=>[id,use(f)])),top:r.legacy&&use(r.legacy)});status('開きました: '+base(r.path));
+ const lost=pages.filter(p=>r.scenarios[p.id]?.error);if(lost.length)message(lost.map(p=>`ページ ${p.name} のシナリオを開けません: ${r.scenarios[p.id].error}`).join('\n')+'\n「シナリオ」タブの「開く」で選び直してください');return lost.length>0}
 addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&!e.shiftKey&&!e.altKey&&e.key.toLowerCase()==='s'){e.preventDefault();if(!document.querySelector('dialog[open]'))$('save').click()}});
 
 // --- tabs and splitter --------------------------------------------------------------------
@@ -146,7 +210,7 @@ async function showPalette(id,title,below,entries){const key=JSON.stringify(entr
 let projectParts='';
 async function loadParts(){try{const r=await api('parts',{}),key=JSON.stringify(r);if(key===projectParts)return false;projectParts=key;renderProjectParts(r);
   await showPalette('rtlparts','プロジェクトの部品','RTL 部品',r.parts.flatMap(p=>p.entries));scheduleCheck();return true}catch(e){message('部品を読めませんでした: '+e.message);return false}}
-function returned(){if(ready&&project&&!symbolModule)loadParts()}
+function returned(){if(ready&&drawing&&!symbolModule)loadParts()}
 addEventListener('focus',returned);
 function renderProjectParts(r){$('partsDir').textContent=r.dir||'図面を保存すると、同じフォルダの parts/ の部品を使えます';$('partsDir').title=r.dir||'';$('reloadParts').disabled=!r.dir;
  $('projectParts').replaceChildren(...(r.parts.length?r.parts.map(p=>{const ps=Object.entries(p.parameters).map(([k,v])=>k+'='+v).join(' ');
@@ -183,17 +247,13 @@ function scheduleCheck(){clearTimeout(checkTimer);checkTimer=setTimeout(()=>{if(
 // --- commands ----------------------------------------------------------------------------
 bind('sample',()=>{if(symbolModule)throw Error('回路に戻ってください');if(discardOk())return sample()});
 const EMPTY='<mxfile><diagram name="RTL" id="rtl"><mxGraphModel grid="1" gridSize="10" guides="1" page="1" pageWidth="850" pageHeight="1100"><root><mxCell id="0"/><mxCell id="1" parent="0"/></root></mxGraphModel></diagram></mxfile>';
-bind('new',()=>{if(symbolModule)throw Error('回路に戻ってください');if(!discardOk())return;$('scenario').value='{"cycles":16,"period":10,"patterns":{}}';suggested='design';setProject(null);load(EMPTY,true)});
-bind('open',async()=>{if(symbolModule)throw Error('回路に戻ってください');const ps=await folder('openDialog');
- const groups=[...new Set(ps.map(p=>p.project))];
- $('projects').replaceChildren(...(ps.length?groups.flatMap(g=>[el('li',{class:'folder',text:g||'（プロジェクトなし）'}),...ps.filter(p=>p.project===g).map(p=>{const b=el('button',{'data-project':p.name},el('span',{text:p.drawing}),el('span',{class:'muted small',text:new Date(p.modified*1000).toLocaleString('ja-JP')}));
-  b.onclick=async()=>{try{if(!discardOk())return;$('openDialog').close();await openProject(p.name)}catch(e){message(e.message)}};return el('li',{},b)})]):[el('li',{class:'muted',text:'保存したプロジェクトはまだありません'})]));
- $('openDialog').showModal()});
+bind('new',()=>{if(symbolModule)throw Error('回路に戻ってください');if(!discardOk())return;suggested='design';setDrawing(null);load(EMPTY,true)});
+bind('open',async()=>{if(symbolModule)throw Error('回路に戻ってください');const path=await chooseFile('drawing',false);if(path&&discardOk())await openDrawing(path)});
 $('openFile').onclick=()=>$('file').click();
-$('file').onchange=async()=>{const f=$('file').files[0];$('file').value='';if(!f||!discardOk())return;$('openDialog').close();try{const text=await f.text();await api('pages',{text});suggested=f.name.replace(/\.(drawio|xml)$/i,'');setProject(null);load(text,true)}catch(e){message('読み込めませんでした: '+e.message)}};
-bind('save',()=>saveProject());
-bind('saveAs',()=>openSaveDialog());
-$('downloadFile').onclick=async()=>{try{download(($('projectName').value.trim()||'design')+'.drawio',(await api('set-top',{text:xml,top:topId()})).text);$('saveDialog').close()}catch(e){message(e.message)}};
+$('file').onchange=async()=>{const f=$('file').files[0];$('file').value='';if(!f||!discardOk())return;choosing?.done(null);try{const text=await f.text();await api('pages',{text});suggested=f.name.replace(/\.(drawio|xml)$/i,'');setDrawing(null);load(text,true)}catch(e){message('読み込めませんでした: '+e.message)}};
+bind('save',()=>saveAll());
+bind('saveAs',()=>saveAll(true));
+$('downloadFile').onclick=async()=>{try{const name=$('fileName').value.trim().replace(/\.drawio$/,'')||'design';download(base(name)+'.drawio',(await api('set-top',{text:xml,top:topId()})).text);choosing?.done(null)}catch(e){message(e.message)}};
 bind('lib',async()=>{download('rtl-library.xml',(await api('custom-library')).text);status('draw.io の ファイル → ライブラリを開く で読み込めます')});
 bind('check',async()=>{await design();const c=await runCheck();tab('check');status(c.errors.length?'Check: エラー '+c.errors.length:c.warnings.length?'Check: 警告 '+c.warnings.length:'Check: OK')});
 bind('rtl',async()=>{const r=await api('rtl',{design:await design()});lastRTL=r.text;$('rtlText').textContent=r.text;$('sv').disabled=false;tab('rtlview');status('RTL 生成完了')});
@@ -218,7 +278,7 @@ bind('run',async()=>{
  if(bad.length)message(`期待値と違う値が ${bad.length} 件あります\n`+bad.slice(0,5).map(f=>`サイクル ${f.cycle}（${f.time} ns）の ${f.signal}: 期待 ${show(f.expected)}、結果 ${show(f.got)}`).join('\n')+(bad.length>5?`\nほか ${bad.length-5} 件`:'')+(lostText&&'\n'+lostText))});
 
 // --- symbol editing ----------------------------------------------------------------------
-function symbolMode(active){for(const id of ['new','proposalView','proposalReject','sample','example','open','save','saveAs','check','rtl','run','page','sync','tidy','lib'])$(id).disabled=active;
+function symbolMode(active){for(const id of ['scenarioOpen','scenarioSaveAs','new','proposalView','proposalReject','sample','example','open','save','saveAs','check','rtl','run','page','sync','tidy','lib'])$(id).disabled=active;
  for(const b of $('parts').querySelectorAll('button'))b.disabled=active;for(const id of ['modules','projectParts'])for(const b of $(id).querySelectorAll('button'))b.disabled=active;$('symbolBar').hidden=!active}
 async function editSymbol(m,label){if(!ready||symbolModule)throw Error('エディタの準備ができていません');const r=await api('symbol',{module:m});circuitXML=xml;symbolModule=m;$('symbolName').textContent=label||lib[m]?.label||m;symbolMode(true);load(r.text);status('部品形状編集中: '+m)}
 bind('saveSymbol',async()=>{if(!symbolModule)return;const own=!lib[symbolModule],r=await api('register-symbol',{module:symbolModule,text:(await call('getXml')).xml});
@@ -231,7 +291,7 @@ bind('back',()=>{if(!symbolModule)return;symbolModule=null;symbolMode(false);loa
 // it back and leaves what was edited meanwhile.
 const session=crypto.randomUUID?.()||String(Math.random()).slice(2);
 let published='',publishTimer=null,listening=false,proposal=null,shown=null,busyProposal=false;
-async function publish(){if(!ready||!xml||symbolModule||!$('page').options.length)return;const b={text:xml,page:page(),scenario:$('scenario').value},key=JSON.stringify([b,project?.name]);if(key===published)return;
+async function publish(){if(!ready||!xml||symbolModule||!$('page').options.length)return;keepScenario();const at=id=>[...$('page').options].find(o=>(o.dataset.id||'')===id).value,b={text:xml,page:page(),scenario:$('scenario').value,scenarios:Object.fromEntries(inDrawing().map(([id,s])=>[at(id),s.text]))},key=JSON.stringify([b,drawing?.path]);if(key===published)return;
  await api('live',{session,...b});published=key;if(!listening){listening=true;listen()}}
 function publishSoon(){clearTimeout(publishTimer);publishTimer=setTimeout(()=>publish().catch(()=>{}),300)}
 async function listen(){let known=0;for(;;)try{const r=await api('live-wait',{session,known});
@@ -252,11 +312,11 @@ async function takeBack({steps,edit}){const done=editChain.then(async()=>{xml=(a
 proposalButton('proposalView',async()=>{const p=proposal;if(!p||shown)return;if(symbolModule)throw Error('回路に戻ってください');
  await api('proposal-state',{id:p.id,state:'shown'});  // from here on the AI cannot replace it
  const steps=[];let r=null,edit=null;
- try{const o=[...$('page').options].find(o=>o.textContent===p.page);if(!o)throw Error('ページ '+p.page+' がありません');$('page').value=o.value;
+ try{const o=[...$('page').options].find(o=>o.textContent===p.page);if(!o)throw Error('ページ '+p.page+' がありません');$('page').value=o.value;showScenario();
   await applyEdit(async base=>{r=await api('proposal-view',{id:p.id,text:base,page:page(),scenario:$('scenario').value,routes:await routes(true)});return p.ops.length?r.text:null},{done:(s,x)=>{steps.push(s);edit=x.edit}});
  }catch(e){if(steps.length)await takeBack({steps,edit}).catch(()=>{});proposal=null;await api('proposal-state',{id:p.id,state:'failed',comment:e.message}).catch(()=>{});throw Error('提案は今の図面に当てはまらないため、表示できませんでした（AI にも伝わります）: '+e.message)}
  shown={proposal:{...p,lines:r.lines,brief:r.brief},steps,edit,scenario:null};
- if(r.scenario!==null){shown.scenario={before:$('scenario').value,next:r.scenario};$('scenario').value=r.scenario;showDirty()}
+ if(r.scenario!==null){const before=onScreen,key=pageKey(),next={...newScenario(r.scenario,before.path||before.suggest),saved:null};shown.scenario={before,next,key,text:r.scenario};setScenario(next);showDirty()}
  $('proposalLines').parentNode.open=false;renderProposal();  // room for the drawing
  // Junction dots of the touched nets, from the wires as draw.io draws them: same undo step.
  if(steps.length)await applyEdit(async base=>{const d=await api('proposal-dots',{text:base,page:page(),routes:await routes(true),nets:r.nets});return d.count?d.text:null},{merge:true,done:s=>steps.push(s)});
@@ -266,7 +326,7 @@ proposalButton('proposalAccept',async()=>{if(!shown)return;
  await publish().catch(()=>{});await call('highlight',{ids:[]});await answer(shown.proposal.id,'accepted');status('提案を採用しました（まだ保存していません）')});
 proposalButton('proposalReject',async()=>{const p=shown?.proposal||proposal;if(!p)return;
  if(shown){const s=shown;if(s.steps.length){await takeBack(s)}
-  await call('highlight',{ids:[]});if(s.scenario&&$('scenario').value===s.scenario.next)$('scenario').value=s.scenario.before;showDirty();await publish().catch(()=>{})}
+  await call('highlight',{ids:[]});keepScenario();if(s.scenario&&scen.get(s.scenario.key)===s.scenario.next&&s.scenario.next.text===s.scenario.text){scen.set(s.scenario.key,s.scenario.before);showScenario()}showDirty();await publish().catch(()=>{})}
  await answer(p.id,'rejected');status('提案を断りました');await runCheck().catch(()=>{})});
 // Another document is loaded: a proposal for the old one makes no sense.
 function dropProposal(){const p=shown?.proposal||proposal;proposal=shown=null;renderProposal();if(p&&['waiting','shown'].includes(p.state))api('proposal-state',{id:p.id,state:'cancelled',comment:'another drawing was opened'}).catch(()=>{})}
@@ -315,6 +375,6 @@ addEventListener('resize',()=>drawWave());
 // --- start-up ----------------------------------------------------------------------------
 // The palette entries must be known before draw.io asks for its configuration.
 api('library').then(l=>{lib=l;renderParts()}).catch(e=>message(e.message));
-// ?project=<name> (kept in the address bar) reopens the project after a reload.
-async function start(){const name=new URLSearchParams(location.search).get('project');if(name)try{return await openProject(name)}catch(e){startError=true;message(e.message)}return sample()}
+// ?file=<path> (kept in the address bar) reopens the drawing after a reload (?project=<name>: v1.3.0 and before).
+async function start(){const q=new URLSearchParams(location.search),old=q.get('project'),path=q.get('file')||old&&(await api('files',{dir:null,kind:'drawing'})).dir+'/'+old+'.drawio';if(path)try{startError=await openDrawing(path);return}catch(e){startError=true;message(e.message)}return sample()}
 Promise.all([start(),api('library-entries').then(e=>{paletteEntries=e})]).then(()=>{frame.src=url.href}).catch(e=>message(e.message));

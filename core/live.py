@@ -14,7 +14,7 @@ class Live:
  def __init__(s,clock=time.monotonic):s.clock=clock;s.cond=threading.Condition();s.pages={}
  def _alive(s,p):return s.clock()-p['seen']<ALIVE
  def publish(s,session,doc):
-  """doc: text, page, scenario, project. The page published last is the current one."""
+  """doc: text, page, scenario, file (path, None: not saved). The page published last is the current one."""
   if not isinstance(session,str) or not session or not isinstance(doc.get('text'),str):raise ValueError('session and text required')
   with s.cond:
    now=s.clock();s.pages={k:p for k,p in s.pages.items() if now-p['seen']<FORGET}

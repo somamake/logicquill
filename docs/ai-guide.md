@@ -5,7 +5,7 @@ The person has a circuit drawing open in the browser. You work on the same drawi
 Everything goes through one command (Python 3.9, no packages), run in the LogicInk folder:
 
 ```sh
-python3 logicink.py status            # is a drawing open, which page, state of the last proposal
+python3 logicink.py status            # is a drawing open, its file and parts folder, page, state of the last proposal
 python3 logicink.py read              # ports, parts, nets, scenario
 python3 logicink.py parts             # parts you can place: pins, parameters
 python3 logicink.py parts mux counter # the same for these, with their Verilog
@@ -19,7 +19,7 @@ python3 logicink.py cancel            # withdraw a proposal that the person has 
 
 `-` instead of a file name reads stdin. `--port N` (before the command) if the server does not use 8765. Exit code 0: done; 1: refused, reason on stderr; 2: wrong usage; 3: the proposal was not accepted.
 
-**Never edit the `.drawio` file yourself.** The browser holds unsaved edits of the person that the file does not have. Do not write top-level Verilog either: the drawing is the source.
+**Never edit the `.drawio` file or a scenario `.json` yourself.** The browser holds unsaved edits of the person that the files do not have, and the person decides where things are saved. Do not write top-level Verilog either: the drawing is the source.
 
 ## How to work
 
@@ -56,7 +56,7 @@ python3 logicink.py cancel            # withdraw a proposal that the person has 
 }
 ```
 
-`ops` are carried out in order. `scenario` is optional and replaces the whole scenario; `page` is optional and names a page of the file (default: the selected one). A proposal changes one page and cannot add pages.
+`ops` are carried out in order. `scenario` is optional. It is the whole scenario, not a change to the present one, and belongs to the page of the proposal; after the person has accepted it, it is a new scenario that is not saved yet, and the person chooses its file. You cannot name one; `page` is optional and names a page of the file (default: the selected one). A proposal changes one page and cannot add pages.
 
 Pins are written `part.pin`, ports of the drawing `top.name`. A net is named by what drives it: a part's output or an input port.
 
@@ -81,7 +81,7 @@ You give no coordinates. New parts are placed to the right of what drives them a
 - **Clock and reset pins connect themselves** to the port with role `clock` / `reset` when they have no wire (`implicit` in `read`). Wire them only for something else.
 - Widths of connected pins must agree. Take bits out of a bus with `slice`, join them with `concat`. Their input widths follow the wire.
 - Every input needs a driver; use `constant` for a fixed value. A loop must pass through a flip-flop.
-- A function that no part has is first a circuit of several parts. A new part in Verilog (`parts/<name>/` in the project, see section 7.2 of `usage-ja.md`) is the exception; agree on it with the person first.
+- A function that no part has is first a circuit of several parts. A new part in Verilog (`parts/<name>/` , see section 7.2 of `usage-ja.md`) is the exception; agree on it with the person first. These are the only files you may write, and only into the folder that `status` gives as `parts`. If it is `null`, the drawing has not been saved yet: ask the person to save it, do not guess a folder.
 - Parts are unit-tested, not verified IP. Report what you checked: Check, the expected values, the cycles simulated. Not more.
 
 ## Scenario

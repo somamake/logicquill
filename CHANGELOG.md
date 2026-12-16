@@ -2,6 +2,15 @@
 
 Development notes of each version, newest first. A section describes the state at that version; later ones may supersede it. For current usage see the [user guide](docs/usage-ja.md) (Japanese).
 
+## v1.4.0: Files anywhere, a scenario for each page
+- **Drawings and scenarios are opened and saved by path.** 「開く」 and 「別名で保存」 show folders; the fixed layout `<projects>/<project>/<drawing>` and the project field are gone. `--projects` is now only the folder where the dialog starts. Own parts are still read from `parts/` next to the drawing.
+- **A scenario is a file of its own**, any `.json`, opened and saved in the シナリオ tab. Each page has one: changing 対象ページ changes the scenario. The drawing records the last one of each page as a relative path (`rtl_scenario` on `<diagram>`). 保存 writes the drawing and every changed scenario.
+- **The scenario of an AI's proposal is a new, unsaved one**, so the file used before is not overwritten. `logicink.py status` gives the path of the drawing and the folder for own parts (`file`, `parts`; before: `project`), `read`, `check` and `sim --page` use the scenario of that page.
+- Only `.drawio` and scenario `.json` files inside the home folder, `--projects` and `--allow DIR` are read or written. Another program's `.json` is neither shown nor overwritten.
+- Drawings of earlier versions open as before, with `<drawing>.scenario.json` next to them; addresses with `?project=` still work.
+- `core/projects.py` is now `core/files.py`.
+- Tests: `tests/test_v140.py`, `tests/test_v102.py` (paths instead of project names), browser test (dialog, scenario per page, one file on two pages, missing file, changed outside, files of v1.3.0).
+
 ## v1.3.0: Designing together with an AI
 - **An AI proposes, the person decides.** `logicink.py` (guide: `docs/ai-guide.md`) lets an AI read the drawing open in the browser, try a list of operations on a copy (Check and simulation included) and propose it. The browser shows message, changes and findings; 「図面で見る」 puts the proposal into the drawing as one undo step with the changed places framed, 「採用」 keeps it, 「戻す」 takes it back and leaves what was edited meanwhile. A comment goes back to the AI.
 - The AI never writes the drawing file. The server keeps the open drawing in memory (`core/live.py`, sent by the browser after each change), so unsaved edits are seen; the operations are carried out on the drawing as it is when the person looks.

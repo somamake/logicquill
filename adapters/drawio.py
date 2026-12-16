@@ -113,8 +113,8 @@ def export(d):
 
 def pages(s):
  f=E.fromstring(s)
- if f.tag=='mxGraphModel':return [{'index':0,'name':'RTL','id':None,'top':False}]
- return [{'index':i,'name':p.get('name','Page '+str(i+1)),'id':p.get('id'),'top':p.get('rtl_top')=='1'} for i,p in enumerate(f.findall('diagram'))]
+ if f.tag=='mxGraphModel':return [{'index':0,'name':'RTL','id':None,'top':False,'scenario':None}]
+ return [{'index':i,'name':p.get('name','Page '+str(i+1)),'id':p.get('id'),'top':p.get('rtl_top')=='1','scenario':p.get('rtl_scenario')} for i,p in enumerate(f.findall('diagram'))]
 
 def set_top(s,page_id):
  """Record the target page (対象ページ) in the file: rtl_top="1" on its <diagram> (draw.io keeps the attribute)."""
@@ -123,6 +123,14 @@ def set_top(s,page_id):
  for p in ps:
   p.attrib.pop('rtl_top',None)
   if p.get('id')==page_id:p.set('rtl_top','1')
+ return E.tostring(f,encoding='unicode')
+
+def set_scenarios(s,paths):
+ """Record the scenario used last on each page ({page id: relative path}): rtl_scenario on its <diagram>."""
+ f=E.fromstring(s)
+ for p in f.findall('diagram'):
+  p.attrib.pop('rtl_scenario',None)
+  if paths.get(p.get('id')):p.set('rtl_scenario',paths[p.get('id')])
  return E.tostring(f,encoding='unicode')
 
 def page_root(p):

@@ -3,7 +3,7 @@ import unittest,json,re,shutil,tempfile,threading,urllib.request,urllib.error
 from pathlib import Path
 from http.server import ThreadingHTTPServer
 import server
-from core import parts,projects
+from core import parts
 from core.ir import ROOT,components,library,validate,width_of
 from adapters import drawio,rtl,verilog
 from simulation.run import run
@@ -162,9 +162,9 @@ class Api(unittest.TestCase):
     with urllib.request.urlopen(f'http://127.0.0.1:{s.server_address[1]}/api/{path}',json.dumps(body).encode()) as r:return json.loads(r.read())
    except urllib.error.HTTPError as e:return json.loads(e.read())
   make(top/'cpu'/'parts');x=drawio.export(json.loads((ROOT/'examples/demo.json').read_text()))
-  for n in ('cpu/main','cpu/test','other/main','flat'):self.assertEqual(call('project-save',{'name':n,'text':x,'scenario':'{}'})['name'],n)
-  self.assertEqual(sorted((p['project'],p['drawing']) for p in projects.listing(top)),[('','flat'),('cpu','main'),('cpu','test'),('other','main')])
-  names=lambda n:[p['name'] for p in call('parts',{'project':n})['parts']]
+  at=lambda n:str(top/(n+'.drawio'))
+  for n in ('cpu/main','cpu/test','other/main','flat'):self.assertIn('revision',call('save-drawing',{'path':at(n),'text':x}))
+  names=lambda n:[p['name'] for p in call('parts',{'file':at(n)})['parts']]
   self.assertEqual((names('cpu/main'),names('cpu/test'),names('other/main'),names('flat')),(['my_alu'],['my_alu'],[],[]));self.assertEqual(call('parts',{}),{'dir':None,'parts':[]})
-  self.assertEqual([i['module'] for i in drawio.load(call('insert',{'project':'cpu/main','text':x,'page':0,'module':'my_alu'})['text'])['instances']][-1],'my_alu');self.assertIn('error',call('insert',{'project':'other/main','text':x,'page':0,'module':'my_alu'}))
-  self.assertIn('error',call('part-draft',{'project':'cpu/main','name':'../x'}))
+  self.assertEqual([i['module'] for i in drawio.load(call('insert',{'file':at('cpu/main'),'text':x,'page':0,'module':'my_alu'})['text'])['instances']][-1],'my_alu');self.assertIn('error',call('insert',{'file':at('other/main'),'text':x,'page':0,'module':'my_alu'}))
+  self.assertIn('error',call('part-draft',{'file':at('cpu/main'),'name':'../x'}))
