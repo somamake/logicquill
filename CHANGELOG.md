@@ -2,6 +2,14 @@
 
 Development notes of each version, newest first. A section describes the state at that version; later ones may supersede it. For current usage see the [user guide](docs/usage-ja.md) (Japanese).
 
+## v1.2.0: Wires led around parts, expected values
+- **図面を整える leads wires around parts** (`adapters/routing.py`): a wire that draw.io's automatic routing draws over a part, over a foreign pin tip or along another net gets waypoints on the grid. Wires without such a problem stay automatic, and a wire that a person bent is never changed. The tool's own wires carry the style key `rtlRoute`; they are led again when a part at one of their ends was moved, until a person bends them. The file holds ordinary draw.io waypoints.
+- **Check lists wires that stay hard to read** (読みにくい線): bent by a person, off the grid, or without a free way.
+- **Expected values:** `"expect": {"out": [0, null, 1]}` in the scenario, one entry per cycle, compared just before the clock edge (`simulation/expect.py`). The result is shown in the status, in the message and as a red mark in the waveform. Signals that the drawing does not have are reported. Samples `demo` and `shift` have expected values.
+- `set_style` no longer reports a change when only the order of the style keys differs.
+- Limits: wires may cross names and other texts if there is no better way. Routing takes about 0.6 s for 50 parts and several seconds for a crowded page with 200 (Check then about 5 s), measured on synthetic drawings.
+- Tests: `tests/test_v120.py`, browser test (routes as draw.io draws them, one undo step, a moved part, a bent wire, all samples; met, missed and unknown expectations).
+
 ## v1.1.3: New name, LogicInk
 - The tool is now called **LogicInk** (before: RTL Playground). Only the displayed name changed: file formats, the project folder `~/rtl-projects` and the `RTL_...` environment variables are the same.
 

@@ -269,6 +269,7 @@ def load_root(r,table):
 
 def set_style(c,values):
  """Set style keys on an mxCell (value None removes the key); returns True if the style changed."""
+ if all(style_value(c,k)==(None if v is None else str(v)) for k,v in values.items()):return False
  old=c.get('style','');parts=[x for x in old.split(';') if x and x.split('=',1)[0] not in values]
  new=';'.join(parts+[f'{k}={v}' for k,v in values.items() if v is not None])+';'
  if new==old or (new==';' and not old):return False
@@ -593,26 +594,30 @@ def follow_pages(s,page):
 
 def tidy(s,page,routes=None):
  """図面を整える: unique instance names, wire ends on pin tips, net names at the driver, bus marks,
- generated labels, clock colors and domain labels, and (with draw.io's routes) junction dots - one transform.
- Returns {'text','count','changes','junctions'}; junctions is False when routes were not given."""
+ generated labels, clock colors and domain labels, and (with draw.io's routes) wires led around parts
+ (adapters/routing.py) and junction dots - one transform.
+ Returns {'text','count','changes','junctions','unclear'}; junctions is False when routes were not given;
+ unclear: wires that are still hard to read (bent by a person, or no way around)."""
+ from adapters import routing
+ routes=None if routes is None else dict(routes);unclear=[]
  fp=follow_pages(s,page);s=fp['text']
  a=rename_duplicates(s,page);s=a['text'];a['changes']=fp['changes']+a['changes']
  f=E.fromstring(s);r=root(s,page);d=load(s,page)
  ch=refresh_labels(r)  # first: a port's connection point follows rtl_direction before wires are snapped
  ch+=snap_wires(r)+tidy_nets(r,endpoint_widths(d))
- if routes is not None:ch+=junctions(r,routes)
+ if routes is not None:led,unclear=routing.route(r,routes);ch+=led+junctions(r,routes)
  s2=replace_page(f,page,r) if ch else s
  b=color_clocks(s2,page)
  if routes is not None and b['count']:  # junction dot colors follow the (re)painted wires
   f=E.fromstring(b['text']);r=root(b['text'],page);extra=junctions(r,routes)
   if extra:b={'text':replace_page(f,page,r),'count':b['count']+len(extra),'changes':b['changes']+extra}
  changes=a['changes']+ch+b['changes']
- return {'text':b['text'],'count':len(changes),'changes':changes,'junctions':routes is not None}
+ return {'text':b['text'],'count':len(changes),'changes':changes,'junctions':routes is not None,'unclear':unclear}
 
 def check(s,page,routes=None):
  """Validation errors, things 図面を整える would change (warnings) and the clock-domain summary."""
  d=load(s,page);errors=validate(d)[0];a=clocks.analyze(d);resolved=resolve(d)[0];r=root(s,page)
- warnings=['要整理: '+c for c in tidy(s,page,routes)['changes']]
+ t=tidy(s,page,routes);warnings=['要整理: '+c for c in t['changes']]+['読みにくい線: '+c for c in t['unclear']]
  warnings+=[f'ネット名の食い違い: {", ".join(n)}（採用: {n[0]}）' for n in net_names(r).values() if len(n)>1]
  lib=lib_for(d);owners=index(r)[0];mod_of={i['name']:i['module'] for i in d['instances']}
  for o in r:

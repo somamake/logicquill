@@ -337,14 +337,48 @@ try {
   await page.selectOption('#example', 'demo'); await page.evaluate(() => sample());
   check('module palette: removed for a file without modules', await until('no palette', async () => await modPalette() === null));
 
+  // v1.2.0: wires led around parts, with the routes draw.io really draws.
+  {
+    const I = (name, module, x, y) => ({ name, module, parameters: {}, x, y }), chain = { version: 1,
+      ports: [{ name: 'd', direction: 'input', width: 1, x: 40, y: 100 }, { name: 'clk', direction: 'input', width: 1, role: 'clock', x: 40, y: 200 }, { name: 'rst_n', direction: 'input', width: 1, role: 'reset', active: 'low', x: 40, y: 240 }, { name: 'hit', direction: 'output', width: 1, x: 1000, y: 110 }],
+      instances: [I('u1', 'dff', 220, 90), I('u2', 'dff', 420, 90), I('u3', 'dff', 620, 90), I('ua', 'and3', 820, 90)],
+      nets: [['top.d', ['u1.d']], ['u1.q', ['u2.d', 'ua.a']], ['u2.q', ['u3.d', 'ua.b']], ['u3.q', ['ua.c']], ['ua.y', ['top.hit']]].map(([driver, sinks], j) => ({ name: 'net_' + (j + 1), driver, sinks })) };
+    await page.evaluate(async d => load((await api('export', { design: d })).text, true), chain); await page.waitForTimeout(1500);
+    const report = () => page.evaluate(async () => { const t = (await call('getXml')).xml; return (await api('check', { text: t, page: page_(), routes: await routes(false) })).warnings; });
+    await page.evaluate(() => { window.page_ = page; });
+    const logic = () => page.evaluate(async () => logicalIR((await call('getXml')).xml)), l0 = await logic(), w0 = await report(), n0 = (await state(frame)).next;
+    await tidy(page); const n1 = (await state(frame)).next, w1 = await report();
+    check('routing: wires over parts are found and led around in one undo step', w0.some(w => w.includes('led around')) && w1.length === 0 && n1 === n0 + 1 && await logic() === l0, JSON.stringify([w0, w1, n0, n1]));
+    // A moved part: the tool's own wires follow with 図面を整える; a wire bent by the person stays.
+    const bend = await frame.evaluate(() => { const g = __ui.editor.graph, m = g.model, e = Object.values(m.cells).find(c => c.edge && c.target && c.target.id === 'top.hit'); m.beginUpdate(); try { const c = m.getCell('ua'), q = c.geometry.clone(); q.y += 100; m.setGeometry(c, q); const k = e.geometry.clone(); k.points = [new mxPoint(960, 220), new mxPoint(960, 120)]; m.setGeometry(e, k); } finally { m.endUpdate(); } return e.id; });
+    await page.waitForTimeout(500); await tidy(page); const w2 = await report(), kept = await frame.evaluate(id => __ui.editor.graph.model.getCell(id).geometry.points.map(p => [p.x, p.y]), bend);
+    check('routing: after moving a part the wires are led again, the bent one is kept', w2.length === 0 && eq(kept, [[960, 220], [960, 120]]) && await logic() === l0, JSON.stringify([w2, kept]));
+    await frame.evaluate(() => __ui.editor.undoManager.undo()); await page.waitForTimeout(300);
+    for (const name of ['bits', 'edge', 'lfsr', 'shift', 'ripple', 'accumulator', 'hier_adder']) {
+      await page.selectOption('#example', name); await page.evaluate(() => sample()); await page.waitForTimeout(1500); await tidy(page); const w = await report();
+      check('routing: sample ' + name + ' has no unclear wires and is tidy after one 図面を整える', w.filter(x => !x.startsWith('派生クロック')).length === 0, JSON.stringify(w));
+    }
+    await page.selectOption('#example', 'demo');
+  }
+
   // Run Icarus: grouped waveform, no automatic download.
   if (hasIcarus) {
     // Use the original demo document (placed parts are unconnected and would fail validation).
     await page.evaluate(() => sample()); await page.waitForTimeout(1500);
     await page.click('#run');
-    await page.waitForFunction(() => ['シミュレーション完了', 'エラー'].includes(document.getElementById('status').textContent), null, { timeout: 60000 });
+    await page.waitForFunction(() => /^(シミュレーション完了|エラー)/.test(document.getElementById('status').textContent), null, { timeout: 60000 });
     await page.waitForTimeout(500);
-    check('run: Icarus completed', (await page.textContent('#status')) === 'シミュレーション完了', await page.textContent('#message'));
+    check('run: Icarus completed, expected values met', (await page.textContent('#status')) === 'シミュレーション完了（期待値と一致）' && (await page.textContent('#runInfo')).includes('期待値 16/16') && await page.locator('#wave .mismatch').count() === 0, await page.textContent('#message'));
+    // v1.2.0: a wrong expectation is reported and marked in the waveform.
+    await page.evaluate(() => { const s = JSON.parse($('scenario').value); s.expect.out[5] = 0; $('scenario').value = JSON.stringify(s); });
+    await page.click('#run'); await page.waitForFunction(() => document.getElementById('status').textContent === 'シミュレーション完了（不一致あり）', null, { timeout: 60000 });
+    check('run: a value that differs is listed and marked', (await page.textContent('#message')).includes('サイクル 5（55 ns）の out: 期待 0、結果 1') && await page.locator('#wave .mismatch').count() === 1, await page.textContent('#message'));
+    await page.evaluate(() => { const s = JSON.parse($('scenario').value); s.expect = { gone: [1] }; $('scenario').value = JSON.stringify(s); });
+    await page.click('#run'); await page.waitForFunction(() => document.getElementById('status').textContent === 'シミュレーション完了（期待値の一部は未確認）', null, { timeout: 60000 });
+    check('run: expectation for a signal that is not in the drawing is reported, not skipped', (await page.textContent('#message')).includes('expect の gone は図面にない'));
+    await page.evaluate(() => { const s = JSON.parse($('scenario').value); delete s.expect; $('scenario').value = JSON.stringify(s); });
+    await page.click('#run'); await page.waitForFunction(() => document.getElementById('status').textContent === 'シミュレーション完了', null, { timeout: 60000 });
+    check('run: without expectations as before', await page.locator('#message').isHidden() && await page.locator('#wave .mismatch').count() === 0);
     const rows = () => page.evaluate(() => [...document.querySelectorAll('#wave .row')].map(r => r.dataset.signal));
     const r0 = await rows();
     check('run: ports first, then internal nets', eq(r0.slice(0, 4), ['clk', 'rst_n', 'en', 'out']) && r0.includes('count') && !r0.includes('enable_net'), JSON.stringify(r0));
@@ -490,8 +524,8 @@ try {
         await waits(() => xml.includes('my_inv'));
         await pg.evaluate(() => applyEdit(async base => base.replace(/(<\/root>)/, '<object id="top.nq" label="nq" rtl_kind="port" rtl_name="nq" rtl_direction="output" rtl_width="1"><mxCell parent="1" vertex="1" style="rounded=0;"><mxGeometry x="700" y="400" width="80" height="20" as="geometry"/></mxCell></object>$1')));
         await f.evaluate(() => { const g = __ui.editor.graph, m = g.model, inst = Object.values(m.cells).find(c => c.value && c.value.getAttribute && c.value.getAttribute('rtl_module') === 'my_inv'), pin = n => m.getChildCells(inst).find(k => k.value.getAttribute('rtl_pin') === n); m.beginUpdate(); g.insertEdge(g.getDefaultParent(), null, '', m.getCell('top.en'), pin('a')); g.insertEdge(g.getDefaultParent(), null, '', pin('y'), m.getCell('top.nq')); m.endUpdate(); });
-        await pg.waitForTimeout(1200); await clear(); await pg.click('#run'); await waits(() => ['シミュレーション完了', 'エラー'].includes(document.getElementById('status').textContent));
-        check('parts: simulation uses the part', (await pg.textContent('#status')) === 'シミュレーション完了' && await pg.evaluate(() => [...document.querySelectorAll('#wave .row')].some(r => r.dataset.signal === 'nq')), await pg.textContent('#message'));
+        await pg.waitForTimeout(1200); await clear(); await pg.click('#run'); await waits(() => /^(シミュレーション完了|エラー)/.test(document.getElementById('status').textContent));
+        check('parts: simulation uses the part', (await pg.textContent('#status')) === 'シミュレーション完了（期待値と一致）' && await pg.evaluate(() => [...document.querySelectorAll('#wave .row')].some(r => r.dataset.signal === 'nq')), await pg.textContent('#message'));
         put({ ...meta, ports: [...meta.ports.slice(0, 2), { name: 'y', direction: 'output', width: 2 }] }); await pg.click('#reloadParts');
         check('parts: JSON that disagrees with the .sv is reported in the list', await waits(() => document.querySelector('#projectParts li[data-part=my_inv] .problem')?.textContent.includes('幅が違います')));
         await pg.click('#check'); check('parts: and by Check', await waits(() => document.getElementById('checkView').textContent.includes('部品 my_inv: ポート y の幅が違います')));

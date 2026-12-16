@@ -3,6 +3,7 @@ from pathlib import Path
 from core.ir import active,library,part_dir,resolve,PROJECT
 from adapters.rtl import generate,rng,components_used
 from adapters import verilog
+from simulation import expect
 
 def run(d,scenario):
  if not shutil.which('iverilog') or not shutil.which('vvp'): raise ValueError('Install Icarus Verilog (iverilog and vvp on PATH)')
@@ -12,6 +13,7 @@ def run(d,scenario):
  for p in d['ports']:
   if p.get('role')=='reset' and p['direction']=='input' and p['name'] not in patterns:patterns[p['name']]=[0,1] if active(p)=='low' else [1,0]
  if not 1<=cycles<=200 or period<2 or period%2: raise ValueError('cycles 1..200; even period >=2 ns')
+ wanted=expect.check(d,scenario,cycles)
  ports=d['ports']; inputs={p['name']:p for p in ports if p['direction']=='input'}
  if clock not in inputs or inputs[clock]['width']!=1: raise ValueError('Clock must be a 1-bit input')
  lines=['`timescale 1ns/1ps','module tb;']+[f"{'reg' if p['direction']=='input' else 'wire'} {rng(p['width'])}{p['name']};" for p in ports];lines+=['top dut ('+', '.join(f".{p['name']}({p['name']})" for p in ports)+');',f'initial {clock}=0;',f'always #{period//2} {clock}=~{clock};','initial begin','$dumpfile("wave.vcd"); $dumpvars(0,dut);']
@@ -34,8 +36,8 @@ def run(d,scenario):
    try:result=subprocess.run(cmd,cwd=p,capture_output=True,text=True,errors='replace',timeout=15)
    except subprocess.TimeoutExpired:raise ValueError('シミュレーションが 15 秒で終わらなかったので止めました。部品の中に、時間の進まない繰り返しがないか確かめてください')
    if result.returncode: raise ValueError(result.stderr or result.stdout)
-  vcd=(p/'wave.vcd').read_text();signals=parse(vcd)
-  return {'vcd':vcd,'tb':tb,'signals':signals,'waves':waves(d,signals),'timescale_ps':timescale_ps(vcd),'end':cycles*period}
+  vcd=(p/'wave.vcd').read_text();signals=parse(vcd);shown=waves(d,signals);ts=timescale_ps(vcd)
+  return {'vcd':vcd,'tb':tb,'signals':signals,'waves':shown,'timescale_ps':ts,'end':cycles*period,'period':period,'expect':None if wanted is None else expect.judge(wanted,shown,period,ts)}
 def parse(vcd):
  """One entry per declared variable: name (dotted scope path), events [[time, value]], type, width."""
  scope=[]; decls=[]; events={}; t=0

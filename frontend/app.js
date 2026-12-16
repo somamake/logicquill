@@ -1,4 +1,4 @@
-// LogicInk v1.1.3 front end. draw.io (iframe) is the editor; this page only adds the RTL commands
+// LogicInk v1.2.0 front end. draw.io (iframe) is the editor; this page only adds the RTL commands
 // around it. Parts are placed from draw.io's own "RTL 部品" palette, registered with the embed "configure" action.
 const $=id=>document.getElementById(id), frame=$('editor');
 let project=null,xml='',ready=false,symbolModule=null,circuitXML='',lastVcd=null,lastRTL=null,paletteEntries=[],lib={};
@@ -208,9 +208,12 @@ bind('run',async()=>{
  lastVcd=null;$('vcd').disabled=true;status('シミュレーション実行中…');
  const r=await api('simulate',{design:await design(),scenario});
  $('tbText').textContent=r.tb;lastVcd=r.vcd;$('vcd').disabled=false;
- sim={waves:r.waves,scale:r.timescale_ps/1000,end:r.end,cursor:null};zoom=null;
- $('runInfo').textContent=`${scenario.cycles??''} サイクル · ${r.end} ns · ${r.waves.filter(w=>w.group==='port'||w.group==='net').length} 信号`;
- tab('wave');status('シミュレーション完了')});
+ sim={waves:r.waves,scale:r.timescale_ps/1000,end:r.end,cursor:null,period:r.period,failures:r.expect?.failures||[]};zoom=null;
+ $('runInfo').textContent=`${scenario.cycles??''} サイクル · ${r.end} ns · ${r.waves.filter(w=>w.group==='port'||w.group==='net').length} 信号`+(r.expect?` · 期待値 ${r.expect.checked-r.expect.failures.length}/${r.expect.checked} 一致`:'');
+ tab('wave');status('シミュレーション完了'+(!r.expect?'':r.expect.failures.length?'（不一致あり）':r.expect.unknown.length?'（期待値の一部は未確認）':r.expect.checked?'（期待値と一致）':''));
+ const bad=r.expect?.failures||[],lost=r.expect?.unknown||[],show=v=>v===null?'不定':v,lostText=lost.length?`expect の ${lost.join(', ')} は図面にないので、確認していません`:'';
+ if(!bad.length&&lostText)message(lostText,true);
+ if(bad.length)message(`期待値と違う値が ${bad.length} 件あります\n`+bad.slice(0,5).map(f=>`サイクル ${f.cycle}（${f.time} ns）の ${f.signal}: 期待 ${show(f.expected)}、結果 ${show(f.got)}`).join('\n')+(bad.length>5?`\nほか ${bad.length-5} 件`:'')+(lostText&&'\n'+lostText))});
 
 // --- symbol editing ----------------------------------------------------------------------
 function symbolMode(active){for(const id of ['sample','example','open','save','saveAs','check','rtl','run','page','sync','tidy','lib'])$(id).disabled=active;
@@ -246,6 +249,10 @@ function drawWave(){
    ev.forEach(([t,v],j)=>{const x1=x(t),x2=x(j+1<ev.length?ev[j+1][0]:sim.end),bad=/[xz]/i.test(v),col=bad?'#c0392b':'#0b5cad';
     if(w.width===1&&!bad){const yy=v==='1'?hi:lo;add('line',{x1,x2,y1:yy,y2:yy,stroke:col,'stroke-width':1.5});if(j){const p=ev[j-1][1];if(p!==v)add('line',{x1,x2:x1,y1:hi,y2:lo,stroke:col,'stroke-width':1.5})}}
     else{add('path',{d:`M${x1} ${mid}L${x1+3} ${hi}H${x2-3}L${x2} ${mid}L${x2-3} ${lo}H${x1+3}Z`,fill:bad?'#fdecec':'#eaf1fa',stroke:col});if(x2-x1>18)add('text',{x:x1+5,y:mid+4,'font-size':11,'font-family':'monospace',fill:'#1c2430'},hex(v,w.width))}});
+   // Expected values that were not met: the cycle is shaded, the value is compared at the marked time (just before the clock edge).
+   for(const f of sim.failures)if(f.signal===w.name&&w.group!=='internal'&&w.group!=='hier'){const from=f.cycle*sim.period;
+    add('rect',{class:'mismatch',x:x(from),y:y+2,width:sim.period*zoom,height:ROW-4,fill:'#c0392b','fill-opacity':.18});add('line',{x1:x(f.time),x2:x(f.time),y1:y+2,y2:y+ROW-2,stroke:'#c0392b','stroke-dasharray':'2 2'});
+    if(sim.period*zoom>44)add('text',{x:x(f.time)+3,y:y+ROW-5,'font-size':10,fill:'#8a1c1c'},'期待 '+(w.width>1?f.expected.toString(16).toUpperCase():f.expected))}
    y+=ROW}}
  if(sim.cursor!==null)add('line',{x1:x(sim.cursor),x2:x(sim.cursor),y1:HEAD-6,y2:y,stroke:'#d35400','stroke-dasharray':'3 2'});
  svg.setAttribute('width',W);svg.setAttribute('height',y+4);

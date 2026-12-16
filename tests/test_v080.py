@@ -139,7 +139,7 @@ class Junctions(unittest.TestCase):
   # The port branch now runs on to x=360, so the clock branch at x=340 becomes a T as well.
   self.assertEqual(drawio.tidy(out['text'],0,moved)['changes'],['net u_ff0.q: junction dot at (340, 220)'])
   split={'edge_s0_0':[[300,220],[310,220],[310,130]],'edge_s0_1':[[300,220],[310,220],[310,330]],'edge_s0_2':[[300,220],[500,220]]}
-  ch=drawio.tidy(out['text'],0,split)['changes'];self.assertEqual(sorted(ch),['net u_ff0.q: junction dot at (310, 220)','net u_ff0.q: junction dot at (330, 220) removed'],ch)
+  ch=drawio.junctions(drawio.root(out['text'],0),split);self.assertEqual(sorted(ch),['net u_ff0.q: junction dot at (310, 220)','net u_ff0.q: junction dot at (330, 220) removed'],ch)
 
 class Components(unittest.TestCase):
  def test_library(self):

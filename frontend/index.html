@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>LogicInk v1.1.3</title>
+<title>LogicInk v1.2.0</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header class="bar">
   <div class="brand">
     <svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><rect x="1" y="1" width="20" height="20" rx="5" fill="#0b5cad"/><path d="M5 15h3V7h3v8h3V7h3" stroke="#fff" stroke-width="1.6" fill="none"/></svg>
-    <strong>LogicInk</strong><span class="muted small">v1.1.3</span>
+    <strong>LogicInk</strong><span class="muted small">v1.2.0</span>
   </div>
   <div class="seg">
     <button id="open">開く</button>
@@ -105,7 +105,7 @@
 
       <div class="panel" data-panel="scenario" hidden>
         <div class="scenario">
-          <label for="scenario" class="small muted">入力シナリオ JSON（各サイクルの値）。クロックは rtl_role=clock のポート、リセットは最初の 1 サイクルだけ自動でアサートされます。</label>
+          <label for="scenario" class="small muted">入力シナリオ JSON（各サイクルの値）。expect に出力の期待値を書くと、結果と比べます（null は比べない）。クロックは rtl_role=clock のポート、リセットは最初の 1 サイクルだけ自動でアサートされます。</label>
           <textarea id="scenario" spellcheck="false">{"cycles":16,"period":10,"patterns":{"en":[0,1]}}</textarea>
         </div>
       </div>
