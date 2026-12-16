@@ -28,8 +28,8 @@ sudo apt install iverilog unzip
 # draw.io web app: download draw.war from https://github.com/jgraph/drawio/releases (tested with v32.8.3)
 unzip draw.war -d ~/drawio
 
-git clone https://github.com/somamake/rtl-playground.git
-cd rtl-playground
+git clone https://github.com/somamake/logicink.git
+cd logicink
 python3 server.py --drawio ~/drawio
 ```
 
