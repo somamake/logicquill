@@ -2,6 +2,15 @@
 
 Development notes of each version, newest first. A section describes the state at that version; later ones may supersede it. For current usage see the [user guide](docs/usage-ja.md) (Japanese).
 
+## v1.3.0: Designing together with an AI
+- **An AI proposes, the person decides.** `logicink.py` (guide: `docs/ai-guide.md`) lets an AI read the drawing open in the browser, try a list of operations on a copy (Check and simulation included) and propose it. The browser shows message, changes and findings; 「図面で見る」 puts the proposal into the drawing as one undo step with the changed places framed, 「採用」 keeps it, 「戻す」 takes it back and leaves what was edited meanwhile. A comment goes back to the AI.
+- The AI never writes the drawing file. The server keeps the open drawing in memory (`core/live.py`, sent by the browser after each change), so unsaved edits are seen; the operations are carried out on the drawing as it is when the person looks.
+- **Operations** (`adapters/edit.py`): add, add_port, set, set_port, replace, rename, connect, disconnect, name_net, remove. Coordinates are not given: new parts are placed beside what drives them, new wires are led around parts, everything else keeps its place. Each result is compared with the same operations on the plain netlist; on a difference nothing is changed.
+- 「新規」 starts an empty drawing.
+- The tool makes no request to an AI service.
+- Limits: one proposal changes one page and cannot add pages.
+- Tests: `tests/test_v130.py`, `tests/fuzz_edit.py` (random operation lists on all samples), browser test (command, view, accept, take back with and without later edits, Undo, proposal that no longer fits).
+
 ## v1.2.0: Wires led around parts, expected values
 - **図面を整える leads wires around parts** (`adapters/routing.py`): a wire that draw.io's automatic routing draws over a part, over a foreign pin tip or along another net gets waypoints on the grid. Wires without such a problem stay automatic, and a wire that a person bent is never changed. The tool's own wires carry the style key `rtlRoute`; they are led again when a part at one of their ends was moved, until a person bends them. The file holds ordinary draw.io waypoints.
 - **Check lists wires that stay hard to read** (読みにくい線): bent by a person, off the grid, or without a free way.

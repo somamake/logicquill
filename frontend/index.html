@@ -3,16 +3,17 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>LogicInk v1.2.0</title>
+<title>LogicInk v1.3.0</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header class="bar">
   <div class="brand">
     <svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><rect x="1" y="1" width="20" height="20" rx="5" fill="#0b5cad"/><path d="M5 15h3V7h3v8h3V7h3" stroke="#fff" stroke-width="1.6" fill="none"/></svg>
-    <strong>LogicInk</strong><span class="muted small">v1.2.0</span>
+    <strong>LogicInk</strong><span class="muted small">v1.3.0</span>
   </div>
   <div class="seg">
+    <button id="new" title="何も置いていない図面から始めます">新規</button>
     <button id="open">開く</button>
     <button id="save" title="Ctrl+S、draw.io の Save でも保存できます">保存</button>
     <button id="saveAs">別名で保存</button>
@@ -35,6 +36,23 @@
   <button id="saveSymbol" class="btn primary">形状を登録</button>
   <button id="back" class="btn">回路に戻る</button>
 </div>
+
+<section id="proposal" class="proposal" aria-label="AI の提案" hidden>
+  <div class="text">
+    <strong id="proposalTitle"></strong>
+    <p id="proposalMessage"></p>
+    <details open><summary id="proposalCount"></summary><ul id="proposalLines"></ul></details>
+    <p id="proposalBrief" class="small"></p>
+  </div>
+  <div class="answer">
+    <textarea id="proposalComment" rows="2" placeholder="AI へのコメント（任意）" aria-label="AI へのコメント（任意）"></textarea>
+    <div class="actions">
+      <button id="proposalReject" class="btn">断る</button>
+      <button id="proposalView" class="btn primary">図面で見る</button>
+      <button id="proposalAccept" class="btn primary">採用</button>
+    </div>
+  </div>
+</section>
 
 <div class="body">
   <aside class="side">

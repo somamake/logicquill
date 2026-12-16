@@ -8,7 +8,10 @@
  *
  * Protocol (structured-clone objects, never strings, so draw.io's JSON embed handler ignores them):
  *   parent -> frame  {rtl:{id, op:'getXml'}}                       -> {xml}
- *   parent -> frame  {rtl:{id, op:'apply', base, next, merge}}     -> {changed, xml, pageId, merged}
+ *   parent -> frame  {rtl:{id, op:'apply', base, next, merge}}     -> {changed, xml, pageId, merged, edit}
+ *   parent -> frame  {rtl:{id, op:'applied', edit}}                -> {applied}
+ *   parent -> frame  {rtl:{id, op:'revert', edit, steps}}          -> {changed, xml}
+ *   parent -> frame  {rtl:{id, op:'highlight', ids}}               -> {count}
  *   parent -> frame  {rtl:{id, op:'routes', page, select}}         -> {routes: {wireId: [[x,y],...]} | null}
  *   parent -> frame  {rtl:{id, op:'palette', key, title, below, entries}} -> {count}
  *   frame  -> parent {rtl:{event:'ready', version}}
@@ -19,6 +22,12 @@
  * DrawioFile.patch(..., undoable=true). Edits made by the user after 'base' are therefore kept.
  * With merge:true the change is appended to the undo step of the previous 'apply' (used for the
  * junction-dot pass of 図面を整える, which needs the wires as draw.io routes them after the edit).
+ *
+ * 'revert' takes back the 'apply' that returned `edit`: with draw.io's undo if it is the latest step, else (the user
+ * went on editing) by applying the server's changes `steps` ([{base, next}, ...]) backwards as a new undo step, so
+ * that the user's edits stay. Nothing is done if the user has already undone it ('applied' tells).
+ *
+ * 'highlight' frames cells on the displayed page and scrolls to them; the document does not change. ids [] clears.
  *
  * 'routes' returns the wire paths draw.io actually drew (model coordinates) for the page with the given
  * index; draw.io only routes the displayed page, so with select:false another page gives null.
@@ -32,12 +41,19 @@
 Draw.loadPlugin(function (ui) {
   if (window.__rtlPlaygroundBridge) return;
   window.__rtlPlaygroundBridge = true;
-  var VERSION = 4, origin = window.location.origin, lastEdit = null;
+  var VERSION = 5, origin = window.location.origin, lastEdit = null;
+  var edits = {}, editId = 0, marks = [];  // undo steps of 'apply' by number; frames of 'highlight'
 
   // Same serialization draw.io embed mode uses for 'autosave' / 'save' events.
   function fileXml() {
     return (urlParams.pages != '0' || (ui.pages != null && ui.pages.length > 1))
       ? ui.getFileData(true) : mxUtils.getXml(ui.editor.getGraphXml());
+  }
+
+  // The user took this 'apply' back with Undo (and has not redone it).
+  function undone(id) {
+    var um = ui.editor.undoManager;
+    return edits[id] != null && um.history.indexOf(edits[id]) >= um.indexOfNextAdd;
   }
 
   var ops = {
@@ -65,8 +81,44 @@ Draw.loadPlugin(function (ui) {
         // Fold this change into the previous step: one undo/redo covers both.
         lastEdit.changes = lastEdit.changes.concat(um.history[before].changes);
         um.history.splice(before, 1); um.indexOfNextAdd = before; merged = true;
-      } else if (um.indexOfNextAdd == before + 1) lastEdit = um.history[before];
-      return { changed: true, xml: fileXml(), pageId: pages[0], merged: merged };
+      } else if (um.indexOfNextAdd == before + 1) {
+        lastEdit = um.history[before]; edits[++editId] = lastEdit; delete edits[editId - 20];
+      }
+      return { changed: true, xml: fileXml(), pageId: pages[0], merged: merged, edit: editId };
+    },
+    applied: function (m) { return { applied: !undone(m.edit) }; },
+    revert: function (m) {
+      var file = ui.getCurrentFile(), graph = ui.editor.graph, um = ui.editor.undoManager;
+      if (file == null) throw new Error('No diagram loaded');
+      if (graph.isEditing()) graph.stopEditing(false);
+      if (undone(m.edit)) return { changed: false, xml: fileXml() };
+      if (um.indexOfNextAdd > 0 && edits[m.edit] != null && um.history[um.indexOfNextAdd - 1] === edits[m.edit]) ui.undo();
+      else {
+        var patches = m.steps.slice().reverse().map(function (s) {
+          return ui.diffPages(ui.getPagesForXml(s.next), ui.getPagesForXml(s.base));
+        });
+        var id = Object.keys((patches[0] || {})[EditorUi.DIFF_UPDATE] || {})[0], target = id && ui.getPageById(id);
+        if (target == null) throw new Error('Target page not found');
+        if (target != ui.currentPage) ui.selectPage(target);
+        file.patch(patches, null, true);
+      }
+      return { changed: true, xml: fileXml() };
+    },
+    highlight: function (m) {
+      var graph = ui.editor.graph, box = null;
+      marks.forEach(function (h) { h.destroy(); }); marks = [];
+      m.ids.forEach(function (id) {
+        var cell = graph.model.getCell(id), state = cell && graph.view.getState(cell);
+        if (state == null) return;
+        var h = new mxCellHighlight(graph, '#e8890c', 3); h.highlight(state); marks.push(h);
+        var b = graph.getBoundingBox([cell]);
+        if (b != null) { if (box == null) box = b; else box.add(b); }
+      });
+      if (box != null) {
+        var t = graph.view.translate;  // as graph.scrollCellToVisible does
+        graph.scrollRectToVisible(new mxRectangle(box.x - t.x, box.y - t.y, box.width, box.height));
+      }
+      return { count: marks.length };
     },
     routes: function (m) {
       var target = ui.pages[m.page];

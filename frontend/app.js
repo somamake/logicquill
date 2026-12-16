@@ -1,4 +1,4 @@
-// LogicInk v1.2.0 front end. draw.io (iframe) is the editor; this page only adds the RTL commands
+// LogicInk v1.3.0 front end. draw.io (iframe) is the editor; this page only adds the RTL commands
 // around it. Parts are placed from draw.io's own "RTL 部品" palette, registered with the embed "configure" action.
 const $=id=>document.getElementById(id), frame=$('editor');
 let project=null,xml='',ready=false,symbolModule=null,circuitXML='',lastVcd=null,lastRTL=null,paletteEntries=[],lib={};
@@ -22,7 +22,7 @@ function paletteConfig(){return {libraries:[{title:{main:'RTL'},entries:[{id:'rt
  defaultEdgeStyle:{edgeStyle:'orthogonalEdgeStyle',rounded:'0',endArrow:'none',html:'0'}}}
 
 // fresh: another document (its recorded target page is selected, and it counts as saved); else the page is kept.
-function load(s,fresh=false){xml=s;if(fresh){freshPages=true;saved=null}refreshPages();if(ready){awaitLoad=fresh;post({action:'load',xml,autosave:1})}}
+function load(s,fresh=false){xml=s;if(fresh){freshPages=true;saved=null;dropProposal()}refreshPages();if(ready){awaitLoad=fresh;post({action:'load',xml,autosave:1})}}
 // A sample brings its own simulation scenario (examples/scenarios/<name>.json) into the シナリオ tab.
 async function sample(){const r=await api('example-file?name='+encodeURIComponent($('example').value||'demo'));if(r.scenario)$('scenario').value=JSON.stringify(r.scenario);suggested=$('example').value||'design';setProject(null);load(r.text,true)}
 api('examples').then(names=>{for(const n of names)$('example').append(el('option',{value:n,text:n}));$('example').value='demo'}).catch(()=>{});
@@ -57,7 +57,7 @@ async function applyEditNow(compute,opts){
  if(!ready||symbolModule)throw Error('エディタの準備ができていません');
  const {xml:base}=await call('getXml');
  const next=await compute(base);if(next==null)return false;
- const r=await call('apply',{base,next,merge:!!opts.merge});if(!r.changed)return false;xml=r.xml;refreshPages();showDirty();
+ const r=await call('apply',{base,next,merge:!!opts.merge});if(!r.changed)return false;opts.done?.({base,next},r);xml=r.xml;refreshPages();showDirty();
  if(await logicalIR(xml)!==await logicalIR(next))message('警告: 適用後の論理接続がサーバー結果と一致しません（同時編集の可能性）');
  return true}
 
@@ -90,7 +90,7 @@ function canonical(text){const walk=n=>{if(n.nodeType!==1)return n.nodeValue.tri
   return [n.tagName,Object.entries(a).sort((x,y)=>x[0]<y[0]?-1:1),kids.map(walk).filter(c=>c!=='')]};
  return JSON.stringify(walk(new DOMParser().parseFromString(text,'text/xml').documentElement))}
 function dirty(){return !!saved&&($('scenario').value!==saved.scenario||topId()!==saved.top||canonical(symbolModule?circuitXML:xml)!==saved.doc)}
-function showDirty(){if(symbolModule)return;const d=dirty(),name=project?.name||'（無題）';$('project').textContent=name;$('project').classList.toggle('dirty',d);$('project').title=(project?.path||'まだ保存されていません')+(d?'\n未保存の変更があります':'');document.title=(d?'● ':'')+name+' - LogicInk'}
+function showDirty(){if(symbolModule)return;publishSoon();const d=dirty(),name=project?.name||'（無題）';$('project').textContent=name;$('project').classList.toggle('dirty',d);$('project').title=(project?.path||'まだ保存されていません')+(d?'\n未保存の変更があります':'');document.title=(d?'● ':'')+name+' - LogicInk'}
 async function markLoaded(){const r=await call('getXml');xml=r.xml;await refreshPages();saved={doc:canonical(r.xml),scenario:$('scenario').value,top:topId()};showDirty()}
 function setProject(p){const moved=p?.name!==project?.name;project=p;if(moved)loadParts();const u=new URL(location.href);p?u.searchParams.set('project',p.name):u.searchParams.delete('project');history.replaceState(null,'',u)}
 function discardOk(){return !dirty()||confirm('保存していない変更があります。破棄してよいですか？')}
@@ -182,6 +182,8 @@ function scheduleCheck(){clearTimeout(checkTimer);checkTimer=setTimeout(()=>{if(
 
 // --- commands ----------------------------------------------------------------------------
 bind('sample',()=>{if(symbolModule)throw Error('回路に戻ってください');if(discardOk())return sample()});
+const EMPTY='<mxfile><diagram name="RTL" id="rtl"><mxGraphModel grid="1" gridSize="10" guides="1" page="1" pageWidth="850" pageHeight="1100"><root><mxCell id="0"/><mxCell id="1" parent="0"/></root></mxGraphModel></diagram></mxfile>';
+bind('new',()=>{if(symbolModule)throw Error('回路に戻ってください');if(!discardOk())return;$('scenario').value='{"cycles":16,"period":10,"patterns":{}}';suggested='design';setProject(null);load(EMPTY,true)});
 bind('open',async()=>{if(symbolModule)throw Error('回路に戻ってください');const ps=await folder('openDialog');
  const groups=[...new Set(ps.map(p=>p.project))];
  $('projects').replaceChildren(...(ps.length?groups.flatMap(g=>[el('li',{class:'folder',text:g||'（プロジェクトなし）'}),...ps.filter(p=>p.project===g).map(p=>{const b=el('button',{'data-project':p.name},el('span',{text:p.drawing}),el('span',{class:'muted small',text:new Date(p.modified*1000).toLocaleString('ja-JP')}));
@@ -216,12 +218,58 @@ bind('run',async()=>{
  if(bad.length)message(`期待値と違う値が ${bad.length} 件あります\n`+bad.slice(0,5).map(f=>`サイクル ${f.cycle}（${f.time} ns）の ${f.signal}: 期待 ${show(f.expected)}、結果 ${show(f.got)}`).join('\n')+(bad.length>5?`\nほか ${bad.length-5} 件`:'')+(lostText&&'\n'+lostText))});
 
 // --- symbol editing ----------------------------------------------------------------------
-function symbolMode(active){for(const id of ['sample','example','open','save','saveAs','check','rtl','run','page','sync','tidy','lib'])$(id).disabled=active;
+function symbolMode(active){for(const id of ['new','proposalView','proposalReject','sample','example','open','save','saveAs','check','rtl','run','page','sync','tidy','lib'])$(id).disabled=active;
  for(const b of $('parts').querySelectorAll('button'))b.disabled=active;for(const id of ['modules','projectParts'])for(const b of $(id).querySelectorAll('button'))b.disabled=active;$('symbolBar').hidden=!active}
 async function editSymbol(m,label){if(!ready||symbolModule)throw Error('エディタの準備ができていません');const r=await api('symbol',{module:m});circuitXML=xml;symbolModule=m;$('symbolName').textContent=label||lib[m]?.label||m;symbolMode(true);load(r.text);status('部品形状編集中: '+m)}
 bind('saveSymbol',async()=>{if(!symbolModule)return;const own=!lib[symbolModule],r=await api('register-symbol',{module:symbolModule,text:(await call('getXml')).xml});
  status('形状登録済み');message(['形状を登録しました。置いてある部品には「外観更新」で反映します。'+(own?'':'パレットにはページの再読み込みで反映します。'),...(r.warnings||[])].join('\n'),!r.warnings?.length)});
 bind('back',()=>{if(!symbolModule)return;symbolModule=null;symbolMode(false);load(circuitXML);loadParts();status('回路編集に復帰')});
+
+// --- proposals of an AI ------------------------------------------------------------------
+// The server keeps a copy of the open drawing (nothing is saved by that) for logicink.py, and tells this page when a
+// proposal arrives (assist.py). The drawing changes only with 図面で見る, as one undo step; 採用 keeps it, 戻す takes
+// it back and leaves what was edited meanwhile.
+const session=crypto.randomUUID?.()||String(Math.random()).slice(2);
+let published='',publishTimer=null,listening=false,proposal=null,shown=null,busyProposal=false;
+async function publish(){if(!ready||!xml||symbolModule||!$('page').options.length)return;const b={text:xml,page:page(),scenario:$('scenario').value},key=JSON.stringify([b,project?.name]);if(key===published)return;
+ await api('live',{session,...b});published=key;if(!listening){listening=true;listen()}}
+function publishSoon(){clearTimeout(publishTimer);publishTimer=setTimeout(()=>publish().catch(()=>{}),300)}
+async function listen(){let known=0;for(;;)try{const r=await api('live-wait',{session,known});
+  if(r.unknown){known=0;published='';await publish();await new Promise(ok=>setTimeout(ok,1000))}  // the server was restarted
+  else{known=r.version;proposal=r.proposal;renderProposal()}}
+ catch{await new Promise(ok=>setTimeout(ok,3000))}}
+let proposalOnScreen=null;
+function renderProposal(){const p=shown?shown.proposal:proposal&&['waiting','shown'].includes(proposal.state)?proposal:null;$('proposal').hidden=!p;if(!p){proposalOnScreen=null;return}
+ if(proposalOnScreen!==p.id){proposalOnScreen=p.id;$('proposalComment').value='';$('proposalLines').parentNode.open=true}
+ const b=p.brief,e=b.expect;$('proposalTitle').textContent=shown?'提案を図面に表示しています（枠の付いた所が変わりました）':'AI から提案が届きました';
+ $('proposalMessage').textContent=p.message;$('proposalCount').textContent='変更 '+p.lines.length+' 件'+(p.page&&$('page').options.length>1?'（ページ '+p.page+'）':'');$('proposalLines').replaceChildren(...p.lines.map(text=>el('li',{text})));
+ const bad=b.errors.length||e?.failed;$('proposalBrief').classList.toggle('bad',!!bad);
+ $('proposalBrief').textContent=b.errors.length?`この回路の Check: エラー ${b.errors.length} 件（${b.errors.slice(0,3).join(' / ')}${b.errors.length>3?' …':''}）`:'この回路の Check: エラーなし。'+(!b.simulated?'シミュレーションできませんでした: '+b.sim_error:e?`シミュレーション: 期待値 ${e.checked-e.failed}/${e.checked} 一致`+(e.unknown.length?`（図面にない信号: ${e.unknown.join(', ')}）`:''):'シミュレーションは動きました（期待値の指定なし）');
+ $('proposalView').hidden=!!shown;$('proposalAccept').hidden=!shown;$('proposalReject').textContent=shown?'戻す':'断る';for(const id of ['proposalView','proposalAccept','proposalReject'])$(id).disabled=busyProposal||!!symbolModule&&id!=='proposalAccept'}
+async function answer(id,state){const comment=$('proposalComment').value.trim();proposal=null;shown=null;renderProposal();try{await api('proposal-state',{id,state,comment})}catch(e){console.warn('proposal: '+e.message)}}
+function proposalButton(id,fn){bind(id,async()=>{if(busyProposal)return;busyProposal=true;renderProposal();try{await fn()}finally{busyProposal=false;renderProposal()}})}
+async function takeBack({steps,edit}){const done=editChain.then(async()=>{xml=(await call('revert',{edit,steps})).xml});editChain=done.catch(()=>{});await done;await refreshPages()}
+proposalButton('proposalView',async()=>{const p=proposal;if(!p||shown)return;if(symbolModule)throw Error('回路に戻ってください');
+ await api('proposal-state',{id:p.id,state:'shown'});  // from here on the AI cannot replace it
+ const steps=[];let r=null,edit=null;
+ try{const o=[...$('page').options].find(o=>o.textContent===p.page);if(!o)throw Error('ページ '+p.page+' がありません');$('page').value=o.value;
+  await applyEdit(async base=>{r=await api('proposal-view',{id:p.id,text:base,page:page(),scenario:$('scenario').value,routes:await routes(true)});return p.ops.length?r.text:null},{done:(s,x)=>{steps.push(s);edit=x.edit}});
+ }catch(e){if(steps.length)await takeBack({steps,edit}).catch(()=>{});proposal=null;await api('proposal-state',{id:p.id,state:'failed',comment:e.message}).catch(()=>{});throw Error('提案は今の図面に当てはまらないため、表示できませんでした（AI にも伝わります）: '+e.message)}
+ shown={proposal:{...p,lines:r.lines,brief:r.brief},steps,edit,scenario:null};
+ if(r.scenario!==null){shown.scenario={before:$('scenario').value,next:r.scenario};$('scenario').value=r.scenario;showDirty()}
+ $('proposalLines').parentNode.open=false;renderProposal();  // room for the drawing
+ // Junction dots of the touched nets, from the wires as draw.io draws them: same undo step.
+ if(steps.length)await applyEdit(async base=>{const d=await api('proposal-dots',{text:base,page:page(),routes:await routes(true),nets:r.nets});return d.count?d.text:null},{merge:true,done:s=>steps.push(s)});
+ await call('highlight',{ids:r.cells});status('提案を表示しています');await runCheck().catch(()=>{})});
+proposalButton('proposalAccept',async()=>{if(!shown)return;
+ if(shown.steps.length&&!(await call('applied',{edit:shown.edit})).applied)throw Error('提案の変更は Undo で取り消されています。Redo で表示し直してから採用するか、「戻す」を押してください');
+ await publish().catch(()=>{});await call('highlight',{ids:[]});await answer(shown.proposal.id,'accepted');status('提案を採用しました（まだ保存していません）')});
+proposalButton('proposalReject',async()=>{const p=shown?.proposal||proposal;if(!p)return;
+ if(shown){const s=shown;if(s.steps.length){await takeBack(s)}
+  await call('highlight',{ids:[]});if(s.scenario&&$('scenario').value===s.scenario.next)$('scenario').value=s.scenario.before;showDirty();await publish().catch(()=>{})}
+ await answer(p.id,'rejected');status('提案を断りました');await runCheck().catch(()=>{})});
+// Another document is loaded: a proposal for the old one makes no sense.
+function dropProposal(){const p=shown?.proposal||proposal;proposal=shown=null;renderProposal();if(p&&['waiting','shown'].includes(p.state))api('proposal-state',{id:p.id,state:'cancelled',comment:'another drawing was opened'}).catch(()=>{})}
 
 // --- waveform viewer ---------------------------------------------------------------------
 // Times from the server are in timescale units; the viewer works in ns.

@@ -14,6 +14,7 @@ draw.io で回路図を描き、そのまま Verilog を生成してシミュレ
 - **Your own parts:** put `<name>.sv` and a `component.json` in the project's `parts/<name>/`, the same format as `components/`.
 - **Hierarchy:** one page is one module; place a page on another page to use it.
 - **Checks:** unconnected pins, width mismatches, multiple drivers, clock domains, recursion.
+- **Design with an AI:** it reads the open drawing and proposes changes with a command (`logicink.py`, [guide](docs/ai-guide.md)); you see each one in the drawing and accept it or take it back. LogicInk itself calls no AI service.
 - **Undo:** the tool's own edits (tidy, symbol update) are undone with draw.io's Ctrl+Z.
 
 The user interface is in Japanese.
@@ -53,7 +54,7 @@ This is a learning and prototyping tool, developed and tested on Linux (WSL2) wi
 
 ## How it works
 
-`adapters/drawio.py` reads and writes the drawing, `core/` holds a netlist that knows nothing about draw.io, `adapters/rtl.py` writes `top.sv`, and `simulation/run.py` runs Icarus. `frontend/` is the page around the draw.io frame, with a small plugin (`drawio-plugin.js`) injected into it. Design decisions are in `docs/`, version notes in [CHANGELOG.md](CHANGELOG.md).
+`adapters/drawio.py` reads and writes the drawing, `core/` holds a netlist that knows nothing about draw.io, `adapters/rtl.py` writes `top.sv`, and `simulation/run.py` runs Icarus. `adapters/edit.py` carries out the operations of an AI's proposal, `assist.py` and `core/live.py` pass it to the browser. `frontend/` is the page around the draw.io frame, with a small plugin (`drawio-plugin.js`) injected into it. Design decisions are in `docs/`, version notes in [CHANGELOG.md](CHANGELOG.md).
 
 ## Contributing
 

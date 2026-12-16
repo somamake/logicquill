@@ -2,13 +2,14 @@
 // v0.8.0 ANSI symbols: stub pins, user-drawn wires, junction dots, placeholders, plain draw.io rendering,
 // v1.0.0 hierarchy: module list, page link, 置く + undo, hierarchical waves,
 // v1.0.1 module palette, offline only, v1.0.2 projects: save, open, unsaved changes,
-// v1.1.0 project parts: palette, list, changed files, draft, shape editor, simulation).
+// v1.1.0 project parts: palette, list, changed files, draft, shape editor, simulation,
+// v1.3.0 proposals of an AI: command, view, accept, take back).
 // Requires: RTL_DRAWIO_DIR = unpacked draw.io webapp (e.g. draw.war of jgraph/drawio), and
 //   npm install --prefix tests/browser && npx --prefix tests/browser playwright install chromium
 // Run: RTL_DRAWIO_DIR=/path/to/drawio node tests/browser/undo.test.mjs
 // The repository is copied to a temp dir so symbol registration does not touch the working tree.
 import { chromium } from 'playwright';
-import { spawn, execFileSync } from 'node:child_process';
+import { spawn, spawnSync, execFileSync } from 'node:child_process';
 import { cpSync, mkdirSync, mkdtempSync, rmSync, existsSync, readFileSync, writeFileSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve, dirname, basename } from 'node:path';
@@ -566,6 +567,67 @@ try {
     }
     await pg.goto(`http://127.0.0.1:${PORT}/?project=none`); await boot(); await pg.waitForTimeout(500);
     check('project: unknown project in the address: message, sample shown', (await pg.textContent('#message')).includes('none') && await pg.textContent('#project') === '（無題）');
+    await pg.close();
+  }
+
+  // ---------------------------------------------------------------- proposals of an AI (v1.3.0)
+  console.log('# proposals');
+  {
+    const pg = await newPage(); pg.on('pageerror', e => { failures++; console.log('FAIL pageerror', e.message); }); pg.on('dialog', d => d.accept());
+    await pg.goto(`http://127.0.0.1:${PORT}/`); await pg.waitForFunction(() => document.getElementById('status').textContent.includes('準備完了'), null, { timeout: 90000 });
+    const f = pg.frames().find(x => x.url().includes('/drawio/')); await f.waitForFunction(() => window.Draw && (window.Draw.loadPlugin(ui => { window.__ui = ui; }), window.__ui), null, { timeout: 30000 });
+    const cli = (args, proposal) => { const r = spawnSync('python3', ['logicink.py', '--port', String(PORT), ...args], { cwd: work, input: proposal ? JSON.stringify(proposal) : '', encoding: 'utf8' }); let out = null; try { out = JSON.parse(r.stdout); } catch { out = r.stdout; } return { code: r.status, out, err: r.stderr }; };
+    const waits = (fn, arg) => pg.waitForFunction(fn, arg, { timeout: 20000 }).then(() => true, () => false);
+    const hist = () => f.evaluate(() => __ui.editor.undoManager.indexOfNextAdd);
+    const shownState = () => waits(() => !document.getElementById('proposalAccept').hidden && !document.getElementById('proposalAccept').disabled);
+    const arrives = text => waits(t => !document.getElementById('proposal').hidden && document.getElementById('proposalMessage').textContent === t && !document.getElementById('proposalView').disabled, text);
+    const gone = () => waits(() => document.getElementById('proposal').hidden);
+    const parts = () => pg.evaluate(async () => (await api('import', { text: xml, page: page() })).instances.map(i => i.name).sort());
+
+    const disk = () => existsSync(PROJECTS) ? readdirSync(PROJECTS, { recursive: true }).sort().join() : '', disk0 = disk();
+    await pg.click('#new'); await waits(() => document.getElementById('project').textContent === '（無題）' && !xml.includes('u_cnt') && saved); await pg.waitForTimeout(800);
+    check('new: an empty drawing is open and the AI sees it', eq(cli(['read']).out.parts, []) && cli(['status']).out.open);
+    const first = { message: '2 ビットのカウンタを作ります', scenario: { cycles: 6, period: 10, patterns: { en: [0, 1] }, expect: { q: [0, 0, 1, 2, 3, 0] } }, ops: [
+      { op: 'add_port', name: 'clk', direction: 'input', role: 'clock' }, { op: 'add_port', name: 'rst_n', direction: 'input', role: 'reset', active: 'low' }, { op: 'add_port', name: 'en', direction: 'input' }, { op: 'add_port', name: 'q', direction: 'output', width: 2 },
+      { op: 'add', name: 'u_cnt', module: 'counter', parameters: { WIDTH: 2 } }, { op: 'connect', from: 'top.en', to: 'u_cnt.en' }, { op: 'connect', from: 'u_cnt.q', to: 'top.q' }] };
+    const before = await hist(), sent = cli(['propose', '-'], first);
+    check('propose: arrives in the browser, the drawing is not changed', sent.code === 0 && await arrives(first.message) && eq(await parts(), []) && await hist() === before, sent.err);
+    await pg.click('#proposalView'); check('view: shown in the drawing as one undo step', await shownState() && eq(await parts(), ['u_cnt']) && await hist() === before + 1, `${await hist()} ${await pg.textContent('#message')}`);
+    const marks = await f.evaluate(() => document.querySelectorAll('svg [stroke="#e8890c"]').length); check('view: changed places are framed', marks >= 5, String(marks));
+    check('view: findings are shown', !hasIcarus || (await pg.textContent('#proposalBrief')).includes('期待値 6/6 一致'), await pg.textContent('#proposalBrief'));
+    check('view: scenario of the proposal', (await pg.inputValue('#scenario')).includes('expect'));
+    check('a second proposal is refused while one is shown', cli(['propose', '-'], first).code === 1);
+    if (process.env.SHOT) await pg.screenshot({ path: process.env.SHOT });
+    await pg.fill('#proposalComment', 'この調子で'); await pg.click('#proposalAccept'); await gone(); await pg.waitForTimeout(400);
+    const w = cli(['wait', sent.out.id]); check('accept: the AI is told, with the comment', w.code === 0 && w.out.state === 'accepted' && w.out.comment === 'この調子で', JSON.stringify(w));
+    check('accept: frames gone, unsaved change', await f.evaluate(() => document.querySelectorAll('svg [stroke="#e8890c"]').length) === 0 && await pg.evaluate(() => dirty()));
+    if (hasIcarus) { await pg.click('#run'); check('accepted circuit simulates as expected', await waits(() => document.getElementById('status').textContent.includes('期待値と一致')), await pg.textContent('#status')); }
+
+    // 戻す directly after the change: draw.io's own undo.
+    const second = { message: '比較器を足します', ops: [{ op: 'add_port', name: 'hit', direction: 'output' }, { op: 'add', name: 'u_red', module: 'reduce_and' }, { op: 'connect', from: 'u_cnt.q', to: 'u_red.a' }, { op: 'connect', from: 'u_red.y', to: 'top.hit' }], scenario: { cycles: 3, patterns: {} } };
+    const doc = await pg.evaluate(() => canonical(xml)), sc = await pg.inputValue('#scenario'), h1 = await hist();
+    let s = cli(['propose', '-'], second); await arrives(second.message); await pg.click('#proposalView'); await shownState();
+    const ok2 = eq(await parts(), ['u_cnt', 'u_red']); await pg.click('#proposalReject'); await gone(); await pg.waitForTimeout(500);
+    check('take back: drawing, scenario and history as before', ok2 && await pg.evaluate(() => canonical(xml)) === doc && await pg.inputValue('#scenario') === sc && await hist() === h1, `${ok2} ${await hist()} ${h1} ${s.err}`);
+    check('take back: the AI is told', cli(['wait', s.out.id]).out.state === 'rejected');
+    // 戻す after the person went on editing: the edit stays.
+    s = cli(['propose', '-'], second); await arrives(second.message); await pg.click('#proposalView'); await shownState();
+    await f.evaluate(() => { const g = __ui.editor.graph, c = Object.values(g.model.cells).find(c => c.value?.getAttribute?.('rtl_instance') === 'u_cnt'); g.moveCells([c], 0, 50); }); await pg.waitForTimeout(700);
+    const y = () => f.evaluate(() => Object.values(__ui.editor.graph.model.cells).find(c => c.value?.getAttribute?.('rtl_instance') === 'u_cnt').geometry.y), y1 = await y();
+    await pg.click('#proposalReject'); await gone(); await pg.waitForTimeout(500); check('take back: an edit made meanwhile stays', eq(await parts(), ['u_cnt']) && await y() === y1 && !(await pg.evaluate(() => xml)).includes('top.hit'), JSON.stringify(await parts()));
+    check('take back: can be undone as one step', await (async () => { await f.evaluate(() => __ui.undo()); await pg.waitForTimeout(600); const a = await parts(); await f.evaluate(() => __ui.redo()); await pg.waitForTimeout(600); return eq(a, ['u_cnt', 'u_red']) && eq(await parts(), ['u_cnt']); })());
+    // Undo by the person while it is shown.
+    s = cli(['propose', '-'], second); await arrives(second.message); await pg.click('#proposalView'); await shownState(); await f.evaluate(() => __ui.undo()); await pg.waitForTimeout(600);
+    await pg.click('#proposalAccept'); check('accept after Undo: refused with the reason', await waits(() => document.getElementById('message').textContent.includes('Undo')) && await pg.isVisible('#proposal'));
+    const h2 = await hist(); await pg.click('#proposalReject'); await gone(); check('take back after Undo: nothing to do', await hist() === h2 && eq(await parts(), ['u_cnt']));
+    // Declined without looking; withdrawn by the AI; not applicable any more; another drawing.
+    s = cli(['propose', '-'], second); await arrives(second.message); await pg.click('#proposalReject'); await gone(); check('decline without viewing', cli(['wait', s.out.id]).out.state === 'rejected');
+    cli(['propose', '-'], second); await arrives(second.message); cli(['cancel']); check('cancel: the proposal disappears', await gone());
+    s = cli(['propose', '-'], second); await arrives(second.message); await f.evaluate(() => { const g = __ui.editor.graph; g.removeCells([Object.values(g.model.cells).find(c => c.value?.getAttribute?.('rtl_instance') === 'u_cnt')]); }); await pg.waitForTimeout(500); await pg.click('#proposalView');
+    check('proposal that no longer fits: said to both, drawing untouched', await waits(() => document.getElementById('message').textContent.includes('当てはまらない')) && cli(['wait', s.out.id]).out.state === 'failed' && eq(await parts(), []), await pg.textContent('#message'));
+    await f.evaluate(() => __ui.undo()); await pg.waitForTimeout(800); s = cli(['propose', '-'], second); await arrives(second.message); await pg.selectOption('#example', 'shift'); await pg.click('#sample'); await gone(); await pg.waitForTimeout(1200);
+    check('another drawing: proposal cancelled, the AI sees the new drawing', cli(['wait', s.out.id]).out.state === 'cancelled' && cli(['read']).out.parts.some(p => p.name === 'u_ff1'));
+    check('nothing was saved by proposals', disk() === disk0 && await pg.textContent('#project') === '（無題）');
     await pg.close();
   }
 

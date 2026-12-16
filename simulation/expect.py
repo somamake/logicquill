@@ -22,7 +22,7 @@ def check(d,scenario,cycles):
    out.append((n,c,v))
  return out,unknown
 
-def _before(events,t):
+def before(events,t):
  v=None
  for a,b in events:
   if a>=t:break
@@ -33,6 +33,6 @@ def judge(wanted,waves,period,timescale_ps):
  """{'checked': n, 'failures': [{signal, cycle, time, expected, got}], 'unknown': [names]}; time in ns, got is null for x / z."""
  wanted,unknown=wanted;by={w['name']:w for w in waves if w['group'] in ('port','net','alias')};bad=[]
  for n,c,want in wanted:
-  t=c*period+period/2;v=_before(by[n]['events'],t*1000/timescale_ps);got=int(v,2) if v and set(v)<={'0','1'} else None
+  t=c*period+period/2;v=before(by[n]['events'],t*1000/timescale_ps);got=int(v,2) if v and set(v)<={'0','1'} else None
   if got!=want:bad.append({'signal':n,'cycle':c,'time':t,'expected':want,'got':got})
  return {'checked':len(wanted),'failures':sorted(bad,key=lambda f:(f['cycle'],f['signal'])),'unknown':unknown}

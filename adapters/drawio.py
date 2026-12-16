@@ -413,9 +413,10 @@ def snap_wires(r,only=None):
 
 def _first_wire(ws):return ws[0][0],ws[0][1]
 
-def tidy_nets(r,widths):
+def tidy_nets(r,widths,only=None):
  """Net names once at the driver end, just above the wire (not on it); text typed on other wires of the
- same net is merged there. Buses: thick wire plus a slash with the bit width near the driver."""
+ same net is merged there. Buses: thick wire plus a slash with the bit width near the driver.
+ only: limit to the nets with these drivers."""
  changes=[];nets=wires(r);names=net_names(r,nets);_,endpoints,objects=index(r)
  labels={};marks={}
  for o in list(r):
@@ -429,6 +430,7 @@ def tidy_nets(r,widths):
   used.add(i);return i
  wire_ids=set()
  for ea,ws in nets.items():
+  if only is not None and ea not in only:wire_ids|={o.get('id') for o,_,_ in ws};continue
   first,fc=_first_wire(ws);visible=names[ea];name=visible[0] if visible else None
   src=objects.get(ea);left=src is not None and side_of(src)=='L'
   for o,c,_ in ws:
@@ -485,11 +487,12 @@ def tidy_nets(r,widths):
     if l in list(r):r.remove(l);changes.append(f'{l.get("id")}: orphan net label removed')
  return changes
 
-def refresh_labels(r):
+def refresh_labels(r,only=None):
  """Generated texts that depend on data: port names (with width), parameter lines under parts and
- parameter-dependent pin labels (e.g. the comparator's A=3)."""
+ parameter-dependent pin labels (e.g. the comparator's A=3). only: ids of the parts and ports to look at."""
  lib=library();owners,_,_=index(r);changes=[]
  for o in r:
+  if only is not None and o.get('id') not in only:continue
   k=o.get('rtl_kind')
   if k=='port':
    p=port_of(o);c=cell_of(o)
@@ -504,7 +507,7 @@ def refresh_labels(r):
    if style_value(c,'shape')=='line' and style_value(c,'direction')=='south' and style_value(c,'points')=='[[0.5,1,0,0,0]]' and set_style(c,{'points':'[[1,0.5,0,0,0]]'}):
     changes.append(f'{o.get("id")}: connection point at the tip of the stub')
  for o in list(r):
-  if o.get('rtl_kind')!='instance':continue
+  if o.get('rtl_kind')!='instance' or only is not None and o.get('id') not in only:continue
   m=lib.get(instance_module(o));ps=instance_params(o)
   if not m or any(type(v)!=int for v in ps.values()):continue
   bt=symbols.body_text(m,ps)
@@ -522,11 +525,13 @@ def refresh_labels(r):
    elif label_of(q)!=want:q.set('label',want);changes.append(f'{owners[iid]}: parameters -> {want}')
  return changes
 
-def junctions(r,routes):
+def junctions(r,routes,only=None):
  """Junction dots where wires of one net meet in a T (three or more directions at a point), from the
- wire routes draw.io actually drew (routes: {wire id: [[x,y],...]}). Nets whose routes are unknown are left as they are."""
+ wire routes draw.io actually drew (routes: {wire id: [[x,y],...]}). Nets whose routes are unknown are left as they are.
+ only: limit to the nets with these drivers."""
  nets=wires(r);changes=[];want={}
  for ea,ws in nets.items():
+  if only is not None and ea not in only:continue
   ls=[routes.get(o.get('id')) for o,_,_ in ws]
   if not ls or any(not l for l in ls):continue
   want[ea]=set()

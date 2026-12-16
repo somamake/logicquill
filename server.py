@@ -1,10 +1,11 @@
 from http.server import SimpleHTTPRequestHandler,ThreadingHTTPServer
 from pathlib import Path
 import argparse,json,os,urllib.parse
+import assist
 from core import ir
 from core.ir import ROOT,library,validate
 from core import parts,projects
-from adapters import rtl,drawio,symbols,verilog
+from adapters import rtl,drawio,edit,symbols,verilog
 from simulation.run import run
 DRAWIO_PREFIX='/drawio'
 # Everything is served from this machine; the browser is told to refuse any other host (draw.io has menu
@@ -19,11 +20,6 @@ def generate(d):
  text=rtl.generate(d);bad=verilog.part_errors(d)
  if bad:raise ValueError('\n'.join(bad))
  return {'text':text}
-def check(b):
- r=drawio.check(b['text'],b['page'],b.get('routes'))
- try:r['errors']+=verilog.part_errors(drawio.load(b['text'],b['page']))
- except ValueError as e:r['errors'].append(str(e))
- return r
 def project_parts(folder):
  """Parts of the current project for the side panel and the palette."""
  own=ir.PROJECT.get();out=[]
@@ -83,7 +79,10 @@ class Handler(SimpleHTTPRequestHandler):
    b=json.loads(self.rfile.read(int(self.headers['Content-Length'])));d=b.get('design')
    # 'project': the saved drawing being edited; its project's parts are available to every action.
    folder=projects.parts_dir(self.projects_dir,b['project']) if b.get('project') else None
-   actions={'/api/symbol':lambda:{'text':symbols.editable(drawio.symbol_design(b['module']))},'/api/register-symbol':lambda:symbols.register(b['module'],b['text']),'/api/validate':lambda:{'errors':validate(d)[0]},'/api/parts':lambda:project_parts(folder),'/api/part-draft':lambda:draft(folder,b['name']),'/api/rtl':lambda:generate(d),'/api/export':lambda:{'text':drawio.export(d)},'/api/project-save':lambda:projects.save(self.projects_dir,b['name'],drawio.set_top(b['text'],b.get('top')),b['scenario'],b.get('revision'),b.get('force',False)),'/api/set-top':lambda:{'text':drawio.set_top(b['text'],b.get('top'))},'/api/pages':lambda:drawio.pages(b['text']),'/api/file-modules':lambda:drawio.file_modules(b['text'],b['page']),'/api/insert':lambda:{'text':drawio.insert(b['text'],b['page'],b['module'])},'/api/clock-colors':lambda:drawio.color_clocks(b['text'],b['page']),'/api/tidy':lambda:drawio.tidy(b['text'],b['page'],b.get('routes')),'/api/check':lambda:check(b),'/api/sync':lambda:drawio.sync(b['text'],b['page'],b.get('auto',False)),'/api/import':lambda:drawio.load(b['text'],b.get('page')),'/api/simulate':lambda:run(d,b["scenario"])}
+   actions={'/api/symbol':lambda:{'text':symbols.editable(drawio.symbol_design(b['module']))},'/api/register-symbol':lambda:symbols.register(b['module'],b['text']),'/api/validate':lambda:{'errors':validate(d)[0]},'/api/parts':lambda:project_parts(folder),'/api/part-draft':lambda:draft(folder,b['name']),'/api/rtl':lambda:generate(d),'/api/export':lambda:{'text':drawio.export(d)},'/api/project-save':lambda:projects.save(self.projects_dir,b['name'],drawio.set_top(b['text'],b.get('top')),b['scenario'],b.get('revision'),b.get('force',False)),'/api/set-top':lambda:{'text':drawio.set_top(b['text'],b.get('top'))},'/api/pages':lambda:drawio.pages(b['text']),'/api/file-modules':lambda:drawio.file_modules(b['text'],b['page']),'/api/insert':lambda:{'text':drawio.insert(b['text'],b['page'],b['module'])},'/api/clock-colors':lambda:drawio.color_clocks(b['text'],b['page']),'/api/tidy':lambda:drawio.tidy(b['text'],b['page'],b.get('routes')),'/api/check':lambda:assist.check(b['text'],b['page'],b.get('routes')),'/api/sync':lambda:drawio.sync(b['text'],b['page'],b.get('auto',False)),'/api/import':lambda:drawio.load(b['text'],b.get('page')),'/api/simulate':lambda:run(d,b["scenario"]),
+    # The drawing open in the browser and proposals of an AI (assist.py; the command is logicink.py).
+    '/api/live':lambda:assist.LIVE.publish(b['session'],{k:b.get(k) for k in ('text','page','scenario','project')}) or {},'/api/live-wait':lambda:assist.LIVE.listen(b['session'],b.get('known')),
+    '/api/proposal-view':lambda:assist.view(b),'/api/proposal-dots':lambda:edit.dots(b['text'],b['page'],b['routes'],b['nets']),'/api/proposal-state':lambda:assist.LIVE.move(b['id'],b['state'],b.get('comment')),'/api/assist':lambda:assist.ask(b,self.projects_dir)}
    with parts.use(folder):out=actions[self.path]()
    self.send_json(out)
   except Exception as e:self.send_json({'error':str(e)},400)

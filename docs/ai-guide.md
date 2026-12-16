@@ -1,0 +1,91 @@
+# Guide for an AI that designs with a person in LogicInk
+
+The person has a circuit drawing open in the browser. You work on the same drawing in turns: you read it, propose a small change with a message, and the person looks at it in the drawing and accepts or rejects it. Then you read the drawing again, because the person may have edited it.
+
+Everything goes through one command (Python 3.9, no packages), run in the LogicInk folder:
+
+```sh
+python3 logicink.py status            # is a drawing open, which page, state of the last proposal
+python3 logicink.py read              # ports, parts, nets, scenario
+python3 logicink.py parts             # parts you can place: pins, parameters
+python3 logicink.py parts mux counter # the same for these, with their Verilog
+python3 logicink.py check             # errors and warnings
+python3 logicink.py sim               # simulate with the scenario: expected values and values per cycle
+python3 logicink.py try step.json     # carry out a proposal on a copy: changes, check, simulation, resulting circuit
+python3 logicink.py propose step.json --wait   # send it to the person and wait for the decision
+python3 logicink.py wait ID           # wait (again) for a decision
+python3 logicink.py cancel            # withdraw a proposal that the person has not opened yet
+```
+
+`-` instead of a file name reads stdin. `--port N` (before the command) if the server does not use 8765. Exit code 0: done; 1: refused, reason on stderr; 2: wrong usage; 3: the proposal was not accepted.
+
+**Never edit the `.drawio` file yourself.** The browser holds unsaved edits of the person that the file does not have. Do not write top-level Verilog either: the drawing is the source.
+
+## How to work
+
+1. Agree on what the circuit must do: ports, widths, behaviour in each cycle, reset. Ask when the request leaves this open.
+2. Write the scenario with expected values **from the request, before you build the circuit**. Do not copy them from a simulation of your own circuit: that would only show that the circuit does what it does.
+3. `read`, then plan one step that a person can judge at a glance: one function, some 3 to 10 operations. Build from the parts in `parts`.
+4. `try` it. Correct your circuit until `errors` is empty and the expected values are met. If you think an expected value is wrong, say so to the person instead of changing it silently.
+5. `propose --wait` with a message that says what is added and why, in the language of the person. An unfinished intermediate step is fine; say what is still missing.
+6. Read the answer: `state` and `comment`. After `accepted`, continue from a new `read`. After `rejected`, do not send the same proposal again; follow the comment or ask.
+
+| state | meaning |
+|---|---|
+| `waiting`, `shown` | not decided yet (the time of `--timeout`, default 600 s, is over; use `wait ID`) |
+| `accepted` | it is in the drawing (the person saves it) |
+| `rejected` | declined, or taken back after looking at it |
+| `failed` | the drawing had changed so that the operations no longer fit; the reason is in `comment`. `read` again |
+| `cancelled`, `closed`, `replaced` | withdrawn or another drawing was opened; the browser page was closed; you sent a newer proposal |
+
+## A proposal
+
+```json
+{
+  "message": "2 ビットのカウンタを置き、en=1 のサイクルだけ数えます。",
+  "ops": [
+    {"op": "add_port", "name": "clk", "direction": "input", "role": "clock"},
+    {"op": "add_port", "name": "rst_n", "direction": "input", "role": "reset", "active": "low"},
+    {"op": "add_port", "name": "en", "direction": "input"},
+    {"op": "add_port", "name": "q", "direction": "output", "width": 2},
+    {"op": "add", "name": "u_cnt", "module": "counter", "parameters": {"WIDTH": 2}},
+    {"op": "connect", "from": "top.en", "to": "u_cnt.en"},
+    {"op": "connect", "from": "u_cnt.q", "to": ["top.q"]}
+  ],
+  "scenario": {"cycles": 6, "period": 10, "patterns": {"en": [0, 1]}, "expect": {"q": [0, 0, 1, 2, 3, 0]}}
+}
+```
+
+`ops` are carried out in order. `scenario` is optional and replaces the whole scenario; `page` is optional and names a page of the file (default: the selected one). A proposal changes one page and cannot add pages.
+
+Pins are written `part.pin`, ports of the drawing `top.name`. A net is named by what drives it: a part's output or an input port.
+
+| Operation | Fields (? = optional) |
+|---|---|
+| `add` | `name`, `module`, `parameters`?, `clock`?, `reset`? (name of an input port, if not the automatic one) |
+| `add_port` | `name`, `direction` (`input`/`output`), `width`?, `role`? (`clock`/`reset`), `active`? (`low`/`high`) |
+| `set` | `name`, `parameters` |
+| `set_port` | `name`, `width`?, `role`?, `active`? |
+| `replace` | `name`, `module`, `pins`? (`{"old pin": "new pin"}` where the names differ); wires stay |
+| `rename` | `name` (a part, or `top.x`), `to` |
+| `connect` | `from`, `to` (one pin or a list) |
+| `disconnect` | `to` (one pin or a list) |
+| `name_net` | `from`, `name` |
+| `remove` | `name` (a part, or `top.x`), with its wires |
+
+You give no coordinates. New parts are placed to the right of what drives them and new wires are led around parts; what is already there does not move.
+
+## Rules of the circuit
+
+- An input has one driver: `disconnect` it before connecting another one.
+- **Clock and reset pins connect themselves** to the port with role `clock` / `reset` when they have no wire (`implicit` in `read`). Wire them only for something else.
+- Widths of connected pins must agree. Take bits out of a bus with `slice`, join them with `concat`. Their input widths follow the wire.
+- Every input needs a driver; use `constant` for a fixed value. A loop must pass through a flip-flop.
+- A function that no part has is first a circuit of several parts. A new part in Verilog (`parts/<name>/` in the project, see section 7.2 of `usage-ja.md`) is the exception; agree on it with the person first.
+- Parts are unit-tested, not verified IP. Report what you checked: Check, the expected values, the cycles simulated. Not more.
+
+## Scenario
+
+`cycles` 1 to 200, `period` in ns (even), `patterns`: input port to its value in each cycle (the last value is held; an input that is not listed is 0). The clock runs by itself; a reset port without a pattern is asserted in cycle 0 only. Simulation needs a clock port.
+
+`expect`: an output port or a named net to its value in each cycle, `null` where it does not matter. Values are compared **just before the clock edge of the cycle**: inputs of the cycle have arrived, registers still hold what they took at the edge before. A register that takes `d` in cycle 3 shows it from cycle 4. The `values` in `sim` and `try` are taken at the same time (`null`: undefined).

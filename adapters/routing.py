@@ -151,12 +151,14 @@ def _points(box,m):
  for x in range(int(-(-(x1-m)//G))*G,int(x2+m)+1,G):
   for y in range(int(-(-(y1-m)//G))*G,int(y2+m)+1,G):yield (x,y)
 
-def route(r,routes):
+def route(r,routes,new=None):
  """Lead the wires that need it around parts and other nets. routes: {wire id: points as draw.io draws them now};
- routes of re-routed wires are updated in place. Returns (changes, remaining problems)."""
- page=Page(r);D=page.D;now={i:_corners(p) for i,p in routes.items() if i in page.all and p};bad=page.problems(now);todo=set()
+ routes of re-routed wires are updated in place. Returns (changes, remaining problems).
+ new: route exactly these wires (added, or on a part that changed) and leave all others alone."""
+ page=Page(r);D=page.D;now={i:_corners(p) for i,p in routes.items() if i in page.all and p and i not in (new or ())};bad=page.problems(now);todo=set()
+ if new is not None:todo={i for i in new if i in page.wires}
  for i,(o,c,ea,eb) in page.wires.items():
-  if i not in now:continue
+  if i not in now or new is not None:continue
   mark=D.style_value(c,'rtlRoute')
   state=mark and _routed_here(c,page.tips[ea],page.tips[eb],mark)
   if state=='moved' or i in bad and (state or not waypoints(c)):todo.add(i)
@@ -178,11 +180,13 @@ def route(r,routes):
   length=lambda i:sum(abs(p-q) for p,q in zip(page.tips[page.wires[i][2]],page.tips[page.wires[i][3]]))
   for i in sorted(todo,key=lambda i:(length(i),i)):
    o,c,ea,eb=page.wires[i];p=page.search(ea,eb,blocked,texts,use,at,limits)
-   if p is None:occupy(ea,now[i]);continue
+   if p is None:
+    if i in now:occupy(ea,now[i])
+    continue
    occupy(ea,p)
-   if not waypoints(c) and p==now[i]:continue   # draw.io already draws it this way
+   if not waypoints(c) and p==now.get(i):continue   # draw.io already draws it this way
    pts=p[1:-1]
-   if pts==waypoints(c):continue
+   if pts==waypoints(c):now[i]=p;routes[i]=[list(q) for q in p];continue
    _set_waypoints(c,pts);D.set_style(c,{'rtlRoute':_mark(page.tips[ea],pts,page.tips[eb]) if pts else None})
    now[i]=p;routes[i]=[list(q) for q in p];changes.append(f'net {ea}: wire to {eb} led around parts and other wires')
  left=page.problems(now)
