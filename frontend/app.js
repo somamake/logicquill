@@ -1,4 +1,4 @@
-// RTL Playground v1.1.0 front end. draw.io (iframe) is the editor; this page only adds the RTL commands
+// RTL Playground v1.1.1 front end. draw.io (iframe) is the editor; this page only adds the RTL commands
 // around it. Parts are placed from draw.io's own "RTL 部品" palette, registered with the embed "configure" action.
 const $=id=>document.getElementById(id), frame=$('editor');
 let project=null,xml='',ready=false,symbolModule=null,circuitXML='',lastVcd=null,lastRTL=null,paletteEntries=[],lib={};
@@ -36,7 +36,7 @@ function injectPlugin(){const failed=()=>{status('エラー');message('draw.io �
  const s=frame.contentDocument.createElement('script');s.src=new URL('drawio-plugin.js',location.href).href;s.onerror=()=>{clearTimeout(pluginTimer);failed()};frame.contentDocument.head.appendChild(s)}
 function call(op,args={}){return new Promise((resolve,reject)=>{const id=++seq,timer=setTimeout(()=>{pending.delete(id);reject(Error('draw.io plugin timeout: '+op))},15000);pending.set(id,{resolve,reject,timer});frame.contentWindow.postMessage({rtl:{...args,id,op}},location.origin)})}
 function onBridge(m){
- if(m.event==='ready'){clearTimeout(pluginTimer);ready=awaitLoad=true;frame.contentWindow.addEventListener('focus',returned);palettes={};loadParts();if(!startError)message(null);post({action:'load',xml,autosave:1});status('draw.io 準備完了');if(xml)refreshPages();return}
+ if(m.event==='ready'){clearTimeout(pluginTimer);ready=awaitLoad=true;frame.contentWindow.addEventListener('focus',returned);palettes={};projectParts='';loadParts();if(!startError)message(null);post({action:'load',xml,autosave:1});status('draw.io 準備完了');if(xml)refreshPages();return}
  const p=pending.get(m.id);if(!p)return;pending.delete(m.id);clearTimeout(p.timer);m.ok?p.resolve(m.result):p.reject(Error(m.error))}
 window.addEventListener('message',e=>{
  if(e.source!==frame.contentWindow||e.origin!==location.origin)return;
@@ -146,7 +146,7 @@ async function showPalette(id,title,below,entries){const key=JSON.stringify(entr
 let projectParts='';
 async function loadParts(){try{const r=await api('parts',{}),key=JSON.stringify(r);if(key===projectParts)return false;projectParts=key;renderProjectParts(r);
   await showPalette('rtlparts','プロジェクトの部品','RTL 部品',r.parts.flatMap(p=>p.entries));scheduleCheck();return true}catch(e){message('部品を読めませんでした: '+e.message);return false}}
-function returned(){if(ready&&project)loadParts()}
+function returned(){if(ready&&project&&!symbolModule)loadParts()}
 addEventListener('focus',returned);
 function renderProjectParts(r){$('partsDir').textContent=r.dir||'図面を保存すると、同じフォルダの parts/ の部品を使えます';$('partsDir').title=r.dir||'';$('reloadParts').disabled=!r.dir;
  $('projectParts').replaceChildren(...(r.parts.length?r.parts.map(p=>{const ps=Object.entries(p.parameters).map(([k,v])=>k+'='+v).join(' ');
@@ -216,9 +216,9 @@ bind('run',async()=>{
 function symbolMode(active){for(const id of ['sample','example','open','save','saveAs','check','rtl','run','page','sync','tidy','lib'])$(id).disabled=active;
  for(const b of $('parts').querySelectorAll('button'))b.disabled=active;for(const id of ['modules','projectParts'])for(const b of $(id).querySelectorAll('button'))b.disabled=active;$('symbolBar').hidden=!active}
 async function editSymbol(m,label){if(!ready||symbolModule)throw Error('エディタの準備ができていません');const r=await api('symbol',{module:m});circuitXML=xml;symbolModule=m;$('symbolName').textContent=label||lib[m]?.label||m;symbolMode(true);load(r.text);status('部品形状編集中: '+m)}
-bind('saveSymbol',async()=>{if(!symbolModule)return;const r=await api('register-symbol',{module:symbolModule,text:xml});
- status('形状登録済み');message(['形状を登録しました。既存の部品へは「外観更新」で反映、パレットへはページ再読み込みで反映されます。',...(r.warnings||[])].join('\n'))});
-bind('back',()=>{if(!symbolModule)return;symbolModule=null;symbolMode(false);load(circuitXML);status('回路編集に復帰')});
+bind('saveSymbol',async()=>{if(!symbolModule)return;const own=!lib[symbolModule],r=await api('register-symbol',{module:symbolModule,text:(await call('getXml')).xml});
+ status('形状登録済み');message(['形状を登録しました。置いてある部品には「外観更新」で反映します。'+(own?'':'パレットにはページの再読み込みで反映します。'),...(r.warnings||[])].join('\n'),!r.warnings?.length)});
+bind('back',()=>{if(!symbolModule)return;symbolModule=null;symbolMode(false);load(circuitXML);loadParts();status('回路編集に復帰')});
 
 // --- waveform viewer ---------------------------------------------------------------------
 // Times from the server are in timescale units; the viewer works in ns.

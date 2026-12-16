@@ -490,8 +490,30 @@ try {
       check('parts: changed ports: 外観更新 asked for', await waits(() => document.getElementById('checkView').textContent.includes('外観更新で反映: u_my_inv')));
       await clear(); await pg.click('#sync'); await waits(() => document.getElementById('status').textContent.startsWith('外観更新')); check('parts: 外観更新 adds the pin', await poll(async () => eq(await pins(), ['a', 'clk', 'en', 'y'])), JSON.stringify(await pins()));
       // Shape editor: saved beside the part, not in components/.
-      put(meta); await pg.click('#reloadParts'); await pg.waitForTimeout(800); await pg.click('#projectParts li[data-part=my_inv] button'); await pg.waitForTimeout(1500); await pg.click('#saveSymbol'); await waits(() => document.getElementById('status').textContent === '形状登録済み');
-      check('parts: registered shape is stored in the part folder', existsSync(join(partDir, 'symbol.xml')) && !existsSync(join(work, 'components', 'my_inv')), await pg.textContent('#message')); await pg.click('#back'); await pg.waitForTimeout(1200);
+      put(meta); await pg.click('#reloadParts'); await pg.waitForTimeout(800); await pg.click('#projectParts li[data-part=my_inv] button'); await pg.waitForTimeout(1500);
+      // v1.1.1: pins can be dragged; the clock triangle moves along; a pin dropped beside another side turns.
+      const dragPin = async (n, dx, dy) => { const r = await f.evaluate(n => { const g = __ui.editor.graph, s = g.view.getState(g.model.getCell('u_my_inv.' + n)), q = g.container.getBoundingClientRect(); return [q.left + s.x - g.container.scrollLeft + 5, q.top + s.y - g.container.scrollTop + s.height / 2, g.view.scale]; }, n), e = await (await pg.$('#editor')).boundingBox(), x = e.x + r[0], y = e.y + r[1];
+        await pg.mouse.move(x, y); await pg.mouse.down(); await pg.mouse.move(x + dx * r[2] / 2, y + dy * r[2] / 2, { steps: 5 }); await pg.mouse.move(x + dx * r[2], y + dy * r[2], { steps: 5 }); await pg.mouse.up(); await pg.waitForTimeout(400); };
+      const pinGeo = n => f.evaluate(n => { const c = __ui.editor.graph.model.getCell('u_my_inv.' + n); return [c.geometry.x, c.geometry.y, c.parent.id, c.getChildCount()]; }, n);
+      const c0 = await pinGeo('clk'), bodyAt = () => f.evaluate(() => { const g = __ui.editor.graph.model.getCell('u_my_inv').geometry; return [g.x, g.y]; }), b0 = await bodyAt();
+      await dragPin('clk', 0, 20); const c1 = await pinGeo('clk');
+      check('shape editor: a pin moves with the mouse (not the body), its triangle with it', c1[1] === c0[1] + 20 && c1[0] === c0[0] && c1[3] === 1 && eq(await bodyAt(), b0), JSON.stringify([c0, c1, b0, await bodyAt()]));
+      await dragPin('a', 50, -30); await pg.waitForTimeout(800);
+      await clear(); await pg.click('#saveSymbol'); await waits(() => document.getElementById('status').textContent === '形状登録済み');
+      check('parts: registered shape is stored in the part folder', existsSync(join(partDir, 'symbol.xml')) && !existsSync(join(work, 'components', 'my_inv')), await pg.textContent('#message')); check('shape editor: success is not shown as an error', await pg.evaluate(() => document.getElementById('message').classList.contains('info'))); await pg.click('#back'); await pg.waitForTimeout(1200);
+      await clear(); await pg.click('#sync'); await waits(() => document.getElementById('status').textContent.startsWith('外観更新')); await pg.waitForTimeout(800);
+      const turned = await f.evaluate(() => { const g = __ui.editor.graph, m = g.model, v = g.view, inst = Object.values(m.cells).find(c => c.value && c.value.getAttribute && c.value.getAttribute('rtl_module') === 'my_inv'), pin = m.getChildCells(inst).find(c => c.value.getAttribute('rtl_pin') === 'a'), s = v.getState(pin), e = m.getEdges(pin)[0];
+        const p = e && v.getState(e).absolutePoints.slice(-1)[0]; return { movable: g.isCellMovable(pin), top: pin.geometry.y + pin.geometry.height === 0, gap: p && [Math.round((p.x - s.getCenterX()) / v.scale), Math.round((p.y - s.y) / v.scale)] }; });
+      check('shape editor: pin moved to the top: fixed again in the circuit, the wire ends at its outer tip', turned.top && turned.movable === false && (!hasIcarus || eq(turned.gap, [0, 0])), JSON.stringify(turned));
+      // After closing and reopening the tool the own shape is still used: palette, newly placed part, saved drawing.
+      const xmlFile = join(partDir, 'symbol.xml'), own = readFileSync(xmlFile, 'utf8'); writeFileSync(xmlFile, own.replace('rounded=0', 'shape=hexagon;rounded=0'));
+      await clear(); await pg.click('#save'); await waits(() => document.getElementById('status').textContent.startsWith('保存しました')); await pg.reload(); f = await boot();
+      check('parts: palette is there after reopening', await poll(async () => eq(await palette(), { above: true, items: 1 })), JSON.stringify(await palette()));
+      const hexagons = () => f.evaluate(() => Object.values(__ui.editor.graph.model.cells).filter(c => c.value && c.value.getAttribute && c.value.getAttribute('rtl_module') === 'my_inv' && c.style.includes('shape=hexagon')).length);
+      const again = await f.evaluateHandle(() => [...document.querySelectorAll('.geSidebarContainer .geTitle')].find(t => t.textContent.includes('プロジェクトの部品'))?.nextElementSibling.querySelector('.geItem')); if (again.asElement()) await again.asElement().click(); await pg.waitForTimeout(900);
+      check('parts: own shape used for a part placed after reopening', await hexagons() === 1, String(await hexagons()));
+      await clear(); await pg.click('#save'); await waits(() => document.getElementById('status').textContent.startsWith('保存しました')); await pg.reload(); f = await boot();
+      check('parts: and kept in the saved drawing', await poll(async () => await hexagons() === 1));
       // Another project has its own parts.
       await pg.click('#saveAs'); await pg.waitForSelector('#saveDialog[open]'); await pg.fill('#projectFolder', 'other'); await pg.keyboard.press('Enter'); await waits(() => project?.name === 'other/parts test');
       check('parts: another project does not have them: palette gone, Check says where to put the part', await poll(async () => await palette() === null) && await waits(() => document.getElementById('checkView').textContent.includes('parts/my_inv/')), await pg.textContent('#checkView'));

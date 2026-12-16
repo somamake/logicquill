@@ -2,6 +2,13 @@
 
 Development notes of each version, newest first. A section describes the state at that version; later ones may supersede it. For current usage see the [user guide](docs/usage-ja.md) (Japanese).
 
+## v1.1.1: Pins can be moved in the shape editor
+- **Pins can be dragged** in the shape editor (形状); until now they were fixed there as in circuits. The clock triangle and the inversion bubble move with their pin. A pin dropped beside another side of the body is turned to that side when the shape is registered, and the tip is put on the grid. The top side is now supported.
+- In the editor document pins lie beside the body and the body stays in place (`symbols.editable`); registering restores the normal structure (`symbols.settle`). The format of `symbol.xml` is unchanged. In circuits pins stay fixed: dragging one draws a wire.
+- **Fixed:** the palette 「プロジェクトの部品」 was missing after reloading the page with a project open.
+- Registering a shape is no longer shown as an error, and project parts appear in the palette with their new shape without a reload.
+- Tests: `tests/test_v111.py` (every part unchanged when registered without an edit, all four sides, grid, larger body, drawing follows with 外観更新), browser test (dragging with the mouse, wire ends at the moved pin, own shape and palette after reopening).
+
 ## v1.1.0: Project parts
 Decisions: `docs/v1.1-parts-decisions.md`.
 - **A project is a folder** `<projects>/<project>/` with any number of drawings (`<drawing>.drawio` + `<drawing>.scenario.json`) and `parts/`. The save dialog asks for project and drawing; 開く groups drawings by project. Drawings saved directly in the projects folder by v1.0.2 still open. The rule for parts: `parts/` in the drawing's own folder.
@@ -11,7 +18,7 @@ Decisions: `docs/v1.1-parts-decisions.md`.
 - A part may use other parts, standard components, more `.sv` files, `` `include `` files and `$readmemh` data in its folder.
 - `core.ir.library()` is the standard components plus the parts of the current request's project (`core.parts.use`); the IR itself is unchanged. An unknown part is reported once, without errors for each of its wires.
 - A simulation that does not end is stopped after 15 s with an explanation.
-- Not yet: parts drawn as pages, saving top.sv together with the parts' RTL (planned for v1.1.1).
+- Not yet: parts drawn as pages, saving top.sv together with the parts' RTL (planned for a later version).
 - Tests: `tests/test_v110.py` (every standard part copied as a project part, agreement with RTL, drafts equal to the hand-written JSON, Icarus against a Python model), browser test.
 
 ## v1.0.2: Projects (save and resume)

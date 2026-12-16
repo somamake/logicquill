@@ -23,6 +23,7 @@ COMMON = 'strokeColor=#000000;fontSize=10;resizable=0;movable=0;rotatable=0;html
 STUB_STYLES = {
  'L': 'shape=line;points=[[0,0.5,0,0,0]];labelPosition=right;verticalLabelPosition=middle;align=left;verticalAlign=middle;spacingLeft=3;',
  'R': 'shape=line;points=[[1,0.5,0,0,0]];labelPosition=left;verticalLabelPosition=middle;align=right;verticalAlign=middle;spacingRight=3;',
+ 'T': 'shape=line;direction=north;points=[[1,0.5,0,0,0]];labelPosition=center;verticalLabelPosition=bottom;align=center;verticalAlign=top;spacingTop=1;',
  'B': 'shape=line;direction=south;points=[[1,0.5,0,0,0]];labelPosition=center;verticalLabelPosition=top;align=center;verticalAlign=bottom;spacingBottom=1;',
 }
 DECO = 'connectable=0;movable=0;resizable=0;rotatable=0;editable=0;html=0;'
@@ -165,8 +166,8 @@ def mirror_style(style, body=False):
  for x in parts:
   k, _, v = x.partition('=')
   if k == 'points':
-   # left/right mirror; in a direction=south shape the drawn x is 1-y (see STUB_STYLES)
-   south = 'direction=south' in (style or '')
+   # left/right mirror; the drawn x is 1-y in a direction=south shape (see STUB_STYLES), y in a direction=north one
+   south = 'direction=south' in (style or '') or 'direction=north' in (style or '')
    v = json.dumps([[q[0], round(1 - q[1], 6), *q[2:]] if south else [round(1 - q[0], 6), *q[1:]] for q in json.loads(v)], separators=(',', ':'))
   elif k in ('labelPosition', 'align') or (k == 'direction' and shape == 'triangle'): v = SWAP.get(v, v)
   elif k in ('spacingLeft', 'spacingRight'): k = 'spacingRight' if k == 'spacingLeft' else 'spacingLeft'
@@ -220,13 +221,88 @@ def spec_for(meta, module, inst_params=None, mirror=False):
  s['decors'] = [d for d in [params_decor(meta, inst_params, s['body']['h'])] if d]
  return mirror_spec(s) if mirror else s
 
+def pin_decors(p, side, x, y, w, h, W, H):
+ """Clock triangle / inversion bubble of port p whose stub is at (x, y, w, h) on `side` of a W x H body."""
+ out = []; mx, my = x + w / 2, y + h / 2
+ if p.get('role') == 'clock':
+  d, g = {'L': ('east', (0, my - 6, 8, 12)), 'R': ('west', (W - 8, my - 6, 8, 12)), 'B': ('north', (mx - 6, H - 8, 12, 8)), 'T': ('south', (mx - 6, 0, 12, 8))}[side]
+  out.append(('dyn', f'shape=triangle;direction={d};fillColor=none;' + COMMON + DECO, g))
+ if p['direction'] == 'input' and (active(p) == 'low' if p.get('role') == 'reset' else p.get('active') == 'low'):
+  r = BUBBLE / 2; bx, by = {'L': (x + w - BUBBLE, my - r), 'R': (x, my - r), 'B': (mx - r, y), 'T': (mx - r, y + h - BUBBLE)}[side]
+  out.append(('neg', 'ellipse;fillColor=#ffffff;' + COMMON + DECO, (bx, by, BUBBLE, BUBBLE)))
+ return out
+
+def _geo(o):
+ g = (o if o.tag == 'mxCell' else o.find('mxCell')).find('mxGeometry'); return g, [float(g.get(k, '0')) for k in ('x', 'y', 'width', 'height')]
+def _put(g, x, y, w=None, h=None):
+ for k, v in (('x', x), ('y', y), ('width', w), ('height', h)):
+  if v is not None: g.set(k, str(int(v)) if float(v) == int(v) else str(round(float(v), 3)))
+
+def editable(xml):
+ """The document of the shape editor; settle() undoes this. Pins can be moved (in circuits they are fixed, dragging one draws a wire).
+ They lie beside the body, not in it: draw.io moves the whole group when the group is selected or pressed first. The body therefore
+ stays in place. The clock triangle and inversion bubble of a pin are its children, so they move with it."""
+ from adapters.drawio import root, replace_page, set_style
+ f = E.fromstring(xml); r = root(xml); pins = {o.get('rtl_pin'): o for o in r if o.get('rtl_kind') == 'pin'}
+ body = next(o for o in r if o.get('rtl_kind') == 'instance'); bx, by = _geo(body)[1][:2]
+ # container: shapes dropped on the body belong to it and can be picked directly
+ set_style(body.find('mxCell'), {'movable': '0', 'container': '1', 'collapsible': '0'})
+ for o in r:
+  p = pins.get(o.get('rtl_for_pin'))
+  if o.get('rtl_kind') == 'decor' and p is not None:
+   g, (x, y, _, _) = _geo(o); px, py = _geo(p)[1][:2]; o.find('mxCell').set('parent', p.get('id')); _put(g, x - px, y - py)
+ for o in pins.values():
+  c = o.find('mxCell'); g, (x, y, _, _) = _geo(o); set_style(c, {'movable': None, 'connectable': '0', 'dropTarget': '0'}); c.set('parent', '1'); _put(g, x + bx, y + by)
+ # draw.io snaps corners: half steps let the tip, the middle of a 10 wide stub, reach the grid.
+ for m in f.iter('mxGraphModel'): m.set('gridSize', str(GRID // 2))
+ return replace_page(f, 0, r)
+
+def settle(r, body, meta):
+ """After editing: pins belong to the body again (wherever draw.io put them), are fixed, and a pin
+ moved to another side of the body gets that side's stub (direction, connection point, name inside)."""
+ from adapters.drawio import set_style, side_of
+ set_style(body.find('mxCell'), {'movable': None, 'container': None, 'collapsible': None})
+ bid = body.get('id'); _, (bx, by, W, H) = _geo(body); cells = {o.get('id'): o for o in r}; ports = {p['name']: p for p in meta['ports']}
+ for o in list(r):
+  if o.get('rtl_kind') != 'pin' or o.get('rtl_pin') not in ports: continue
+  c = o.find('mxCell'); g, (x, y, w, h) = _geo(o); p = ports[o.get('rtl_pin')]
+  up = c.get('parent')
+  if up != bid:
+   while up in cells and up not in ('0', '1'):
+    q = cells[up]; px, py = _geo(q)[1][:2]; x += px; y += py; up = (q if q.tag == 'mxCell' else q.find('mxCell')).get('parent')
+   c.set('parent', bid); x -= bx; y -= by; _put(g, x, y)
+  set_style(c, {'movable': '0', 'connectable': None, 'dropTarget': None})
+  mine = [q for q in r if q.get('rtl_kind') == 'decor' and q.get('rtl_for_pin') == p['name']]
+  for q in mine:
+   if q.find('mxCell').get('parent') == o.get('id'): qg, (qx, qy, _, _) = _geo(q); q.find('mxCell').set('parent', bid); _put(qg, qx + x, qy + y)
+  old = side_of(o); mx, my = x + w / 2, y + h / 2
+  if old is None: continue
+  # Only a pin put clearly beside another side changes; one over the body (made larger, say) or at a corner does not.
+  beside = [k for k, out in (('L', mx < 0), ('R', mx > W), ('T', my < 0), ('B', my > H)) if out]
+  if len(beside) != 1 or beside[0] == old:
+   # The tip stays on the grid along its side (dragging can leave it half a step off; the wire would get a small jog).
+   dx, dy = (0, GRID * round(my / GRID) - my) if old in 'LR' else (GRID * round(mx / GRID) - mx, 0)
+   if dx or dy:
+    _put(g, x + dx, y + dy)
+    for q in mine: qg, (qx, qy, _, _) = _geo(q); _put(qg, qx + dx, qy + dy)
+   continue
+  side = beside[0]
+  tx, ty = GRID * round(mx / GRID), GRID * round(my / GRID)  # the tip stays on the grid
+  x, y, w, h = {'L': (-STUB, ty - 5, STUB, 10), 'R': (W, ty - 5, STUB, 10), 'T': (tx - 5, -STUB, 10, STUB), 'B': (tx - 5, H, 10, STUB)}[side]
+  _put(g, x, y, w, h); c.set('style', stub_style(side, p.get('role') == 'clock' and side == 'L'))
+  for q in mine:
+   if q.get('rtl_decor') in ('dyn', 'neg'): r.remove(q)
+  for kind, style, (dx, dy, dw, dh) in pin_decors(p, side, x, y, w, h, W, H):
+   d = E.SubElement(r, 'object', id=f'{bid}.decor-{kind}-{p["name"]}', label='', rtl_kind='decor', rtl_decor=kind, rtl_for_pin=p['name'])
+   dc = E.SubElement(d, 'mxCell', parent=bid, style=style, vertex='1', connectable='0'); _put(E.SubElement(dc, 'mxGeometry', **{'as': 'geometry'}), dx, dy, dw, dh)
+
 def register(module, xml):
  from adapters.drawio import root, instance_module
  r = root(xml); meta = library()[module]; objects = {o.get('id'): o for o in r if o.tag == 'object'}
  bodies = [o for o in objects.values() if o.get('rtl_kind') == 'instance']
  if len(bodies) != 1 or instance_module(bodies[0]) != module:
   raise ValueError('Use the generated symbol editor: exactly one matching component required')
- body = bodies[0]; bid = body.get('id'); pins = []; allowed = {bid}
+ body = bodies[0]; bid = body.get('id'); pins = []; allowed = {bid}; settle(r, body, meta)
  for o in r:
   c = o.find('mxCell') if o.tag != 'mxCell' else o
   if c is None: continue

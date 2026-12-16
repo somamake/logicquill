@@ -286,10 +286,11 @@ def tip(o):
 
 def drawn_tip(o):
  """Where draw.io draws the connection point (relative to the cell): a direction=south shape has its
- points rotated, (x, y) -> (1-y, x) (see symbols.STUB_STYLES)."""
+ points rotated, (x, y) -> (1-y, x) (see symbols.STUB_STYLES); direction=north: (y, 1-x)."""
  t=tip(o)
  if t is None:return None
- return (1-t[1],t[0]) if style_value(cell_of(o),'direction')=='south' else t
+ d=style_value(cell_of(o),'direction')
+ return (1-t[1],t[0]) if d=='south' else (t[1],1-t[0]) if d=='north' else t
 
 def side_of(o):
  t=drawn_tip(o)
