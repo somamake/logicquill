@@ -376,6 +376,17 @@ try {
   await frame.waitForFunction(() => Object.values(__ui.editor.graph.model.cells).some(c => c.value && c.value.getAttribute && c.value.getAttribute('label') === "4'hA"), null, { timeout: 10000 });
   const k2 = await state(frame);
   check('constant: tidy shows the edited value 4\'hA in one undo step', k2.next === k0.next + 1, JSON.stringify([k0.next, k2.next]));
+  // v1.1.2: Edit Data lists every parameter of a placed part, and 外観更新 adds missing rows to older drawings (one undo step).
+  const eqv = v => frame.evaluate(v => { const g = __ui.editor.graph, c = g.model.getCell('u_cmp'), q = c.value.cloneNode(true); if (v === null) ['param_VALUE', 'param_WIDTH'].forEach(k => q.removeAttribute(k)); if (v !== undefined) g.model.setValue(c, q); return g.model.getCell('u_cmp').value.getAttribute('param_VALUE'); }, v);
+  check('parameters: the sample lists them', await eqv() === '3'); await eqv(null); await page.waitForTimeout(500);
+  const e0 = await state(frame); await page.click('#sync'); await page.waitForFunction(() => document.getElementById('status').textContent.includes('パラメータの行を追加: 1'), null, { timeout: 10000 }); const e1 = await state(frame);
+  check('parameters: 外観更新 adds the missing rows in one undo step', await eqv() === '3' && e1.next === e0.next + 1, JSON.stringify([e0.next, e1.next]));
+  await frame.evaluate(() => { const g = __ui.editor.graph; g.setSelectionCell(g.model.getCell('u_cmp')); __ui.actions.get('editData').funct(); }); await page.waitForTimeout(500);
+  const rows = await frame.evaluate(() => { const d = [...document.querySelectorAll('.geDialog')].pop(); return [d.innerText, [...d.querySelectorAll('textarea')].findIndex(t => t.value === '3')]; });
+  check('parameters: Edit Data shows param_VALUE and param_WIDTH', /param_VALUE/.test(rows[0]) && /param_WIDTH/.test(rows[0]), rows[0]);
+  const dlg = page.frameLocator('#editor').locator('.geDialog').last(); await dlg.locator('textarea').nth(rows[1]).fill('5'); await dlg.getByText('Apply', { exact: true }).click(); await page.waitForTimeout(500);
+  check('parameters: the first 3 is VALUE, changed in the dialog', await eqv() === '5'); await tidy(page);
+  check('parameters: the drawing shows A=5', await frame.waitForFunction(() => __ui.editor.graph.model.getCell('u_cmp.hit').value.getAttribute('label') === 'A=5', null, { timeout: 10000 }).then(() => true, () => false));
   await clickPalette(frame, page, SLICE);
   check('slice palette: small bar showing [0], no name or parameter text', await frame.evaluate(() => { const cs = Object.values(__ui.editor.graph.model.cells), c = cs.find(c => c.value && c.value.getAttribute && c.value.getAttribute('rtl_module') === 'slice'); return !!c && c.value.getAttribute('label') === '[0]' && c.geometry.width === 10 && !cs.some(k => k.parent === c && k.value && k.value.getAttribute && k.value.getAttribute('rtl_kind') === 'decor'); }));
   check('port palette: label follows the name', await frame.evaluate(() => Object.values(__ui.editor.graph.model.cells).some(c => c.value && c.value.getAttribute && c.value.getAttribute('rtl_name') === 'in_2' && c.value.getAttribute('label') === 'in_2')));
@@ -481,7 +492,7 @@ try {
         await f.evaluate(() => { const g = __ui.editor.graph, m = g.model, inst = Object.values(m.cells).find(c => c.value && c.value.getAttribute && c.value.getAttribute('rtl_module') === 'my_inv'), pin = n => m.getChildCells(inst).find(k => k.value.getAttribute('rtl_pin') === n); m.beginUpdate(); g.insertEdge(g.getDefaultParent(), null, '', m.getCell('top.en'), pin('a')); g.insertEdge(g.getDefaultParent(), null, '', pin('y'), m.getCell('top.nq')); m.endUpdate(); });
         await pg.waitForTimeout(1200); await clear(); await pg.click('#run'); await waits(() => ['シミュレーション完了', 'エラー'].includes(document.getElementById('status').textContent));
         check('parts: simulation uses the part', (await pg.textContent('#status')) === 'シミュレーション完了' && await pg.evaluate(() => [...document.querySelectorAll('#wave .row')].some(r => r.dataset.signal === 'nq')), await pg.textContent('#message'));
-        put({ ...meta, ports: [...meta.ports.slice(0, 2), { name: 'y', direction: 'output' }], parameters: { WIDTH: 2 } }); await pg.click('#reloadParts');
+        put({ ...meta, ports: [...meta.ports.slice(0, 2), { name: 'y', direction: 'output', width: 2 }] }); await pg.click('#reloadParts');
         check('parts: JSON that disagrees with the .sv is reported in the list', await waits(() => document.querySelector('#projectParts li[data-part=my_inv] .problem')?.textContent.includes('幅が違います')));
         await pg.click('#check'); check('parts: and by Check', await waits(() => document.getElementById('checkView').textContent.includes('部品 my_inv: ポート y の幅が違います')));
       }

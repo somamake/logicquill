@@ -1,4 +1,4 @@
-// RTL Playground v1.1.1 front end. draw.io (iframe) is the editor; this page only adds the RTL commands
+// RTL Playground v1.1.2 front end. draw.io (iframe) is the editor; this page only adds the RTL commands
 // around it. Parts are placed from draw.io's own "RTL 部品" palette, registered with the embed "configure" action.
 const $=id=>document.getElementById(id), frame=$('editor');
 let project=null,xml='',ready=false,symbolModule=null,circuitXML='',lastVcd=null,lastRTL=null,paletteEntries=[],lib={};
@@ -200,7 +200,7 @@ bind('tidy',async()=>{let r=null;await applyEdit(async base=>{r=await api('tidy'
  // Junction dots depend on how draw.io routes the wires after the edit: a second pass, folded into the same undo step.
  if(count){await applyEdit(async base=>{const r2=await api('tidy',{text:base,page:page(),routes:await routes(true)});count+=r2.count;return r2.count?r2.text:null},{merge:true})}
  status(count?'図面を整える: '+count+' 件':'図面を整える: 変更なし');await runCheck().catch(()=>{})});
-bind('sync',async()=>{let count=0;await applyEdit(async base=>{const r=await api('sync',{text:base,page:page()});count=r.count;return r.count?r.text:null});status('外観更新: '+count)});
+bind('sync',async()=>{let r={count:0};await applyEdit(async base=>{r=await api('sync',{text:base,page:page()});return r.count||r.params?r.text:null});status('外観更新: '+r.count+(r.params?'（パラメータの行を追加: '+r.params+'）':''))});
 bind('vcd',()=>{if(lastVcd!==null)download('wave.vcd',lastVcd)});
 bind('sv',()=>{if(lastRTL!==null)download('top.sv',lastRTL)});
 bind('run',async()=>{

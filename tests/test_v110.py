@@ -79,7 +79,7 @@ class Design(Case):
   with parts.use(self.dir):
    self.assertEqual(validate(d)[0],[]);s=drawio.export(d);self.assertEqual(drawio.load(s),d);self.assertEqual(drawio.check(s,0)['errors'],[])
    self.assertFalse([w for w in drawio.check(s,0)['warnings'] if '外観更新' in w or '要整理' in w]);self.assertEqual(drawio.load(drawio.insert(s,0,'my_alu'))['instances'][-1]['module'],'my_alu')
-   bad=design();bad['instances'][0]['parameters']={'DEPTH':1};self.assertIn('Invalid parameters u4',validate(bad)[0]);drawio.load(drawio.export(bad))
+   bad=design();bad['instances'][0]['parameters']={'DEPTH':1};self.assertIn('Invalid parameters u4: my_alu has no DEPTH (it has WIDTH)',validate(bad)[0]);drawio.load(drawio.export(bad))
   # Without the part the drawing still loads; only the part itself is reported, not each of its wires.
   with parts.use(self.dir/'elsewhere'):
    self.assertEqual(drawio.load(s),d);e=drawio.check(s,0)['errors'];self.assertEqual(len(e),2);self.assertTrue(all('parts/my_alu/' in x for x in e),e);drawio.tidy(s,0)

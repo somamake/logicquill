@@ -11,4 +11,4 @@ class Update(unittest.TestCase):
   f=E.fromstring(self.x);o=f.find("diagram/mxGraphModel/root/object[@id='u_cnt']");o.set('param_WIDTH','16');self.assertEqual(drawio.load(E.tostring(f))['instances'][0]['parameters']['WIDTH'],16)
  def test_sync(self):
   with tempfile.TemporaryDirectory() as tmp,patch.object(symbols,'custom_path',side_effect=lambda m:Path(tmp)/(m+'.xml')):
-   f=E.fromstring(drawio.symbol_design('counter'));o=f.find("diagram/mxGraphModel/root/object[@rtl_kind='instance']/mxCell");o.set('style','rounded=1;');symbols.register('counter',E.tostring(f));out=drawio.sync(self.x,0);self.assertEqual(out['count'],1);self.assertEqual(drawio.load(out['text']),drawio.load(self.x));self.assertEqual(drawio.sync(out['text'],0)['count'],0)
+   f=E.fromstring(drawio.symbol_design('counter'));o=f.find("diagram/mxGraphModel/root/object[@rtl_kind='instance']/mxCell");o.set('style','rounded=1;');symbols.register('counter',E.tostring(f));out=drawio.sync(self.x,0);self.assertEqual(out['count'],1);self.assertEqual(drawio.load(out['text']),drawio.load(drawio.list_all_params(self.x)));self.assertEqual(drawio.sync(out['text'],0)['count'],0)

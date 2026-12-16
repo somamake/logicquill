@@ -112,9 +112,9 @@ class Constant(unittest.TestCase):
   self.assertIn('Invalid parameters u',validate(drawio.load(y))[0])
  def test_palette_zero_and_one(self):
   e={x['title']:x for x in drawio.library_entries()}
-  for t,v in (('定数 0',None),('定数 1','1')):
+  for t,v in (('定数 0','0'),('定数 1','1')):
    o=E.fromstring(e[t]['xml']).find("root/object[@rtl_kind='instance']");self.assertEqual((o.get('rtl_module'),o.get('param_VALUE')),('constant',v))
-   self.assertEqual(o.get('label'),v or '0')
+   self.assertEqual(o.get('label'),v)
  def test_large_parameters_in_rtl(self):
   self.assertEqual(rtl.literal(5),'5');self.assertEqual(rtl.literal(2**31),"64'd2147483648")
 

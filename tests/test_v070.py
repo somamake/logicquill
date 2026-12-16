@@ -112,7 +112,7 @@ class Drawing(unittest.TestCase):
   x=E.tostring(f,encoding='unicode');out=drawio.sync(x,0)
   self.assertEqual(out['count'],3);self.assertIn('shape=line',style(out['text'],'u_cnt.clk'));self.assertEqual(clock_color(out['text'],'u_cnt'),clocks.PALETTE[0])
   self.assertIn('entryX=0;',style(out['text'],'edge_enable_net_0'))  # wires re-attached to the new pin tips
-  self.assertEqual(drawio.load(out['text']),drawio.load(x));self.assertEqual(drawio.sync(out['text'],0)['count'],0)
+  self.assertEqual(drawio.load(out['text']),drawio.load(drawio.list_all_params(x)));self.assertEqual(drawio.sync(out['text'],0)['count'],0)
  def test_register_warns_non_triangle_clock(self):
   with tempfile.TemporaryDirectory() as tmp,patch.object(symbols,'custom_path',side_effect=lambda m:Path(tmp)/(m+'.xml')):
    f=E.fromstring(drawio.symbol_design('dff'));self.assertEqual(symbols.register('dff',E.tostring(f))['warnings'],[])

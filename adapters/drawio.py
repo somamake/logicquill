@@ -713,32 +713,56 @@ def apply_symbol(r,o,module,meta,removed=None):
   if q.get('rtl_kind')!='pin':r.insert(at,q);at+=1
  return {q.get('id') for q in pins.values()}
 
+def listed(meta,ps):
+ """ps completed with the defaults of meta, so that Edit Data shows every parameter that can be set. Parameters
+ taken from the connected wires (component.json 'derived') stay out: a value on the instance would fix them."""
+ return {**{k:v for k,v in (meta or {}).get('parameters',{}).items() if k not in (meta or {}).get('derived',{})},**ps}
+
+def list_params(o,meta):
+ """Write the missing param_ attributes of instance object o (same meaning as before). True if any was added."""
+ new={'param_'+k:str(v) for k,v in listed(meta,instance_params(o)).items() if 'param_'+k not in o.attrib}
+ o.attrib.update(new);return bool(new)
+
+def list_all_params(s):
+ """Document s with the parameters of all parts on all pages listed (samples)."""
+ f=E.fromstring(s);lib=library()
+ for n in range(len(f.findall('diagram'))):
+  r=root(s,n)
+  for o in r:
+   if o.get('rtl_kind')=='instance' and instance_module(o) in lib:list_params(o,lib[instance_module(o)])
+  replace_page(f,n,r)
+ return E.tostring(f,encoding='unicode')
+
 def connections(d):
  return sorted((n['driver'],b) for n in d['nets'] for b in n['sinks'])
 
 def sync(s,page,auto=False):
  """外観更新: re-draw instances whose symbol (or mirror setting) changed. Wires follow the pins (their
  ends are re-attached to the new pin tips); the logical IR must not change, except that the wires of
- pins whose module port was removed are gone."""
- f=E.fromstring(s);r=root(s,page);before=load(s,page);count=0;owners=index(r)[0];updated=set();moved=set();lib=lib_for(before)
+ pins whose module port was removed are gone. Parameters missing in Edit Data are listed with their
+ defaults (params: number of such parts)."""
+ f=E.fromstring(s);r=root(s,page);before=load(s,page);count=params=0;owners=index(r)[0];updated=set();moved=set();lib=lib_for(before)
  mod_of={i['name']:i['module'] for i in before['instances']};removed=[]
  for o in list(r):
   if o.get('rtl_kind')!='instance':continue
   name=owners[o.get('id')];module=mod_of[name];mode=o.get('symbol_sync','manual')
   if module not in lib:continue
   v=symbols.version(module,o.get('rtl_mirror')=='1',lib[module])
-  if mode=='locked' or (auto and mode!='auto') or o.get('symbol_version')==v:continue
+  if mode=='locked' or (auto and mode!='auto'):continue
+  params+=list_params(o,lib[module])
+  if o.get('symbol_version')==v:continue
   gone=[];moved|=apply_symbol(r,o,module,lib[module],gone);removed+=[name+'.'+n for n in gone]
   o.set('symbol_version',v);count+=1;updated.add(name)
  if moved:snap_wires(r,moved);refresh_labels(r)
  out=replace_page(f,page_index(f,page) if f.tag=='mxfile' else page,r)
  if updated:out=color_clocks(out,page,instances=updated)['text']
  after=load(out,page)
+ for i in before['instances']+after['instances']:i['parameters']=listed(lib.get(i['module']),i['parameters'])
  if removed:
   keep=lambda d:{**d,'nets':[]};ok=keep(after)==keep(before) and connections(after)==[c for c in connections(before) if c[0] not in removed and c[1] not in removed]
  else:ok=after==before
  if not ok:raise ValueError('Symbol update changed logical IR')
- return {'text':out,'count':count,'removed':removed}
+ return {'text':out,'count':count,'params':params,'removed':removed}
 
 def library_entry(s,title):
  """Palette entry of the first part on the first page of s."""
@@ -750,7 +774,7 @@ def part_entries(m,meta):
   entries=[]
   # component.json "palette" gives several entries with preset parameters (a constant: 0 and 1)
   for item in meta.get('palette',[{'title':meta['label'],'parameters':{}}]):
-   d={'ports':[],'instances':[{'name':'u_'+m,'module':m,'parameters':item['parameters'],'x':0,'y':0}],'nets':[]};entries.append(library_entry(export(d),item['title']))
+   d={'ports':[],'instances':[{'name':'u_'+m,'module':m,'parameters':listed(meta,item['parameters']),'x':0,'y':0}],'nets':[]};entries.append(library_entry(export(d),item['title']))
   return entries
 
 def library_entries():

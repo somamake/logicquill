@@ -75,7 +75,7 @@ class Samples(unittest.TestCase):
   get=lambda u:json.loads(urllib.request.urlopen(base+u).read())
   self.assertIn('lfsr',get('/api/examples'))
   r=get('/api/example-file?name=lfsr');self.assertEqual(r['scenario'],scenario('lfsr'));self.assertIn('as="points"',r['text'])
-  r=get('/api/example-file?name=shift');self.assertEqual(drawio.load(r['text']),drawio.load(drawio.export(get('/api/example?name=shift'))))
+  r=get('/api/example-file?name=shift');self.assertEqual(drawio.load(r['text']),drawio.load(drawio.list_all_params(drawio.export(get('/api/example?name=shift')))))
   self.assertEqual(get('/api/example?name=lfsr'),drawio.load((ROOT/'examples'/'lfsr.drawio').read_text()))
   with self.assertRaises(urllib.error.HTTPError):urllib.request.urlopen(base+'/api/example-file?name=../server')
 

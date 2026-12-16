@@ -63,7 +63,7 @@ class Symbols(unittest.TestCase):
   self.assertTrue(any('外観更新で反映: u_inv0' in w for w in drawio.check(y,0)['warnings']))
   out=drawio.sync(y,0);self.assertEqual(out['count'],1);self.assertEqual(drawio.side_of(obj(out['text'],'u_inv0.a')),'L')
   self.assertIn('direction=east',style(out['text'],'u_inv0'));self.assertIn('exitX=1;',style(out['text'],'edge_nd0_0'))
-  self.assertEqual(drawio.load(out['text']),drawio.load(y))
+  self.assertEqual(drawio.load(out['text']),drawio.load(drawio.list_all_params(y)))
  def test_mirror_style(self):
   self.assertEqual(symbols.mirror_style('shape=line;points=[[0,0.5,0,0,0]];labelPosition=right;align=left;spacingLeft=3;'),'shape=line;points=[[1,0.5,0,0,0]];labelPosition=left;align=right;spacingRight=3;')
   self.assertIn('flipH=1',symbols.mirror_style('shape=trapezoid;',body=True));self.assertIn('direction=west',symbols.mirror_style('shape=triangle;direction=east;',body=True))

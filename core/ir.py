@@ -192,7 +192,8 @@ def validate_flat(d,lib):
   if not ident(n) or n=='top' or n in names: errors.append('Invalid instance '+n)
   names.add(n)
   if not m: errors.append(unknown(i['module']));lost.add(n);continue
-  ps=m['parameters']|i['parameters']
+  ps=m['parameters']|i['parameters'];extra=[k for k in i['parameters'] if k not in m['parameters']]
+  if extra:errors.append(f'Invalid parameters {n}: {i["module"]} has no '+', '.join(extra)+(' (it has '+', '.join(m['parameters'])+')' if m['parameters'] else ''));continue
   if set(ps)!=set(m['parameters']) or any(type(v)!=int for v in ps.values()) or not 1<=ps.get('WIDTH',1)<=64 or not 0<=ps.get('VALUE',0)<2**ps.get('WIDTH',1) \
      or not all(holds(c,ps) for c in m.get('constraints',[])) or not all(1<=width_of(p['width'],ps)<=64 for p in m['ports']): errors.append('Invalid parameters '+n);continue
   for p in m['ports']: add(n+'.'+p['name'],p['direction'],width_of(p['width'],ps))
