@@ -2,6 +2,18 @@
 
 Development notes of each version, newest first. A section describes the state at that version; later ones may supersede it. For current usage see the [user guide](docs/usage-ja.md) (Japanese).
 
+## v1.1.0: Project parts
+Decisions: `docs/v1.1-parts-decisions.md`.
+- **A project is a folder** `<projects>/<project>/` with any number of drawings (`<drawing>.drawio` + `<drawing>.scenario.json`) and `parts/`. The save dialog asks for project and drawing; 開く groups drawings by project. Drawings saved directly in the projects folder by v1.0.2 still open. The rule for parts: `parts/` in the drawing's own folder.
+- **Own parts have the format of `components/`**: `parts/<name>/<name>.sv` (or `.v`), `component.json`, optional `symbol.xml`. Only `ports` is required in the JSON; it is checked (`core/parts.py`) and problems are shown in the side panel. A part cannot take the name of a standard part.
+- They appear in the palette 「プロジェクトの部品」 and in the side panel, and work like standard parts (parameters, implicit clock/reset, Check, 形状). Changed files are read when the window gets the focus or with 再読込; changed ports are brought into the drawing by 外観更新.
+- **JSON and RTL are compared** with Icarus for the parameter values in use (names, directions, widths) in the list, Check, RTL generation and simulation (`adapters/verilog.py`; the interface is taken from Icarus' compiled output, checked with version 12.0). 「JSON 作成」 writes a first `component.json` from the `.sv`.
+- A part may use other parts, standard components, more `.sv` files, `` `include `` files and `$readmemh` data in its folder.
+- `core.ir.library()` is the standard components plus the parts of the current request's project (`core.parts.use`); the IR itself is unchanged. An unknown part is reported once, without errors for each of its wires.
+- A simulation that does not end is stopped after 15 s with an explanation.
+- Not yet: parts drawn as pages, saving top.sv together with the parts' RTL (planned for v1.1.1).
+- Tests: `tests/test_v110.py` (every standard part copied as a project part, agreement with RTL, drafts equal to the hand-written JSON, Icarus against a Python model), browser test.
+
 ## v1.0.2: Projects (save and resume)
 - **Project = two files** in the project folder (`--projects DIR` or `RTL_PROJECTS_DIR`, default `~/rtl-projects`, created at the first save): `<name>.drawio` and `<name>.scenario.json` (the シナリオ text as typed). 保存 overwrites, 別名で保存 asks for a name, 開く lists the folder (last saved first) or reads any other `.drawio` file. 保存 also works with Ctrl+S and with draw.io's own Save button / Ctrl+S. The save dialog can still download the drawing.
 - **Resume:** open the project from 開く. The address bar keeps `?project=<name>`, so a reload or a bookmark reopens it. The target page (対象ページ) is recorded in the drawing (`rtl_top="1"` on the `<diagram>`; draw.io keeps it) and is the default page of `drawio.load`.

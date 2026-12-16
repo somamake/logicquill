@@ -1,14 +1,15 @@
 // Browser acceptance test (v0.6.2 undo preservation, v0.7.1 palette placement and 図面を整える,
 // v0.8.0 ANSI symbols: stub pins, user-drawn wires, junction dots, placeholders, plain draw.io rendering,
 // v1.0.0 hierarchy: module list, page link, 置く + undo, hierarchical waves,
-// v1.0.1 module palette, offline only, v1.0.2 projects: save, open, unsaved changes).
+// v1.0.1 module palette, offline only, v1.0.2 projects: save, open, unsaved changes,
+// v1.1.0 project parts: palette, list, changed files, draft, shape editor, simulation).
 // Requires: RTL_DRAWIO_DIR = unpacked draw.io webapp (e.g. draw.war of jgraph/drawio), and
 //   npm install --prefix tests/browser && npx --prefix tests/browser playwright install chromium
 // Run: RTL_DRAWIO_DIR=/path/to/drawio node tests/browser/undo.test.mjs
 // The repository is copied to a temp dir so symbol registration does not touch the working tree.
 import { chromium } from 'playwright';
 import { spawn, execFileSync } from 'node:child_process';
-import { cpSync, mkdtempSync, rmSync, existsSync, readFileSync, writeFileSync, readdirSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, rmSync, existsSync, readFileSync, writeFileSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve, dirname, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -302,7 +303,7 @@ try {
   const shows = name => frame.evaluate(n => [...[...document.querySelectorAll('.geSidebarContainer .geTitle')].find(t => t.textContent.includes('このファイルのモジュール')).nextElementSibling.querySelectorAll('.geItem')].some(i => i.textContent.includes(n)), name);
   // It follows the file: page names and ports, the selected page, files without modules; a collapsed palette stays collapsed.
   await frame.evaluate(() => { const p = __ui.pages.find(p => p.getName() === 'reg4'); __ui.editor.graph.model.execute(new RenamePage(__ui, p, 'store4')); });
-  const entryTitles = () => page.evaluate(() => JSON.parse(shownModules).map(e => e.title));
+  const entryTitles = () => page.evaluate(() => JSON.parse(palettes.rtlmodules).map(e => e.title));
   check('module palette: follows a renamed page', await until('rename', async () => (await entryTitles()).includes('store4')) && await palIs(4) && await shows('store4') && !await shows('reg4'), JSON.stringify(await entryTitles()));
   await act(frame, page, 'undo');
   check('module palette: and its undo', await until('rename undo', async () => (await entryTitles()).includes('reg4')) && await palIs(4) && await shows('reg4') && !await shows('store4'));
@@ -314,12 +315,12 @@ try {
   check('module palette: opens again with the items', await palIs(4), JSON.stringify(await modPalette()));
   // If draw.io's internals changed, nothing is reported to the user and 置く still works.
   await frame.evaluate(() => { window.__add = __ui.sidebar.addPalette; __ui.sidebar.addPalette = () => { throw Error('changed'); }; });
-  await page.evaluate(() => { shownModules = ''; return renderModules(xml); }); await page.waitForTimeout(500);
+  await page.evaluate(() => { palettes.rtlmodules = ''; return renderModules(xml); }); await page.waitForTimeout(500);
   const quiet = await page.evaluate(() => document.getElementById('message').hidden);
   await page.click('#modules li[data-module="reg4"] button');
   check('module palette: failure is quiet, 置く still works', quiet && await until('put', async () => (await state(frame)).insts.includes('u_reg4')));
   await act(frame, page, 'undo'); await frame.evaluate(() => { __ui.sidebar.addPalette = window.__add; });
-  await page.evaluate(() => { shownModules = ''; return renderModules(xml); });
+  await page.evaluate(() => { palettes.rtlmodules = ''; return renderModules(xml); });
   if (hasIcarus) {
     await page.waitForFunction(() => !xml.includes('u_reg4'), null, { timeout: 10000 });
     await page.click('#run');
@@ -406,12 +407,12 @@ try {
     await pg.fill('#scenario', '{"cycles": 5,\n "patterns": {}}').catch(async () => { await pg.click('[data-tab=scenario]'); await pg.fill('#scenario', '{"cycles": 5,\n "patterns": {}}'); });
     await pg.click('#save'); await pg.waitForSelector('#saveDialog[open]');
     check('project: save dialog suggests the sample name and shows the folder', await pg.inputValue('#projectName') === 'hier_adder' && (await pg.textContent('#saveDialog [data-dir]')) === PROJECTS);
-    await pg.fill('#projectName', '加算器 1'); await pg.keyboard.press('Enter');
+    await pg.fill('#projectFolder', 'cpu'); await pg.fill('#projectName', '加算器 1'); await pg.keyboard.press('Enter');
     check('project: saved, mark cleared', await waits(() => document.getElementById('status').textContent.startsWith('保存しました')) && !await isDirty());
-    check('project: drawing and scenario files written, nothing else', eq(readdirSync(PROJECTS).sort(), ['加算器 1.drawio', '加算器 1.scenario.json'].sort()) && file('加算器 1.scenario.json') === '{"cycles": 5,\n "patterns": {}}' && /<diagram[^>]*rtl_top="1"[^>]*>/.exec(file('加算器 1.drawio'))[0].includes('name="reg4"'), JSON.stringify(readdirSync(PROJECTS)));
+    check('project: drawing and scenario files written, nothing else', eq(readdirSync(join(PROJECTS, 'cpu')).sort(), ['加算器 1.drawio', '加算器 1.scenario.json'].sort()) && file('cpu/加算器 1.scenario.json') === '{"cycles": 5,\n "patterns": {}}' && /<diagram[^>]*rtl_top="1"[^>]*>/.exec(file('cpu/加算器 1.drawio'))[0].includes('name="reg4"'), JSON.stringify(readdirSync(join(PROJECTS, 'cpu'))));
     // Overwriting: draw.io's Save button, Ctrl+S inside draw.io and in the tool.
     const clear = () => pg.evaluate(() => { document.getElementById('status').textContent = ''; });
-    const saveBy = async (what, how) => { await move(f, 'u_reg'); const before = file('加算器 1.drawio'); await waits(() => document.getElementById('project').classList.contains('dirty')); await clear(); await how(); await waits(() => document.getElementById('status').textContent.startsWith('保存しました')); await pg.waitForTimeout(300); check('project: ' + what + ' overwrites the file', file('加算器 1.drawio') !== before && !await isDirty() && readdirSync(PROJECTS).length === 2, await pg.textContent('#message')); };
+    const saveBy = async (what, how) => { await move(f, 'u_reg'); const before = file('cpu/加算器 1.drawio'); await waits(() => document.getElementById('project').classList.contains('dirty')); await clear(); await how(); await waits(() => document.getElementById('status').textContent.startsWith('保存しました')); await pg.waitForTimeout(300); check('project: ' + what + ' overwrites the file', file('cpu/加算器 1.drawio') !== before && !await isDirty() && readdirSync(join(PROJECTS, 'cpu')).length === 2, await pg.textContent('#message')); };
     await f.evaluate(() => __ui.selectPage(__ui.pages[0])); await pg.waitForTimeout(500);
     await saveBy("draw.io's Save button", () => f.evaluate(() => [...document.querySelectorAll('button,a')].find(e => e.textContent.trim() === 'Save').click()));
     await saveBy('Ctrl+S in draw.io', () => pg.frameLocator('#editor').locator('.geDiagramContainer').first().press('Control+s'));
@@ -419,31 +420,31 @@ try {
     const ucount = await f.evaluate(() => __ui.editor.graph.model.getCell('u_reg').geometry.x);
     // Reload: reopens the project with drawing, scenario and target page. With unsaved changes the browser asks first.
     dialogs.length = 0; await pg.reload(); f = await boot(); await pg.waitForTimeout(500);
-    check('project: reload reopens it (drawing, scenario, target page), no warning', dialogs.length === 0 && await pg.textContent('#project') === '加算器 1' && await pg.inputValue('#scenario') === '{"cycles": 5,\n "patterns": {}}' && await pg.evaluate(() => document.getElementById('page').selectedOptions[0].textContent) === 'reg4' && await f.evaluate(() => __ui.editor.graph.model.getCell('u_reg').geometry.x) === ucount && !await isDirty(), JSON.stringify(dialogs));
+    check('project: reload reopens it (drawing, scenario, target page), no warning', dialogs.length === 0 && await pg.textContent('#project') === 'cpu/加算器 1' && await pg.inputValue('#scenario') === '{"cycles": 5,\n "patterns": {}}' && await pg.evaluate(() => document.getElementById('page').selectedOptions[0].textContent) === 'reg4' && await f.evaluate(() => __ui.editor.graph.model.getCell('u_reg').geometry.x) === ucount && !await isDirty(), JSON.stringify(dialogs));
     await pg.click('#parts li[data-module="dff"] button'); await pg.waitForTimeout(1200); await pg.click('#back'); await pg.waitForTimeout(1500);
     check('project: the part shape editor keeps target page and saved state', await pg.evaluate(() => document.getElementById('page').selectedOptions[0].textContent) === 'reg4' && !await isDirty());
     await move(f, 'u_reg'); await waits(() => document.getElementById('project').classList.contains('dirty'));
     answer = false; await pg.click('#sample'); await pg.waitForTimeout(500);
-    check('project: opening something else asks before discarding changes; cancel keeps them', dialogs.some(d => d.startsWith('confirm')) && await pg.textContent('#project') === '加算器 1' && await isDirty(), JSON.stringify(dialogs));
+    check('project: opening something else asks before discarding changes; cancel keeps them', dialogs.some(d => d.startsWith('confirm')) && await pg.textContent('#project') === 'cpu/加算器 1' && await isDirty(), JSON.stringify(dialogs));
     dialogs.length = 0; answer = true; await pg.locator('#page').focus(); await pg.reload(); f = await boot(); await pg.waitForTimeout(500);
     check('project: leaving with unsaved changes warns', dialogs.some(d => d.startsWith('beforeunload')), JSON.stringify(dialogs));
     // Files changed outside: nothing is overwritten without asking.
-    writeFileSync(join(PROJECTS, '加算器 1.scenario.json'), '{"cycles":9}'); await move(f, 'u_reg'); await waits(() => document.getElementById('project').classList.contains('dirty'));
-    answer = false; dialogs.length = 0; const old = file('加算器 1.drawio'); await pg.click('#save'); await waits(() => document.getElementById('status').textContent === '保存を中止しました');
-    check('project: file changed outside: asks, cancel writes nothing', dialogs.length === 1 && file('加算器 1.scenario.json') === '{"cycles":9}' && file('加算器 1.drawio') === old && await isDirty(), JSON.stringify(dialogs));
+    writeFileSync(join(PROJECTS, 'cpu/加算器 1.scenario.json'), '{"cycles":9}'); await move(f, 'u_reg'); await waits(() => document.getElementById('project').classList.contains('dirty'));
+    answer = false; dialogs.length = 0; const old = file('cpu/加算器 1.drawio'); await pg.click('#save'); await waits(() => document.getElementById('status').textContent === '保存を中止しました');
+    check('project: file changed outside: asks, cancel writes nothing', dialogs.length === 1 && file('cpu/加算器 1.scenario.json') === '{"cycles":9}' && file('cpu/加算器 1.drawio') === old && await isDirty(), JSON.stringify(dialogs));
     answer = true; await clear(); await pg.click('#save'); await waits(() => document.getElementById('status').textContent.startsWith('保存しました'));
-    check('project: confirmed overwrite', file('加算器 1.drawio') !== old && file('加算器 1.scenario.json').includes('"cycles": 5') && !await isDirty());
+    check('project: confirmed overwrite', file('cpu/加算器 1.drawio') !== old && file('cpu/加算器 1.scenario.json').includes('"cycles": 5') && !await isDirty());
     // An invalid scenario does not block saving the drawing and does not replace the good file.
     await pg.click('[data-tab=scenario]'); await pg.fill('#scenario', '{"cycles":'); await clear(); await pg.click('#save'); await waits(() => document.getElementById('status').textContent.startsWith('保存しました'));
-    check('project: invalid scenario: drawing saved, old JSON kept, still marked', (await pg.textContent('#message')).includes('JSON が不正') && file('加算器 1.scenario.json').includes('"cycles": 5') && await isDirty());
+    check('project: invalid scenario: drawing saved, old JSON kept, still marked', (await pg.textContent('#message')).includes('JSON が不正') && file('cpu/加算器 1.scenario.json').includes('"cycles": 5') && await isDirty());
     // Save as, then open from the list (last saved first).
-    await pg.fill('#scenario', '{"cycles":7}'); await pg.click('#saveAs'); await pg.waitForSelector('#saveDialog[open]'); await pg.fill('#projectName', 'a/b'); await pg.keyboard.press('Enter'); await waits(() => document.getElementById('message').textContent.includes('使えない文字'));
-    check('project: bad name refused', (await pg.textContent('#message')).includes('使えない文字') && await pg.textContent('#project') === '加算器 1');
-    await pg.click('#saveAs'); await pg.waitForSelector('#saveDialog[open]'); await pg.fill('#projectName', 'copy'); await pg.keyboard.press('Enter'); await waits(() => document.getElementById('project').textContent === 'copy');
+    await pg.fill('#scenario', '{"cycles":7}'); await pg.click('#saveAs'); await pg.waitForSelector('#saveDialog[open]'); await pg.fill('#projectName', 'a:b'); await pg.keyboard.press('Enter'); await waits(() => document.getElementById('message').textContent.includes('使えない文字'));
+    check('project: bad name refused', (await pg.textContent('#message')).includes('使えない文字') && await pg.textContent('#project') === 'cpu/加算器 1');
+    await pg.click('#saveAs'); await pg.waitForSelector('#saveDialog[open]'); await pg.fill('#projectName', 'copy'); await pg.keyboard.press('Enter'); await waits(() => document.getElementById('project').textContent === 'cpu/copy');
     await pg.click('#open'); await pg.waitForSelector('#openDialog[open]');
     const listed = await pg.evaluate(() => [...document.querySelectorAll('#projects button')].map(b => b.dataset.project));
-    await pg.click('#projects button[data-project="加算器 1"]'); await pg.waitForFunction(() => saved !== null && project.name === '加算器 1', null, { timeout: 15000 });
-    check('project: list, opening switches the scenario too', eq(listed, ['copy', '加算器 1']) && (await pg.inputValue('#scenario')).includes('"cycles": 5') && !await isDirty(), JSON.stringify(listed));
+    await pg.click('#projects button[data-project="cpu/加算器 1"]'); await pg.waitForFunction(() => saved !== null && project.name === 'cpu/加算器 1', null, { timeout: 15000 });
+    check('project: list, opening switches the scenario too', eq(listed, ['cpu/copy', 'cpu/加算器 1']) && (await pg.inputValue('#scenario')).includes('"cycles": 5') && !await isDirty(), JSON.stringify(listed));
     // Download (a copy elsewhere) and reading such a file: an unnamed project with the recorded target page.
     await pg.click('#saveAs'); await pg.waitForSelector('#saveDialog[open]');
     const [dl] = await Promise.all([pg.waitForEvent('download'), pg.click('#downloadFile')]); const dlPath = join(work, dl.suggestedFilename()); await dl.saveAs(dlPath);
@@ -451,6 +452,51 @@ try {
     check('project: download and read back a .drawio file', dl.suggestedFilename() === '加算器 1.drawio' && await pg.textContent('#project') === '（無題）' && await pg.evaluate(() => document.getElementById('page').selectedOptions[0].textContent) === 'reg4' && !await isDirty(), dl.suggestedFilename());
     writeFileSync(join(work, 'bad.drawio'), 'not a drawing'); await pg.setInputFiles('#file', join(work, 'bad.drawio')); await waits(() => !document.getElementById('message').hidden);
     check('project: an unreadable file is refused, the drawing stays', (await pg.textContent('#message')).includes('読み込めませんでした') && await pg.evaluate(() => document.querySelectorAll('#page option').length) === 5);
+    // ---- project parts (v1.1.0): parts/<name>/ next to the drawing
+    {
+      const partDir = join(PROJECTS, 'cpu', 'parts', 'my_inv'); mkdirSync(partDir, { recursive: true });
+      const sv = w => `module my_inv #(parameter WIDTH=${w})(input clk, input [WIDTH-1:0] a, output reg [WIDTH-1:0] y);\n always @(posedge clk) y<=~a;\nendmodule\n`;
+      writeFileSync(join(partDir, 'my_inv.sv'), sv(1));
+      await sampleOpen('demo'); check('parts: none while the drawing is not saved', await pg.isDisabled('#reloadParts') && await pg.evaluate(() => document.querySelectorAll('#projectParts li').length) === 0);
+      await pg.click('#saveAs'); await pg.waitForSelector('#saveDialog[open]'); await pg.fill('#projectFolder', 'cpu'); await pg.fill('#projectName', 'parts test'); await pg.keyboard.press('Enter');
+      check('parts: saving into the project shows its parts; one without JSON offers a draft', await waits(() => document.querySelector('#projectParts li[data-part=my_inv] .problem')?.textContent.includes('component.json がありません')) && (await pg.textContent('#projectParts li[data-part=my_inv] button')) === 'JSON 作成');
+      const palette = () => f.evaluate(() => { const ts = [...document.querySelectorAll('.geSidebarContainer .geTitle')], i = ts.findIndex(t => t.textContent.includes('プロジェクトの部品')); return i < 0 ? null : { above: ts[i - 1].textContent.includes('RTL 部品'), items: ts[i].nextElementSibling.querySelectorAll('.geItem').length }; });
+      const poll = async fn => { for (let i = 0; i < 40; i++) { if (await fn()) return true; await pg.waitForTimeout(250); } return false; };
+      f = pg.frames().find(x => x.url().includes('/drawio/'));
+      check('parts: no palette yet', await palette() === null);
+      if (hasIcarus) { await pg.click('#projectParts li[data-part=my_inv] button'); await waits(() => document.getElementById('message').textContent.includes('clk=clock')); check('parts: draft written from the .sv, guessed roles told', existsSync(join(partDir, 'component.json')) && (await pg.textContent('#message')).includes('clk=clock')); }
+      const meta = { label: 'INV', description: 'registered inverter', parameters: { WIDTH: 1 }, ports: [{ name: 'clk', direction: 'input', role: 'clock' }, { name: 'a', direction: 'input', width: 'WIDTH' }, { name: 'y', direction: 'output', width: 'WIDTH' }] };
+      const put = m => writeFileSync(join(partDir, 'component.json'), JSON.stringify(m));
+      put(meta); await f.evaluate(() => window.dispatchEvent(new Event('focus')));  // back from the text editor
+      check('parts: coming back to the window reads the files again', await waits(() => document.querySelector('#projectParts li[data-part=my_inv]').textContent.includes('registered inverter')));
+      check('parts: palette right below RTL 部品', await poll(async () => eq(await palette(), { above: true, items: 1 })), JSON.stringify(await palette()));
+      const u0 = await f.evaluate(() => __ui.editor.undoManager.indexOfNextAdd);
+      const item = await f.evaluateHandle(() => [...document.querySelectorAll('.geSidebarContainer .geTitle')].find(t => t.textContent.includes('プロジェクトの部品')).nextElementSibling.querySelector('.geItem')); await item.asElement().click(); await pg.waitForTimeout(900);
+      const pins = () => f.evaluate(() => { const m = __ui.editor.graph.model, c = Object.values(m.cells).find(c => c.value && c.value.getAttribute && c.value.getAttribute('rtl_module') === 'my_inv'); return c ? m.getChildCells(c).filter(k => k.value && k.value.getAttribute && k.value.getAttribute('rtl_kind') === 'pin').map(k => k.value.getAttribute('rtl_pin')).sort() : null; });
+      check('parts: placed from the palette in one undo step', eq(await pins(), ['a', 'clk', 'y']) && await f.evaluate(() => __ui.editor.undoManager.indexOfNextAdd) === u0 + 1, JSON.stringify(await pins()));
+      // Wire it up (demo: count -> part -> new port), simulate.
+      if (hasIcarus) {
+        await waits(() => xml.includes('my_inv'));
+        await pg.evaluate(() => applyEdit(async base => base.replace(/(<\/root>)/, '<object id="top.nq" label="nq" rtl_kind="port" rtl_name="nq" rtl_direction="output" rtl_width="1"><mxCell parent="1" vertex="1" style="rounded=0;"><mxGeometry x="700" y="400" width="80" height="20" as="geometry"/></mxCell></object>$1')));
+        await f.evaluate(() => { const g = __ui.editor.graph, m = g.model, inst = Object.values(m.cells).find(c => c.value && c.value.getAttribute && c.value.getAttribute('rtl_module') === 'my_inv'), pin = n => m.getChildCells(inst).find(k => k.value.getAttribute('rtl_pin') === n); m.beginUpdate(); g.insertEdge(g.getDefaultParent(), null, '', m.getCell('top.en'), pin('a')); g.insertEdge(g.getDefaultParent(), null, '', pin('y'), m.getCell('top.nq')); m.endUpdate(); });
+        await pg.waitForTimeout(1200); await clear(); await pg.click('#run'); await waits(() => ['シミュレーション完了', 'エラー'].includes(document.getElementById('status').textContent));
+        check('parts: simulation uses the part', (await pg.textContent('#status')) === 'シミュレーション完了' && await pg.evaluate(() => [...document.querySelectorAll('#wave .row')].some(r => r.dataset.signal === 'nq')), await pg.textContent('#message'));
+        put({ ...meta, ports: [...meta.ports.slice(0, 2), { name: 'y', direction: 'output' }], parameters: { WIDTH: 2 } }); await pg.click('#reloadParts');
+        check('parts: JSON that disagrees with the .sv is reported in the list', await waits(() => document.querySelector('#projectParts li[data-part=my_inv] .problem')?.textContent.includes('幅が違います')));
+        await pg.click('#check'); check('parts: and by Check', await waits(() => document.getElementById('checkView').textContent.includes('部品 my_inv: ポート y の幅が違います')));
+      }
+      // A new port: Check asks for 外観更新, which adds the pin.
+      put({ ...meta, ports: [...meta.ports, { name: 'en', direction: 'input' }] }); await pg.click('#reloadParts');
+      check('parts: changed ports: 外観更新 asked for', await waits(() => document.getElementById('checkView').textContent.includes('外観更新で反映: u_my_inv')));
+      await clear(); await pg.click('#sync'); await waits(() => document.getElementById('status').textContent.startsWith('外観更新')); check('parts: 外観更新 adds the pin', await poll(async () => eq(await pins(), ['a', 'clk', 'en', 'y'])), JSON.stringify(await pins()));
+      // Shape editor: saved beside the part, not in components/.
+      put(meta); await pg.click('#reloadParts'); await pg.waitForTimeout(800); await pg.click('#projectParts li[data-part=my_inv] button'); await pg.waitForTimeout(1500); await pg.click('#saveSymbol'); await waits(() => document.getElementById('status').textContent === '形状登録済み');
+      check('parts: registered shape is stored in the part folder', existsSync(join(partDir, 'symbol.xml')) && !existsSync(join(work, 'components', 'my_inv')), await pg.textContent('#message')); await pg.click('#back'); await pg.waitForTimeout(1200);
+      // Another project has its own parts.
+      await pg.click('#saveAs'); await pg.waitForSelector('#saveDialog[open]'); await pg.fill('#projectFolder', 'other'); await pg.keyboard.press('Enter'); await waits(() => project?.name === 'other/parts test');
+      check('parts: another project does not have them: palette gone, Check says where to put the part', await poll(async () => await palette() === null) && await waits(() => document.getElementById('checkView').textContent.includes('parts/my_inv/')), await pg.textContent('#checkView'));
+      await pg.click('#open'); await pg.waitForSelector('#openDialog[open]'); const groups = await pg.evaluate(() => [...document.querySelectorAll('#projects .folder')].map(x => x.textContent)); check('parts: 開く groups drawings by project', eq(groups, ['other', 'cpu']), JSON.stringify(groups)); await pg.click('#openDialog [data-close]');
+    }
     await pg.goto(`http://127.0.0.1:${PORT}/?project=none`); await boot(); await pg.waitForTimeout(500);
     check('project: unknown project in the address: message, sample shown', (await pg.textContent('#message')).includes('none') && await pg.textContent('#project') === '（無題）');
     await pg.close();

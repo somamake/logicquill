@@ -1,11 +1,12 @@
-// RTL Playground v1.0.2 front end. draw.io (iframe) is the editor; this page only adds the RTL commands
+// RTL Playground v1.1.0 front end. draw.io (iframe) is the editor; this page only adds the RTL commands
 // around it. Parts are placed from draw.io's own "RTL 部品" palette, registered with the embed "configure" action.
 const $=id=>document.getElementById(id), frame=$('editor');
-let xml='',ready=false,symbolModule=null,circuitXML='',lastVcd=null,lastRTL=null,paletteEntries=[],lib={};
+let project=null,xml='',ready=false,symbolModule=null,circuitXML='',lastVcd=null,lastRTL=null,paletteEntries=[],lib={};
 
-async function api(path,b){const r=await fetch('/api/'+path,b===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});const j=await r.json();if(!r.ok)throw Error(j.error);return j}
+// Every request names the open drawing (project/drawing), so the server knows which parts/ folder applies.
+async function api(path,b){const r=await fetch('/api/'+path,b===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({project:project?.name,...b})});const j=await r.json();if(!r.ok)throw Error(j.error);return j}
 function status(s){$('status').textContent=s;$('status').title=s}
-function message(text){const m=$('message');if(!text){m.hidden=true;return}m.querySelector('span').textContent=text;m.hidden=false}
+function message(text,info=false){const m=$('message');m.classList.toggle('info',info);if(!text){m.hidden=true;return}m.querySelector('span').textContent=text;m.hidden=false}
 $('message').querySelector('button').onclick=()=>message(null);
 function bind(id,fn){$(id).onclick=async()=>{try{message(null);await fn()}catch(e){status('エラー');message(e.message)}}}
 function download(name,text){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'text/plain'}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
@@ -35,7 +36,7 @@ function injectPlugin(){const failed=()=>{status('エラー');message('draw.io �
  const s=frame.contentDocument.createElement('script');s.src=new URL('drawio-plugin.js',location.href).href;s.onerror=()=>{clearTimeout(pluginTimer);failed()};frame.contentDocument.head.appendChild(s)}
 function call(op,args={}){return new Promise((resolve,reject)=>{const id=++seq,timer=setTimeout(()=>{pending.delete(id);reject(Error('draw.io plugin timeout: '+op))},15000);pending.set(id,{resolve,reject,timer});frame.contentWindow.postMessage({rtl:{...args,id,op}},location.origin)})}
 function onBridge(m){
- if(m.event==='ready'){clearTimeout(pluginTimer);ready=awaitLoad=true;if(!startError)message(null);post({action:'load',xml,autosave:1});status('draw.io 準備完了');if(xml)refreshPages();return}
+ if(m.event==='ready'){clearTimeout(pluginTimer);ready=awaitLoad=true;frame.contentWindow.addEventListener('focus',returned);palettes={};loadParts();if(!startError)message(null);post({action:'load',xml,autosave:1});status('draw.io 準備完了');if(xml)refreshPages();return}
  const p=pending.get(m.id);if(!p)return;pending.delete(m.id);clearTimeout(p.timer);m.ok?p.resolve(m.result):p.reject(Error(m.error))}
 window.addEventListener('message',e=>{
  if(e.source!==frame.contentWindow||e.origin!==location.origin)return;
@@ -72,9 +73,10 @@ $('page').onchange=()=>{showDirty();renderModules(xml).catch(()=>{});scheduleChe
 async function design(){if(symbolModule)throw Error('回路に戻ってから実行してください');if(!ready)throw Error('エディタの準備ができていません');return api('import',{text:xml,page:page()})}
 
 // --- project: saving, opening, unsaved changes ----------------------------------------------
-// A project is <name>.drawio + <name>.scenario.json in the server's project folder (--projects).
+// A project is a folder in the server's project folder (--projects): drawings (<name>.drawio + <name>.scenario.json)
+// and parts/. project.name is 'folder/drawing' (or 'drawing': directly in the project folder).
 // saved: what is on disk (or was opened): {doc, scenario, top}; null while a document is loading.
-let project=null,saved=null,awaitLoad=false,startError=false,suggested='design';
+let saved=null,awaitLoad=false,startError=false,suggested='design';
 const topId=()=>$('page').selectedOptions[0]?.dataset.id||null;
 // A document without what draw.io changes by merely showing a page: scroll position, attribute order, page defaults, x/y = 0, cells listed by parent.
 const PAGE_DEFAULTS={grid:'1',gridSize:'10',guides:'1',tooltips:'1',connect:'1',arrows:'1',fold:'1',page:'1',pageScale:'1',pageWidth:'850',pageHeight:'1100',math:'0',shadow:'0'};
@@ -90,7 +92,7 @@ function canonical(text){const walk=n=>{if(n.nodeType!==1)return n.nodeValue.tri
 function dirty(){return !!saved&&($('scenario').value!==saved.scenario||topId()!==saved.top||canonical(symbolModule?circuitXML:xml)!==saved.doc)}
 function showDirty(){if(symbolModule)return;const d=dirty(),name=project?.name||'（無題）';$('project').textContent=name;$('project').classList.toggle('dirty',d);$('project').title=(project?.path||'まだ保存されていません')+(d?'\n未保存の変更があります':'');document.title=(d?'● ':'')+name+' - RTL Playground'}
 async function markLoaded(){const r=await call('getXml');xml=r.xml;await refreshPages();saved={doc:canonical(r.xml),scenario:$('scenario').value,top:topId()};showDirty()}
-function setProject(p){project=p;const u=new URL(location.href);p?u.searchParams.set('project',p.name):u.searchParams.delete('project');history.replaceState(null,'',u)}
+function setProject(p){const moved=p?.name!==project?.name;project=p;if(moved)loadParts();const u=new URL(location.href);p?u.searchParams.set('project',p.name):u.searchParams.delete('project');history.replaceState(null,'',u)}
 function discardOk(){return !dirty()||confirm('保存していない変更があります。破棄してよいですか？')}
 addEventListener('beforeunload',e=>{if(dirty())e.preventDefault()});
 $('scenario').addEventListener('input',showDirty);
@@ -109,9 +111,9 @@ async function saveNow(name){
  post({action:'status',message:'',modified:false});
  if(r.scenario_error)message('図面は保存しましたが、入力シナリオは JSON が不正なため保存していません: '+r.scenario_error);
  status('保存しました: '+name)}
-async function openSaveDialog(){$('projectName').value=project?.name||suggested;await folder('saveDialog');if(!$('saveDialog').open)$('saveDialog').showModal();$('projectName').select()}
+async function openSaveDialog(){const at=(project?.name||'').lastIndexOf('/');$('projectFolder').value=project?project.name.slice(0,Math.max(at,0)):suggested;$('projectName').value=project?project.name.slice(at+1):suggested;const ps=await folder('saveDialog');$('folders').replaceChildren(...[...new Set(ps.map(p=>p.project))].filter(Boolean).map(value=>el('option',{value})));if(!$('saveDialog').open)$('saveDialog').showModal();$('projectName').select()}
 async function folder(id){const r=await api('projects');$(id).querySelector('[data-dir]').textContent=r.dir;return r.projects}
-$('saveForm').onsubmit=e=>{e.preventDefault();$('saveDialog').close();message(null);saveProject($('projectName').value.trim()).catch(saveFailed)};
+$('saveForm').onsubmit=e=>{e.preventDefault();$('saveDialog').close();message(null);const f=$('projectFolder').value.trim();saveProject((f?f+'/':'')+$('projectName').value.trim()).catch(saveFailed)};
 for(const b of document.querySelectorAll('dialog [data-close]'))b.onclick=()=>b.closest('dialog').close();
 async function openProject(name){const r=await api('project?name='+encodeURIComponent(name));await api('pages',{text:r.text});if(r.scenario!==null)$('scenario').value=r.scenario;setProject({name,revision:r.revision,path:r.path});load(r.text,true);status('開きました: '+name)}
 addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&!e.shiftKey&&!e.altKey&&e.key.toLowerCase()==='s'){e.preventDefault();if(!document.querySelector('dialog[open]'))$('save').click()}});
@@ -134,12 +136,28 @@ function renderParts(){$('parts').replaceChildren(...Object.entries(lib).map(([k
  edit.onclick=async()=>{try{message(null);await editSymbol(key)}catch(e){message(e.message)}};
  return el('li',{'data-module':key},el('div',{class:'info'},el('div',{text:m.label+'  '},el('span',{class:'muted small',text:key})),el('div',{class:'ports',title:portsSummary(m),text:portsSummary(m)}),el('span',{class:'tag'+(verified?' ok':''),text:verified?'検証済み':'未検証'})),edit)}))}
 // Modules of this file (other pages with RTL ports/parts): a list with 置く buttons, and the same parts as a
-// draw.io palette below "RTL 部品". The palette uses draw.io internals: if it fails, 置く still works.
-let shownModules='[]';
-async function modulePalette(entries){const key=JSON.stringify(entries);if(!ready||key===shownModules)return;shownModules=key;
- try{await call('modules',{title:'このファイルのモジュール',below:'RTL 部品',entries})}catch(e){console.warn('module palette: '+e.message)}}
+// draw.io palette below "RTL 部品" (and the project's parts). The palettes use draw.io internals: if it fails, 置く still works.
+let palettes={};  // what each palette shows now: {id: entries as JSON}
+async function showPalette(id,title,below,entries){const key=JSON.stringify(entries);if(!ready||key===(palettes[id]||'[]'))return;palettes[id]=key;
+ try{await call('palette',{key:id,title,below,entries})}catch(e){console.warn('palette '+id+': '+e.message)}}
+
+// Parts of the project: parts/<name>/ next to the drawing, same files as components/<name>/. Read again when the
+// window gets the focus (the user edits them in another program) and with 再読込.
+let projectParts='';
+async function loadParts(){try{const r=await api('parts',{}),key=JSON.stringify(r);if(key===projectParts)return false;projectParts=key;renderProjectParts(r);
+  await showPalette('rtlparts','プロジェクトの部品','RTL 部品',r.parts.flatMap(p=>p.entries));scheduleCheck();return true}catch(e){message('部品を読めませんでした: '+e.message);return false}}
+function returned(){if(ready&&project)loadParts()}
+addEventListener('focus',returned);
+function renderProjectParts(r){$('partsDir').textContent=r.dir||'図面を保存すると、同じフォルダの parts/ の部品を使えます';$('partsDir').title=r.dir||'';$('reloadParts').disabled=!r.dir;
+ $('projectParts').replaceChildren(...(r.parts.length?r.parts.map(p=>{const ps=Object.entries(p.parameters).map(([k,v])=>k+'='+v).join(' ');
+  const b=p.draft?el('button',{class:'btn sm',title:'.sv を読んで component.json の下書きを作る',text:'JSON 作成'}):p.entries.length?el('button',{class:'btn sm',title:'部品形状を draw.io で編集',text:'形状'}):'';
+  if(b)b.onclick=async()=>{try{message(null);if(!p.draft)return await editSymbol(p.name,p.label);const d=await api('part-draft',{name:p.name});await loadParts();message([d.path+' を作りました。',...d.notes].join('\n'),true)}catch(e){message(e.message)}};
+  return el('li',{'data-part':p.name},el('div',{class:'info'},el('div',{text:p.label+(p.label!==p.name?'  ':''),title:p.description},p.label!==p.name?el('span',{class:'muted small',text:p.name}):''),
+   p.description?el('div',{class:'small muted',text:p.description}):'',p.ports.length?el('div',{class:'ports',title:portsSummary(p),text:portsSummary(p)}):'',ps?el('div',{class:'ports',title:ps,text:ps}):'',p.error?el('div',{class:'problem',text:p.error}):''),b)}):
+  r.dir?[el('li',{class:'muted small',text:'部品はありません。parts/<部品名>/ に <部品名>.sv と component.json を置きます'})]:[]))}
+$('reloadParts').onclick=async()=>{status(await loadParts()?'部品を読み直しました':'部品に変更はありません')};
 async function renderModules(snapshot){if(symbolModule)return;const ms=await api('file-modules',{text:snapshot,page:page()});if(snapshot!==xml)return;
- modulePalette(ms.filter(m=>m.entry).map(m=>m.entry));
+ showPalette('rtlmodules','このファイルのモジュール','RTL 部品',ms.filter(m=>m.entry).map(m=>m.entry));
  $('modules').replaceChildren(...(ms.length?ms.map(m=>{const put=el('button',{class:'btn sm',title:m.error||'選択中のページに置く','data-module':m.name,text:'置く'});put.disabled=!!m.error;
   put.onclick=async()=>{try{message(null);if(!await applyEdit(async base=>(await api('insert',{text:base,page:page(),module:m.name})).text))return;status('置きました: '+m.name);await runCheck().catch(()=>{})}catch(e){message(e.message)}};
   return el('li',{'data-module':m.name},el('div',{class:'info'},el('div',{text:m.name}),el('div',{class:'ports',title:portsSummary(m),text:m.error||portsSummary(m)})),put)}):[el('li',{class:'muted small',text:'ほかのページに回路を描くとモジュールとして置けます'})]))}
@@ -165,8 +183,9 @@ function scheduleCheck(){clearTimeout(checkTimer);checkTimer=setTimeout(()=>{if(
 // --- commands ----------------------------------------------------------------------------
 bind('sample',()=>{if(symbolModule)throw Error('回路に戻ってください');if(discardOk())return sample()});
 bind('open',async()=>{if(symbolModule)throw Error('回路に戻ってください');const ps=await folder('openDialog');
- $('projects').replaceChildren(...(ps.length?ps.map(p=>{const b=el('button',{'data-project':p.name},el('span',{text:p.name}),el('span',{class:'muted small',text:new Date(p.modified*1000).toLocaleString('ja-JP')}));
-  b.onclick=async()=>{try{if(!discardOk())return;$('openDialog').close();await openProject(p.name)}catch(e){message(e.message)}};return el('li',{},b)}):[el('li',{class:'muted',text:'保存したプロジェクトはまだありません'})]));
+ const groups=[...new Set(ps.map(p=>p.project))];
+ $('projects').replaceChildren(...(ps.length?groups.flatMap(g=>[el('li',{class:'folder',text:g||'（プロジェクトなし）'}),...ps.filter(p=>p.project===g).map(p=>{const b=el('button',{'data-project':p.name},el('span',{text:p.drawing}),el('span',{class:'muted small',text:new Date(p.modified*1000).toLocaleString('ja-JP')}));
+  b.onclick=async()=>{try{if(!discardOk())return;$('openDialog').close();await openProject(p.name)}catch(e){message(e.message)}};return el('li',{},b)})]):[el('li',{class:'muted',text:'保存したプロジェクトはまだありません'})]));
  $('openDialog').showModal()});
 $('openFile').onclick=()=>$('file').click();
 $('file').onchange=async()=>{const f=$('file').files[0];$('file').value='';if(!f||!discardOk())return;$('openDialog').close();try{const text=await f.text();await api('pages',{text});suggested=f.name.replace(/\.(drawio|xml)$/i,'');setProject(null);load(text,true)}catch(e){message('読み込めませんでした: '+e.message)}};
@@ -195,8 +214,8 @@ bind('run',async()=>{
 
 // --- symbol editing ----------------------------------------------------------------------
 function symbolMode(active){for(const id of ['sample','example','open','save','saveAs','check','rtl','run','page','sync','tidy','lib'])$(id).disabled=active;
- for(const b of $('parts').querySelectorAll('button'))b.disabled=active;for(const b of $('modules').querySelectorAll('button'))b.disabled=active;$('symbolBar').hidden=!active}
-async function editSymbol(m){if(!ready||symbolModule)throw Error('エディタの準備ができていません');const r=await api('symbol',{module:m});circuitXML=xml;symbolModule=m;$('symbolName').textContent=lib[m]?.label||m;symbolMode(true);load(r.text);status('部品形状編集中: '+m)}
+ for(const b of $('parts').querySelectorAll('button'))b.disabled=active;for(const id of ['modules','projectParts'])for(const b of $(id).querySelectorAll('button'))b.disabled=active;$('symbolBar').hidden=!active}
+async function editSymbol(m,label){if(!ready||symbolModule)throw Error('エディタの準備ができていません');const r=await api('symbol',{module:m});circuitXML=xml;symbolModule=m;$('symbolName').textContent=label||lib[m]?.label||m;symbolMode(true);load(r.text);status('部品形状編集中: '+m)}
 bind('saveSymbol',async()=>{if(!symbolModule)return;const r=await api('register-symbol',{module:symbolModule,text:xml});
  status('形状登録済み');message(['形状を登録しました。既存の部品へは「外観更新」で反映、パレットへはページ再読み込みで反映されます。',...(r.warnings||[])].join('\n'))});
 bind('back',()=>{if(!symbolModule)return;symbolModule=null;symbolMode(false);load(circuitXML);status('回路編集に復帰')});

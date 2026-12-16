@@ -1,8 +1,27 @@
 import json,re,copy
+from contextvars import ContextVar
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
-def library():
+def components():
+ """The standard parts (components/)."""
  return {p.parent.name:json.loads(p.read_text()) for p in sorted((ROOT/'components').glob('*/component.json'))}
+
+# Parts of the project being worked on: ({name: description}, {name: problem}), set per request by
+# core.parts.use; None outside a project.
+PROJECT=ContextVar('project',default=None)
+def library():
+ """Standard components plus the current project's parts (which never replace a component)."""
+ own=PROJECT.get()
+ return {**({n:{**m,'project':True} for n,m in own[0].items()} if own else {}),**components()}
+
+def part_dir(name):
+ """Folder with the files of a part: <name>.sv, component.json, symbol.xml."""
+ own=PROJECT.get();return Path(own[0][name]['dir']) if own and name in own[0] else ROOT/'components'/name
+
+def unknown(name):
+ own=PROJECT.get();text='Unknown module '+str(name)
+ if not own:return text
+ return f'{text}（部品 {name} は使えません: {own[1][name]}）' if name in own[1] else f'{text}（部品がありません。プロジェクトの parts/{name}/ に置いてください）'
 
 # Hierarchy (v1.0): a design may carry the modules it uses, d['modules'] = {name: design without
 # 'modules'}. Each module is a flat design like the top one; an instance names a module by its name.
@@ -161,7 +180,7 @@ def validate(d):
  return errors,endpoints
 
 def validate_flat(d,lib):
- d,resolve_errors=resolve(d,lib); endpoints={}; errors=[]; names=set()
+ d,resolve_errors=resolve(d,lib); endpoints={}; errors=[]; names=set(); lost=set()  # lost: instances of unknown modules
  def add(key,direction,width):
   if key in endpoints: errors.append('Duplicate endpoint '+key)
   endpoints[key]=(direction,width)
@@ -172,7 +191,7 @@ def validate_flat(d,lib):
   n=i['name']; m=lib.get(i['module']);
   if not ident(n) or n=='top' or n in names: errors.append('Invalid instance '+n)
   names.add(n)
-  if not m: errors.append('Unknown module '+i['module']);continue
+  if not m: errors.append(unknown(i['module']));lost.add(n);continue
   ps=m['parameters']|i['parameters']
   if set(ps)!=set(m['parameters']) or any(type(v)!=int for v in ps.values()) or not 1<=ps.get('WIDTH',1)<=64 or not 0<=ps.get('VALUE',0)<2**ps.get('WIDTH',1) \
      or not all(holds(c,ps) for c in m.get('constraints',[])) or not all(1<=width_of(p['width'],ps)<=64 for p in m['ports']): errors.append('Invalid parameters '+n);continue
@@ -184,10 +203,13 @@ def validate_flat(d,lib):
   netnames.add(n)
   if a in drivers: errors.append('Duplicate driver net '+a)
   drivers.add(a)
+  # The pins of an unknown module are not known: only the module itself is reported, not each of its wires.
+  if a.split('.',1)[0] in lost: used.update(net['sinks']);continue
   if a not in endpoints or endpoints[a][0]!='output': errors.append('Invalid driver '+a);continue
   for b in net['sinks']:
    if b in used: errors.append('Multiple drivers '+b)
    used.add(b)
+   if b.split('.',1)[0] in lost: continue
    if b not in endpoints or endpoints[b][0]!='input': errors.append('Invalid sink '+b)
    elif endpoints[a][1]!=endpoints[b][1]: errors.append('Width mismatch '+a+' -> '+b)
  reported={e.split(':',1)[0] for e in resolve_errors}

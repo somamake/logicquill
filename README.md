@@ -9,6 +9,7 @@ draw.io で回路図を描き、そのまま Verilog を生成してシミュレ
 - **The drawing is the source.** Circuits are ordinary `.drawio` files; they look the same in plain draw.io.
 - **Real RTL.** Simulation uses the Verilog files in `components/`, not a model of them.
 - **Parts:** gates, MUX, flip-flops, counters, adder/subtractor, comparators, constants, bit slice/concat, with parameters such as width and reset value.
+- **Your own parts:** put `<name>.sv` and a `component.json` in the project's `parts/<name>/`, the same format as `components/`.
 - **Hierarchy:** one page is one module; place a page on another page to use it.
 - **Checks:** unconnected pins, width mismatches, multiple drivers, clock domains, recursion.
 - **Undo:** the tool's own edits (tidy, symbol update) are undone with draw.io's Ctrl+Z.
@@ -44,6 +45,7 @@ This is a learning and prototyping tool, developed and tested on Linux (WSL2) wi
 
 - Parts are unit-tested on Icarus Verilog, but none is claimed to be verified IP (every `component.json` says `not_run`).
 - Signals are 1 to 64 bits wide. Simulation needs a clock input and drives one clock.
+- A part's Verilog can read and write files while it is simulated (`$fopen`): look at `parts/` before simulating a project you received.
 - Modules drawn as pages have no parameters and belong to one file.
 - The server is for local use only: it listens on 127.0.0.1 and has no login. Do not expose it to a network.
 

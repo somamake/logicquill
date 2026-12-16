@@ -28,5 +28,7 @@ RTL_DRAWIO_DIR=/path/to/drawio node tests/browser/undo.test.mjs
 ```
 GitHub Actions runs the first two; the browser test is run by hand.
 
-## Adding a part
+## Adding a standard part
+Parts for one project belong in its `parts/` folder (see the user guide). A part for everyone:
+
 Create `components/<name>/<name>.sv` (module `<name>`) and `components/<name>/component.json` (ports, parameters, label; see `components/dffe/`). It appears in the palette after a reload. Add its cases to `tests/test_v090.py`; the suite fails for a part without one.

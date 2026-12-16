@@ -44,7 +44,7 @@ class Files(unittest.TestCase):
   other=self.dir.parent/'real.drawio';f.rename(other);f.symlink_to(other);projects.save(self.dir,'a','<a3/>','{}',r['revision'])
   self.assertTrue(f.is_symlink());self.assertEqual(other.read_text(),'<a3/>')
  def test_names(self):
-  for n in ('','  ','../a','a/b','a\\b','.hidden','a.','a ','a\n','x'*201,None):
+  for n in ('','  ','../a','a/b/c','/a','a/','.x/a','parts/a','a\\b','.hidden','a.','a ','a\n','x'*201,None):
    with self.assertRaises(ValueError,msg=repr(n)):projects.save(self.dir,n,'<a/>','{}')
   self.assertFalse(self.dir.exists())
 

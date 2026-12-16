@@ -13,7 +13,7 @@ Built-in symbols (version builtin-3):
 Mirroring (rtl_mirror) swaps left and right (e.g. an inverter in a feedback path pointing left).
 """
 import json, re, copy, math, hashlib, xml.etree.ElementTree as E
-from core.ir import ROOT, library, active
+from core.ir import library, part_dir, active
 
 GRID, PITCH, STUB, BUBBLE = 10, 20, 20, 8
 BUILTIN = 'builtin-3'
@@ -47,7 +47,7 @@ def shown_parameters(meta, inst_params):
  define what the part does (component.json display_parameters, e.g. the comparator's VALUE).
  Parameters already written in the body (label_parameters, e.g. a constant's value) are left out."""
  ps = params_of(meta, inst_params); keep = set(meta.get('display_parameters', [])); body = set(meta.get('label_parameters', [])) | set(meta.get('derived', {}))
- return {k: v for k, v in ps.items() if k not in body and (k in keep or v != meta['parameters'][k])}
+ return {k: v for k, v in ps.items() if k not in body and (k in keep or v != meta['parameters'].get(k))}
 
 def body_text(meta, inst_params):
  """Text written in the body when it depends on parameters (a constant: 0, 1, 8'hA5); else None."""
@@ -185,7 +185,7 @@ def mirror_spec(spec):
 
 def custom_path(module):
  if module not in library(): raise ValueError('Unknown component')
- return ROOT / 'components' / module / 'symbol.xml'
+ return part_dir(module) / 'symbol.xml'
 
 def custom_spec(module):
  """Spec from a registered symbol.xml (None if not registered)."""
@@ -214,6 +214,8 @@ def custom_spec(module):
 def spec_for(meta, module, inst_params=None, mirror=False):
  # A module of the file (v1.0 hierarchy) always gets the generated block: its pins follow the module's ports.
  s = None if meta.get('hier') else custom_spec(module)
+ # component.json of a project part may have changed after its symbol.xml was made.
+ if s is not None and meta.get('project') and sorted(p['pin'] for p in s['pins']) != sorted(p['name'] for p in meta['ports']): s = None
  if s is None: return builtin(meta, inst_params, mirror)
  s['decors'] = [d for d in [params_decor(meta, inst_params, s['body']['h'])] if d]
  return mirror_spec(s) if mirror else s
@@ -259,5 +261,9 @@ def version(module, mirror=False, meta=None):
   key = json.dumps([[p['name'], p['direction'], p['width'], p.get('role'), p.get('active')] for p in meta['ports']])
   return 'mod-' + hashlib.sha256(key.encode()).hexdigest()[:12] + ('-m' if mirror else '')
  p = custom_path(module)
+ if meta is not None and meta.get('project'):
+  # The user edits component.json: anything in it that is drawn asks for 外観更新, as does a new symbol.xml.
+  key = json.dumps([meta['ports'], [meta.get(k) for k in ('symbol', 'qualifier', 'label', 'gate', 'pin_labels', 'pin_sides')]], sort_keys=True)
+  return 'part-' + hashlib.sha256(key.encode() + (p.read_bytes() if p.exists() else b'')).hexdigest()[:12] + ('-m' if mirror else '')
  v = hashlib.sha256(p.read_bytes()).hexdigest()[:12] if p.exists() else BUILTIN
  return v + ('-m' if mirror else '')

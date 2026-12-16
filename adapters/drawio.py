@@ -1,5 +1,5 @@
 import xml.etree.ElementTree as E,json,base64,zlib,urllib.parse,re,copy
-from core.ir import library,lib_for,module_meta,validate,resolve,width_of,ident,KEYWORDS,RESERVED
+from core.ir import library,components,lib_for,module_meta,validate,resolve,width_of,ident,KEYWORDS,RESERVED
 from core import clocks
 from adapters import symbols
 
@@ -618,7 +618,7 @@ def check(s,page,routes=None):
   if o.get('rtl_kind')=='instance' and o.get('symbol_sync')!='locked':
    name=owners[o.get('id')];m=mod_of.get(name)
    if m in lib and o.get('symbol_version')!=symbols.version(m,o.get('rtl_mirror')=='1',lib[m]):
-    warnings.append(f'外観更新で反映: {name}（'+('モジュール '+m+' のポートが変わりました' if lib[m].get('hier') else '部品形状が新しい版です')+'）')
+    warnings.append(f'外観更新で反映: {name}（'+('モジュール '+m+' のポートが変わりました' if lib[m].get('hier') else '部品 '+m+' の形かポートが変わりました' if lib[m].get('project') else '部品形状が新しい版です')+'）')
  warnings+=[f'派生クロック: {ep} <- {v["domain"]}' for ep,v in a['pins'].items() if v['derived']]
  domains={}
  for ep,v in a['pins'].items():
@@ -744,13 +744,17 @@ def library_entry(s,title):
  r=root(s);model=E.Element('mxGraphModel');model.append(r);g=r.find("object[@rtl_kind]/mxCell/mxGeometry")
  return {'xml':E.tostring(model,encoding='unicode'),'w':float(g.get('width')),'h':float(g.get('height')),'title':title}
 
-def library_entries():
- """draw.io library entries (one per component), for the palette and the downloadable library."""
- entries=[]
- for m,meta in library().items():
+def part_entries(m,meta):
+  """Palette entries of one part."""
+  entries=[]
   # component.json "palette" gives several entries with preset parameters (a constant: 0 and 1)
   for item in meta.get('palette',[{'title':meta['label'],'parameters':{}}]):
    d={'ports':[],'instances':[{'name':'u_'+m,'module':m,'parameters':item['parameters'],'x':0,'y':0}],'nets':[]};entries.append(library_entry(export(d),item['title']))
+  return entries
+
+def library_entries():
+ """draw.io library entries of the standard parts, for the palette and the downloadable library."""
+ entries=[e for m,meta in components().items() for e in part_entries(m,meta)]
  # Top ports last (palette indexes of the parts stay as before). Copies are renamed in -> in_2 by 図面を整える.
  for name,direction,title in (('in','input','入力ポート'),('out','output','出力ポート')):
   entries.append(library_entry(export({'ports':[{'name':name,'direction':direction,'width':1,'x':0,'y':0}],'instances':[],'nets':[]}),title))

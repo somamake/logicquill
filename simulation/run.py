@@ -1,7 +1,8 @@
 import shutil,subprocess,tempfile,re
 from pathlib import Path
-from core.ir import ROOT,active,resolve
+from core.ir import active,library,part_dir,resolve,PROJECT
 from adapters.rtl import generate,rng,components_used
+from adapters import verilog
 
 def run(d,scenario):
  if not shutil.which('iverilog') or not shutil.which('vvp'): raise ValueError('Install Icarus Verilog (iverilog and vvp on PATH)')
@@ -22,10 +23,16 @@ def run(d,scenario):
    lines.append(f'{n} = {p["width"]}\'d{v};')
   lines.append(f'#{period};')
  lines+=['$finish; end','endmodule'];tb='\n'.join(lines)
+ bad=verilog.part_errors(d)
+ if bad: raise ValueError('\n'.join(bad))
  with tempfile.TemporaryDirectory() as tmp:
-  p=Path(tmp);(p/'top.sv').write_text(generate(d));(p/'tb.sv').write_text(tb); files=[str(ROOT/'components'/m/(m+'.sv')) for m in components_used(d)]
-  for cmd in [['iverilog','-g2012','-s','tb','-o','sim','top.sv','tb.sv',*files],['vvp','sim']]:
-   result=subprocess.run(cmd,cwd=p,capture_output=True,text=True,timeout=15)
+  p=Path(tmp);(p/'top.sv').write_text(generate(d));(p/'tb.sv').write_text(tb); lib=library();files=[lib[m].get('source') or str(part_dir(m)/(m+'.sv')) for m in components_used(d)]
+  own=[Path(lib[m]['dir']) for m in components_used(d) if lib[m].get('project')];options=verilog.search(own[0].parent) if own else []
+  for q in (q for f in own for q in f.iterdir()):  # data files of the parts ($readmemh("table.hex"))
+   if q.suffix not in ('.sv','.v') and q.name not in ('component.json','symbol.xml') and not (p/q.name).exists():(p/q.name).symlink_to(q)
+  for cmd in [['iverilog','-g2012','-s','tb','-o','sim',*options,'top.sv','tb.sv',*files],['vvp','sim']]:
+   try:result=subprocess.run(cmd,cwd=p,capture_output=True,text=True,errors='replace',timeout=15)
+   except subprocess.TimeoutExpired:raise ValueError('シミュレーションが 15 秒で終わらなかったので止めました。部品の中に、時間の進まない繰り返しがないか確かめてください')
    if result.returncode: raise ValueError(result.stderr or result.stdout)
   vcd=(p/'wave.vcd').read_text();signals=parse(vcd)
   return {'vcd':vcd,'tb':tb,'signals':signals,'waves':waves(d,signals),'timescale_ps':timescale_ps(vcd),'end':cycles*period}
