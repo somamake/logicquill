@@ -8,9 +8,9 @@
  *
  * Protocol (structured-clone objects, never strings, so draw.io's JSON embed handler ignores them):
  *   parent -> frame  {rtl:{id, op:'getXml'}}                       -> {xml}
- *   parent -> frame  {rtl:{id, op:'apply', base, next, merge}}     -> {changed, xml, pageId, merged, edit}
+ *   parent -> frame  {rtl:{id, op:'apply', base, next, merge, addPages}} -> {changed, xml, pageId, merged, edit}
  *   parent -> frame  {rtl:{id, op:'applied', edit}}                -> {applied}
- *   parent -> frame  {rtl:{id, op:'revert', edit, steps}}          -> {changed, xml}
+ *   parent -> frame  {rtl:{id, op:'revert', edit, steps, force}}   -> {changed, xml, edited}
  *   parent -> frame  {rtl:{id, op:'highlight', ids}}               -> {count}
  *   parent -> frame  {rtl:{id, op:'routes', page, select}}         -> {routes: {wireId: [[x,y],...]} | null}
  *   parent -> frame  {rtl:{id, op:'palette', key, title, below, entries}} -> {count}
@@ -23,9 +23,13 @@
  * With merge:true the change is appended to the undo step of the previous 'apply' (used for the
  * junction-dot pass of 図面を整える, which needs the wires as draw.io routes them after the edit).
  *
+ * With addPages:true the server may also have added pages. They are inserted complete and without being shown, in the
+ * same undo step (draw.io's own patch leaves the contents of such pages behind on undo).
+ *
  * 'revert' takes back the 'apply' that returned `edit`: with draw.io's undo if it is the latest step, else (the user
  * went on editing) by applying the server's changes `steps` ([{base, next}, ...]) backwards as a new undo step, so
- * that the user's edits stay. Nothing is done if the user has already undone it ('applied' tells).
+ * that the user's edits stay. Pages that were added are removed; if the user has edited one of them, nothing is done
+ * and their names are returned in `edited`, unless force is true. Nothing is done if the user has already undone it ('applied' tells).
  *
  * 'highlight' frames cells on the displayed page and scrolls to them; the document does not change. ids [] clears.
  *
@@ -41,7 +45,7 @@
 Draw.loadPlugin(function (ui) {
   if (window.__rtlPlaygroundBridge) return;
   window.__rtlPlaygroundBridge = true;
-  var VERSION = 5, origin = window.location.origin, lastEdit = null;
+  var VERSION = 6, origin = window.location.origin, lastEdit = null;
   var edits = {}, editId = 0, marks = [];  // undo steps of 'apply' by number; frames of 'highlight'
 
   // Same serialization draw.io embed mode uses for 'autosave' / 'save' events.
@@ -56,6 +60,24 @@ Draw.loadPlugin(function (ui) {
     return edits[id] != null && um.history.indexOf(edits[id]) >= um.indexOfNextAdd;
   }
 
+  // Insert complete pages at the end, or remove pages, as one undo step and without showing them.
+  function changePages(pages, insert) {
+    var model = ui.editor.graph.model;
+    model.beginUpdate();
+    try {
+      pages.forEach(function (p) { model.execute(new ChangePage(ui, p, ui.currentPage, insert ? ui.pages.length : null, true)); });
+    } finally { model.endUpdate(); }
+  }
+  function cellsOnly(patch) { var p = {}; p[EditorUi.DIFF_UPDATE] = patch[EditorUi.DIFF_UPDATE]; return p; }
+  // The undo steps from index `at` on become one.
+  function fold(at) {
+    var um = ui.editor.undoManager;
+    while (um.indexOfNextAdd > at + 1) {
+      um.history[at].changes = um.history[at].changes.concat(um.history[at + 1].changes);
+      um.history.splice(at + 1, 1); um.indexOfNextAdd--;
+    }
+  }
+
   var ops = {
     getXml: function () { return { xml: fileXml() }; },
     apply: function (m) {
@@ -65,18 +87,22 @@ Draw.loadPlugin(function (ui) {
       var patch = ui.diffPages(ui.getPagesForXml(m.base), ui.getPagesForXml(m.next));
       // An empty patch would still create an (empty) undo step.
       if (file.ignorePatches([patch])) return { changed: false, xml: fileXml(), pageId: null };
-      if (patch[EditorUi.DIFF_INSERT] != null || patch[EditorUi.DIFF_REMOVE] != null)
+      var added = (patch[EditorUi.DIFF_INSERT] || []).map(function (p) { return p.id; });
+      if (patch[EditorUi.DIFF_REMOVE] != null || (added.length && !m.addPages))
         throw new Error('Adding, removing or reordering pages is not supported');
       var pages = Object.keys(patch[EditorUi.DIFF_UPDATE] || {});
-      if (pages.length != 1) throw new Error('A transform must change exactly one page');
-      var target = ui.getPageById(pages[0]);
+      if (pages.length != 1 && !(added.length && !pages.length)) throw new Error('A transform must change exactly one page');
+      var target = pages.length ? ui.getPageById(pages[0]) : ui.currentPage;
       if (target == null) throw new Error('Target page not found');
       if (graph.isEditing()) graph.stopEditing(false);
       // Show the page being changed. Like a user clicking the page tab, draw.io records the
       // page switch as its own undo step; the transform below is a separate single step.
       if (target != ui.currentPage) ui.selectPage(target);
       var um = ui.editor.undoManager, before = um.indexOfNextAdd, merged = false;
-      file.patch([patch], null, true);
+      if (added.length) {
+        changePages(ui.getPagesForXml(m.next).filter(function (p) { return added.indexOf(p.getId()) >= 0; }), true);
+        if (pages.length) { file.patch([cellsOnly(patch)], null, true); fold(before); }
+      } else file.patch([patch], null, true);
       if (m.merge && um.indexOfNextAdd == before + 1 && before > 0 && um.history[before - 1] === lastEdit) {
         // Fold this change into the previous step: one undo/redo covers both.
         lastEdit.changes = lastEdit.changes.concat(um.history[before].changes);
@@ -84,7 +110,7 @@ Draw.loadPlugin(function (ui) {
       } else if (um.indexOfNextAdd == before + 1) {
         lastEdit = um.history[before]; edits[++editId] = lastEdit; delete edits[editId - 20];
       }
-      return { changed: true, xml: fileXml(), pageId: pages[0], merged: merged, edit: editId };
+      return { changed: true, xml: fileXml(), pageId: pages[0] || null, merged: merged, edit: editId };
     },
     applied: function (m) { return { applied: !undone(m.edit) }; },
     revert: function (m) {
@@ -97,10 +123,26 @@ Draw.loadPlugin(function (ui) {
         var patches = m.steps.slice().reverse().map(function (s) {
           return ui.diffPages(ui.getPagesForXml(s.next), ui.getPagesForXml(s.base));
         });
-        var id = Object.keys((patches[0] || {})[EditorUi.DIFF_UPDATE] || {})[0], target = id && ui.getPageById(id);
+        var gone = [], ids = [], edited = [];
+        patches.forEach(function (p, k) {
+          ids = ids.concat(Object.keys(p[EditorUi.DIFF_UPDATE] || {}));
+          (p[EditorUi.DIFF_REMOVE] || []).forEach(function (id) {
+            var live = ui.getPageById(id);
+            if (live == null) return;
+            gone.push(live);
+            var made = ui.getPagesForXml(m.steps[m.steps.length - 1 - k].next).filter(function (q) { return q.getId() == id; });
+            if (((ui.diffPages(made, [live])[EditorUi.DIFF_UPDATE] || {})[id] || {}).cells != null) edited.push(live.getName());
+          });
+        });
+        if (edited.length && !m.force) return { changed: false, xml: fileXml(), edited: edited };
+        var stay = ui.pages.filter(function (p) { return gone.indexOf(p) < 0; });
+        var target = ids.length ? ui.getPageById(ids[0]) : gone.indexOf(ui.currentPage) < 0 ? ui.currentPage : stay[0];
         if (target == null) throw new Error('Target page not found');
         if (target != ui.currentPage) ui.selectPage(target);
-        file.patch(patches, null, true);
+        var before = um.indexOfNextAdd;
+        patches = patches.filter(function (p) { return p[EditorUi.DIFF_UPDATE] != null; });
+        if (patches.length) file.patch(gone.length ? patches.map(cellsOnly) : patches, null, true);
+        if (gone.length) { changePages(gone, false); fold(before); }
       }
       return { changed: true, xml: fileXml() };
     },

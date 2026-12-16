@@ -1,4 +1,4 @@
-// LogicInk v1.4.0 front end. draw.io (iframe) is the editor; this page only adds the RTL commands
+// LogicInk v1.5.0 front end. draw.io (iframe) is the editor; this page only adds the RTL commands
 // around it. Parts are placed from draw.io's own "RTL 部品" palette, registered with the embed "configure" action.
 const $=id=>document.getElementById(id), frame=$('editor');
 let drawing=null,xml='',ready=false,symbolModule=null,circuitXML='',lastVcd=null,lastRTL=null,paletteEntries=[],lib={};
@@ -58,7 +58,7 @@ async function applyEditNow(compute,opts){
  if(!ready||symbolModule)throw Error('エディタの準備ができていません');
  const {xml:base}=await call('getXml');
  const next=await compute(base);if(next==null)return false;
- const r=await call('apply',{base,next,merge:!!opts.merge});if(!r.changed)return false;opts.done?.({base,next},r);xml=r.xml;refreshPages();showDirty();
+ const r=await call('apply',{base,next,merge:!!opts.merge,addPages:!!opts.addPages});if(!r.changed)return false;opts.done?.({base,next},r);xml=r.xml;refreshPages();showDirty();
  if(await logicalIR(xml)!==await logicalIR(next))message('警告: 適用後の論理接続がサーバー結果と一致しません（同時編集の可能性）');
  return true}
 
@@ -302,30 +302,37 @@ let proposalOnScreen=null;
 function renderProposal(){const p=shown?shown.proposal:proposal&&['waiting','shown'].includes(proposal.state)?proposal:null;$('proposal').hidden=!p;if(!p){proposalOnScreen=null;return}
  if(proposalOnScreen!==p.id){proposalOnScreen=p.id;$('proposalComment').value='';$('proposalLines').parentNode.open=true}
  const b=p.brief,e=b.expect;$('proposalTitle').textContent=shown?'提案を図面に表示しています（枠の付いた所が変わりました）':'AI から提案が届きました';
- $('proposalMessage').textContent=p.message;$('proposalCount').textContent='変更 '+p.lines.length+' 件'+(p.page&&$('page').options.length>1?'（ページ '+p.page+'）':'');$('proposalLines').replaceChildren(...p.lines.map(text=>el('li',{text})));
+ $('proposalMessage').textContent=p.message;const added=p.changes.filter(c=>c.new).length;
+ $('proposalCount').textContent='変更 '+p.changes.reduce((n,c)=>n+c.lines.length,0)+' 件'+(added?`（新しいページ ${added} 枚）`:'');
+ $('proposalLines').replaceChildren(...p.changes.map(c=>el('li',{},el('strong',{text:(c.new?'新しいページ ':'ページ ')+c.page}),el('ul',{},...c.lines.map(text=>el('li',{text}))))));
  const bad=b.errors.length||e?.failed;$('proposalBrief').classList.toggle('bad',!!bad);
  $('proposalBrief').textContent=b.errors.length?`この回路の Check: エラー ${b.errors.length} 件（${b.errors.slice(0,3).join(' / ')}${b.errors.length>3?' …':''}）`:'この回路の Check: エラーなし。'+(!b.simulated?'シミュレーションできませんでした: '+b.sim_error:e?`シミュレーション: 期待値 ${e.checked-e.failed}/${e.checked} 一致`+(e.unknown.length?`（図面にない信号: ${e.unknown.join(', ')}）`:''):'シミュレーションは動きました（期待値の指定なし）');
  $('proposalView').hidden=!!shown;$('proposalAccept').hidden=!shown;$('proposalReject').textContent=shown?'戻す':'断る';for(const id of ['proposalView','proposalAccept','proposalReject'])$(id).disabled=busyProposal||!!symbolModule&&id!=='proposalAccept'}
 async function answer(id,state){const comment=$('proposalComment').value.trim();proposal=null;shown=null;renderProposal();try{await api('proposal-state',{id,state,comment})}catch(e){console.warn('proposal: '+e.message)}}
 function proposalButton(id,fn){bind(id,async()=>{if(busyProposal)return;busyProposal=true;renderProposal();try{await fn()}finally{busyProposal=false;renderProposal()}})}
-async function takeBack({steps,edit}){const done=editChain.then(async()=>{xml=(await call('revert',{edit,steps})).xml});editChain=done.catch(()=>{});await done;await refreshPages()}
+// false: pages of the proposal have been edited, and the person wants to keep them.
+async function takeBack({steps,edit}){const done=editChain.then(async()=>{let r=await call('revert',{edit,steps});
+  if(r.edited){if(!confirm(`追加されたページ（${r.edited.join(', ')}）に、自分で行った編集があります。戻すと、その編集も一緒に消えます（Undo で元に戻せます）。戻してよいですか？`))return false;r=await call('revert',{edit,steps,force:true})}
+  xml=r.xml;return true});editChain=done.catch(()=>{});if(!await done)return false;await refreshPages();return true}
 proposalButton('proposalView',async()=>{const p=proposal;if(!p||shown)return;if(symbolModule)throw Error('回路に戻ってください');
  await api('proposal-state',{id:p.id,state:'shown'});  // from here on the AI cannot replace it
- const steps=[];let r=null,edit=null;
- try{const o=[...$('page').options].find(o=>o.textContent===p.page);if(!o)throw Error('ページ '+p.page+' がありません');$('page').value=o.value;showScenario();
-  await applyEdit(async base=>{r=await api('proposal-view',{id:p.id,text:base,page:page(),scenario:$('scenario').value,routes:await routes(true)});return p.ops.length?r.text:null},{done:(s,x)=>{steps.push(s);edit=x.edit}});
+ const steps=[],choose=name=>{const o=[...$('page').options].find(o=>o.textContent===name);if(!o)throw Error('ページ '+name+' がありません');$('page').value=o.value;showScenario()};let r=null,edit=null;
+ const isNew=p.new_pages.some(q=>q.name===p.page);  // the proposal is for a page that it adds
+ try{if(!isNew)choose(p.page);
+  await applyEdit(async base=>{r=await api('proposal-view',{id:p.id,text:base,page:isNew?null:page(),scenario:$('scenario').value,routes:isNew?{}:await routes(true)});return p.ops.length||p.new_pages.length?r.text:null},{addPages:true,done:(s,x)=>{steps.push(s);edit=x.edit}});
+  if(isNew){for(let k=0;k<5&&![...$('page').options].some(o=>o.textContent===p.page);k++)await refreshPages();choose(p.page);await routes(true)}
  }catch(e){if(steps.length)await takeBack({steps,edit}).catch(()=>{});proposal=null;await api('proposal-state',{id:p.id,state:'failed',comment:e.message}).catch(()=>{});throw Error('提案は今の図面に当てはまらないため、表示できませんでした（AI にも伝わります）: '+e.message)}
- shown={proposal:{...p,lines:r.lines,brief:r.brief},steps,edit,scenario:null};
+ shown={proposal:{...p,changes:r.changes,brief:r.brief},steps,edit,scenario:null};
  if(r.scenario!==null){const before=onScreen,key=pageKey(),next={...newScenario(r.scenario,before.path||before.suggest),saved:null};shown.scenario={before,next,key,text:r.scenario};setScenario(next);showDirty()}
  $('proposalLines').parentNode.open=false;renderProposal();  // room for the drawing
  // Junction dots of the touched nets, from the wires as draw.io draws them: same undo step.
- if(steps.length)await applyEdit(async base=>{const d=await api('proposal-dots',{text:base,page:page(),routes:await routes(true),nets:r.nets});return d.count?d.text:null},{merge:true,done:s=>steps.push(s)});
+ if(steps.length&&!isNew)await applyEdit(async base=>{const d=await api('proposal-dots',{text:base,page:page(),routes:await routes(true),nets:r.nets});return d.count?d.text:null},{merge:true,done:s=>steps.push(s)});
  await call('highlight',{ids:r.cells});status('提案を表示しています');await runCheck().catch(()=>{})});
 proposalButton('proposalAccept',async()=>{if(!shown)return;
  if(shown.steps.length&&!(await call('applied',{edit:shown.edit})).applied)throw Error('提案の変更は Undo で取り消されています。Redo で表示し直してから採用するか、「戻す」を押してください');
  await publish().catch(()=>{});await call('highlight',{ids:[]});await answer(shown.proposal.id,'accepted');status('提案を採用しました（まだ保存していません）')});
 proposalButton('proposalReject',async()=>{const p=shown?.proposal||proposal;if(!p)return;
- if(shown){const s=shown;if(s.steps.length){await takeBack(s)}
+ if(shown){const s=shown;if(s.steps.length&&!await takeBack(s)){return}
   await call('highlight',{ids:[]});keepScenario();if(s.scenario&&scen.get(s.scenario.key)===s.scenario.next&&s.scenario.next.text===s.scenario.text){scen.set(s.scenario.key,s.scenario.before);showScenario()}showDirty();await publish().catch(()=>{})}
  await answer(p.id,'rejected');status('提案を断りました');await runCheck().catch(()=>{})});
 // Another document is loaded: a proposal for the old one makes no sense.

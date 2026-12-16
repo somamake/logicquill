@@ -10,7 +10,8 @@ from core.live import Live
 from simulation import expect
 from simulation.run import run
 LIVE=Live()
-MAX_OPS=200
+MAX_OPS=200;MAX_PAGES=10
+NO_SCENARIO='{"cycles":16,"period":10,"patterns":{}}'
 
 def check(text,page,routes=None):
  r=drawio.check(text,page,routes)
@@ -33,7 +34,7 @@ def scenario_of(text):
 
 def scenario_for(doc,page):
  """Scenario of a page of the live document: each page has its own."""
- return doc['scenario'] if page==doc['page'] else (doc.get('scenarios') or {}).get(str(page),'{"cycles":16,"period":10,"patterns":{}}')
+ return doc['scenario'] if page==doc['page'] else (doc.get('scenarios') or {}).get(str(page),NO_SCENARIO)
 
 def circuit(text,page):
  """The circuit of a page in the words of the operations, without coordinates."""
@@ -61,26 +62,48 @@ def simulate(text,page,scenario):
  return {'expect':r['expect'],'values':table(r,sc)}
 
 def given(b):
- """The proposal {message, ops, scenario?, page?} of the AI, with its form checked."""
+ """The proposal {message, ops, scenario?, page?, new_pages?} of the AI, with its form checked."""
+ known=('message','ops','scenario','page','new_pages')
  if not isinstance(b,dict):raise ValueError('the proposal must be a JSON object')
- bad=set(b)-{'message','ops','scenario','page'}
- if bad:raise ValueError('unknown field '+', '.join(sorted(bad))+' (known: message, ops, scenario, page)')
- ops=b.get('ops',[])
- if not isinstance(ops,list) or not ops and 'scenario' not in b:raise ValueError('ops must be a list of operations')
- if len(ops)>MAX_OPS:raise ValueError(f'at most {MAX_OPS} operations in one proposal: make smaller steps')
- if ops:edit.checked(ops)
+ bad=set(b)-set(known)
+ if bad:raise ValueError('unknown field '+', '.join(sorted(bad))+f' (known: {", ".join(known)})')
+ ops=b.get('ops',[]);new=b.get('new_pages',[])
+ if not isinstance(new,list) or not all(isinstance(q,dict) and set(q)=={'name','ops'} and isinstance(q['name'],str) and isinstance(q['ops'],list) for q in new):raise ValueError('new_pages must be [{"name": "...", "ops": [...]}]')
+ if len(new)>MAX_PAGES:raise ValueError(f'at most {MAX_PAGES} new pages in one proposal')
+ if not isinstance(ops,list) or not ops and not new and 'scenario' not in b:raise ValueError('ops must be a list of operations')
+ for name,o in [(None,ops),*((q['name'],q['ops']) for q in new)]:
+  w='' if name is None else f'page {name}: '
+  if len(o)>MAX_OPS:raise ValueError(w+f'at most {MAX_OPS} operations on one page: make smaller steps')
+  if o or name is not None:
+   try:edit.checked(o)
+   except ValueError as e:raise ValueError(w+str(e))
  if not isinstance(b.get('message',''),str) or len(b.get('message',''))>4000:raise ValueError('message must be text (at most 4000 characters)')
  if 'scenario' in b and not isinstance(b['scenario'],dict):raise ValueError('scenario must be a JSON object')
  if not isinstance(b.get('page'),(str,type(None))):raise ValueError('page must be the name of a page')
- return {'message':b.get('message',''),'ops':ops,'scenario':b.get('scenario'),'page':b.get('page')}
+ return {'message':b.get('message',''),'ops':ops,'scenario':b.get('scenario'),'page':b.get('page'),'new_pages':new}
 
-def outcome(text,page,scenario,p,routes=None):
- """Carry out proposal p on document text. (result of edit.apply, findings: Check and simulation)"""
- done=edit.apply(text,p['ops'],page,routes) if p['ops'] else {'text':text,'lines':[],'cells':[],'nets':[]}
- sc=json.dumps(p['scenario'],ensure_ascii=False) if p['scenario'] is not None else scenario
- if p['scenario'] is not None and scenario_of(scenario)[0]!=p['scenario']:done['lines']=[*done['lines'],'新しい入力シナリオ（保存するときに場所と名前を選びます）']
- c=check(done['text'],page);sim=simulate(done['text'],page,sc) if not c['errors'] else {'error':'not simulated: Check has errors'}
- return done,{'errors':c['errors'],'warnings':[w for w in c['warnings'] if not w.startswith('要整理')],'simulation':sim}
+def outcome(text,selected,scenario,p,routes=None):
+ """Carry out proposal p on document text. (result of edit.apply, findings: Check and simulation). The new pages
+ come first, in their order, so that later pages can place them. scenario(page index): the present one of a page.
+ 'changes': [{page, new, lines}] with only pages that change; 'page': index of the page of the proposal."""
+ changes=[];made=[]
+ for q in p['new_pages']:
+  text=drawio.add_page(text,q['name']);at=len(drawio.pages(text))-1
+  try:x=edit.apply(text,q['ops'],at)
+  except ValueError as e:raise ValueError(f'page {q["name"]}: {e}')
+  text=x['text'];made.append((q['name'],at));changes.append({'page':q['name'],'new':True,'lines':x['lines']})
+ page=page_of(text,p['page'],selected);name=drawio.pages(text)[page]['name']
+ done=edit.apply(text,p['ops'],page,routes) if p['ops'] else {'text':text,'lines':[],'cells':[],'nets':[]};lines=done.pop('lines')
+ now=scenario(page);sc=json.dumps(p['scenario'],ensure_ascii=False) if p['scenario'] is not None else now
+ if p['scenario'] is not None and scenario_of(now)[0]!=p['scenario']:lines=[*lines,'新しい入力シナリオ（保存するときに場所と名前を選びます）']
+ own=next((c for c in changes if c['page']==name),None)
+ if own:own['lines']=[*own['lines'],*lines]
+ elif lines:changes.append({'page':name,'new':False,'lines':lines})
+ errors=[];warnings=[]
+ for n,at in [(n,at) for n,at in made if at!=page]+[(None,page)]:
+  c=check(done['text'],at);w='' if n is None else f'{n}: ';errors+=[w+e for e in c['errors']];warnings+=[w+x for x in c['warnings'] if not x.startswith('要整理')]
+ sim=simulate(done['text'],page,sc) if not errors else {'error':'not simulated: Check has errors'}
+ return {**done,'changes':changes,'page':page,'page_name':name},{'errors':errors,'warnings':warnings,'simulation':sim}
 
 def brief(f):
  """Findings for the person, one line."""
@@ -91,8 +114,10 @@ def view(b):
  """For the browser (which has marked the proposal as shown): the proposal carried out on the document as it is now (b: text, page, scenario, routes)."""
  p=LIVE.proposal(b['id'])
  if not p or p['state']!='shown':raise ValueError('この提案はもう有効ではありません')
- done,f=outcome(b['text'],b['page'],b['scenario'],p,b.get('routes'))
- return {**done,'scenario':None if p['scenario'] is None or p['scenario']==scenario_of(b['scenario'])[0] else json.dumps(p['scenario'],ensure_ascii=False),'brief':brief(f)}
+ # b['page'] None: the proposal is for a page that it adds.
+ new=b['page'] is None
+ done,f=outcome(b['text'],b['page'],lambda page:NO_SCENARIO if new else b['scenario'],p,b.get('routes'))
+ return {**done,'scenario':None if p['scenario'] is None or not new and p['scenario']==scenario_of(b['scenario'])[0] else json.dumps(p['scenario'],ensure_ascii=False),'brief':brief(f)}
 
 def ask(b,roots):
  """One request of logicink.py: {'do': ..., ...}."""
@@ -128,9 +153,8 @@ def ask(b,roots):
    sc,bad=scenario_of(scenario_for(d,page))
    return {'file':name,'page':ps[page]['name'],**circuit(text,page),'implicit':check(text,page)['implicit'],'scenario':sc if bad is None else {'error':bad},'proposal':state}
   if do in ('try','propose'):
-   p=given(b.get('proposal'));page=page_of(text,p['page'],d['page'])
-   done,f=outcome(text,page,scenario_for(d,page),p);out={'changes':done['lines'],**f}
-   if do=='try':return {**out,**circuit(done['text'],page)}
+   p=given(b.get('proposal'));done,f=outcome(text,d['page'],lambda page:scenario_for(d,page),p);out={'changes':{c['page']+(' (new page)' if c['new'] else ''):c['lines'] for c in done['changes']},**f}
+   if do=='try':return {**out,'page':done['page_name'],**circuit(done['text'],done['page'])}
    # The page is named, so that the person may look at another one when the proposal arrives.
-   return {'id':LIVE.propose(now['session'],{**p,'page':ps[page]['name'],'lines':done['lines'],'brief':brief(f)}),**out}
+   return {'id':LIVE.propose(now['session'],{**p,'page':done['page_name'],'changes':done['changes'],'brief':brief(f)}),**out}
  raise ValueError('unknown request '+repr(do))

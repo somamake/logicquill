@@ -25,7 +25,7 @@ python3 logicink.py cancel            # withdraw a proposal that the person has 
 
 1. Agree on what the circuit must do: ports, widths, behaviour in each cycle, reset. Ask when the request leaves this open.
 2. Write the scenario with expected values **from the request, before you build the circuit**. Do not copy them from a simulation of your own circuit: that would only show that the circuit does what it does.
-3. `read`, then plan one step that a person can judge at a glance: one function, some 3 to 10 operations. Build from the parts in `parts`.
+3. `read`, then plan one step that a person can judge at a glance: one function, some 3 to 10 operations (a new page may need more). Build from the parts in `parts`.
 4. `try` it. Correct your circuit until `errors` is empty and the expected values are met. If you think an expected value is wrong, say so to the person instead of changing it silently.
 5. `propose --wait` with a message that says what is added and why, in the language of the person. An unfinished intermediate step is fine; say what is still missing.
 6. Read the answer: `state` and `comment`. After `accepted`, continue from a new `read`. After `rejected`, do not send the same proposal again; follow the comment or ask.
@@ -56,7 +56,41 @@ python3 logicink.py cancel            # withdraw a proposal that the person has 
 }
 ```
 
-`ops` are carried out in order. `scenario` is optional. It is the whole scenario, not a change to the present one, and belongs to the page of the proposal; after the person has accepted it, it is a new scenario that is not saved yet, and the person chooses its file. You cannot name one; `page` is optional and names a page of the file (default: the selected one). A proposal changes one page and cannot add pages.
+`ops` are carried out in order. `scenario` is optional. It is the whole scenario, not a change to the present one, and belongs to the page of the proposal; after the person has accepted it, it is a new scenario that is not saved yet, and the person chooses its file. You cannot name one; `page` is optional and names a page of the file or a new one (default: the selected one).
+
+### New pages
+
+A page is a module: its name is the module name, its ports are the module's ports. `new_pages` adds pages:
+
+```json
+{
+  "message": "比較の部分を新しいページ is_three に分け、トップに置きます。",
+  "new_pages": [
+    {"name": "is_three", "ops": [
+      {"op": "add_port", "name": "a", "direction": "input", "width": 2},
+      {"op": "add_port", "name": "y", "direction": "output"},
+      {"op": "add", "name": "u_and", "module": "reduce_and"},
+      {"op": "connect", "from": "top.a", "to": "u_and.a"},
+      {"op": "connect", "from": "u_and.y", "to": "top.y"}
+    ]}
+  ],
+  "ops": [
+    {"op": "add_port", "name": "q", "direction": "input", "width": 2},
+    {"op": "add_port", "name": "hit", "direction": "output"},
+    {"op": "add", "name": "u_hit", "module": "is_three"},
+    {"op": "connect", "from": "top.q", "to": "u_hit.a"},
+    {"op": "connect", "from": "u_hit.y", "to": "top.hit"}
+  ]
+}
+```
+
+- New pages are built first, in the order of the list: a page can place the pages before it, and `ops` can place all of them.
+- `ops` and `scenario` belong to `page`. If `page` names one of the new pages, no existing page changes: this is how to propose a module on its own, with its own scenario (simulation needs a clock port). `ops` may then be left out.
+- One proposal changes at most one existing page and adds at most 10. Each page takes at most 200 operations.
+- The name must be a Verilog identifier that is not a part, a keyword or an existing page. Pages cannot be removed, renamed or reordered: ask the person.
+- `errors` and `warnings` of a new page begin with its name. `changes` is listed per page. `try` returns the circuit of `page`.
+
+**Split a circuit that gets large.** Keep to about 25 parts on a page; beyond that the drawing is hard to read. Divide by function, so that few nets cross the border, and propose the lower modules before or together with the page that uses them.
 
 Pins are written `part.pin`, ports of the drawing `top.name`. A net is named by what drives it: a part's output or an input port.
 

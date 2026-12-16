@@ -2,6 +2,15 @@
 
 Development notes of each version, newest first. A section describes the state at that version; later ones may supersede it. For current usage see the [user guide](docs/usage-ja.md) (Japanese).
 
+## v1.5.0: An AI can add pages
+- **A proposal may add pages** (`new_pages`: name and operations of each), so a design is split into modules together with the page that uses them, or a module is proposed alone with its own scenario. `try` carries out the same content beforehand; Check covers every new page.
+- The browser lists the changes per page. New pages and the change to the existing page are one undo step. 「戻す」 removes the pages again; if the person has edited one of them, it asks first.
+- `changes` of `try` and `propose` is now grouped by page (before: one list).
+- The AI guide asks to keep to about 25 parts on a page.
+- draw.io's own patch leaves the contents of added pages behind on undo, so the plugin inserts complete pages itself (plugin version 6).
+- Limits: at most one existing page changes per proposal; at most 10 new pages, 200 operations each; pages cannot be removed, renamed or reordered by a proposal.
+- Tests: `tests/test_v150.py`, browser test (add pages, Undo and Redo, take back with and without later edits, an edited new page, a module alone, save and reopen).
+
 ## v1.4.0: Files anywhere, a scenario for each page
 - **Drawings and scenarios are opened and saved by path.** 「開く」 and 「別名で保存」 show folders; the fixed layout `<projects>/<project>/<drawing>` and the project field are gone. `--projects` is now only the folder where the dialog starts. Own parts are still read from `parts/` next to the drawing.
 - **A scenario is a file of its own**, any `.json`, opened and saved in the シナリオ tab. Each page has one: changing 対象ページ changes the scenario. The drawing records the last one of each page as a relative path (`rtl_scenario` on `<diagram>`). 保存 writes the drawing and every changed scenario.

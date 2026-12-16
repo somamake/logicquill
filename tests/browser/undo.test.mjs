@@ -665,6 +665,72 @@ try {
     await pg.close();
   }
 
+  // ---------------------------------------------------------------- pages added by proposals (v1.5.0)
+  console.log('# proposals with new pages');
+  {
+    const pg = await newPage(); pg.on('pageerror', e => { failures++; console.log('FAIL pageerror', e.message); });
+    let asked = [], say = true; pg.on('dialog', d => { asked.push(d.message()); return say ? d.accept() : d.dismiss(); });
+    await pg.goto(`http://127.0.0.1:${PORT}/`); await pg.waitForFunction(() => document.getElementById('status').textContent.includes('準備完了'), null, { timeout: 90000 });
+    const f = pg.frames().find(x => x.url().includes('/drawio/')); await f.waitForFunction(() => window.Draw && (window.Draw.loadPlugin(ui => { window.__ui = ui; }), window.__ui), null, { timeout: 30000 });
+    const cli = (args, proposal) => { const r = spawnSync('python3', ['logicink.py', '--port', String(PORT), ...args], { cwd: work, input: proposal ? JSON.stringify(proposal) : '', encoding: 'utf8' }); let out = null; try { out = JSON.parse(r.stdout); } catch { out = r.stdout; } return { code: r.status, out, err: r.stderr }; };
+    const waits = (fn, arg) => pg.waitForFunction(fn, arg, { timeout: 20000 }).then(() => true, () => false);
+    const hist = () => f.evaluate(() => __ui.editor.undoManager.indexOfNextAdd), canon = () => pg.evaluate(async () => canonical((await call('getXml')).xml));
+    const tabs = () => f.evaluate(() => __ui.pages.map(p => p.getName())), options = () => pg.evaluate(() => [...document.getElementById('page').options].map(o => o.textContent)), selected = () => pg.evaluate(() => document.getElementById('page').selectedOptions[0].textContent);
+    const undo = async () => { await f.evaluate(() => __ui.undo()); await pg.waitForTimeout(700); }, redo = async () => { await f.evaluate(() => __ui.redo()); await pg.waitForTimeout(700); };
+    const gone = () => waits(() => document.getElementById('proposal').hidden);
+    const send = async p => { const r = cli(['propose', '-'], p); await waits(t => !document.getElementById('proposal').hidden && document.getElementById('proposalMessage').textContent === t && !document.getElementById('proposalView').disabled, p.message); return r; };
+    const view = async () => { await pg.click('#proposalView'); const ok = await waits(() => !document.getElementById('proposalAccept').hidden && !document.getElementById('proposalAccept').disabled); await pg.waitForTimeout(500); return ok; };
+    const show = name => f.evaluate(n => __ui.selectPage(__ui.pages.find(p => p.getName() === n)), name);
+    const move = inst => f.evaluate(i => { const g = __ui.editor.graph, c = Object.values(g.model.cells).find(c => c.value?.getAttribute?.('rtl_instance') === i); g.moveCells([c], 0, 50); return c.geometry.y; }, inst);
+    const P = (name, direction, width = 1, x = {}) => ({ op: 'add_port', name, direction, width, ...x }), C = (from, to) => ({ op: 'connect', from, to }), A = (name, module, parameters = {}) => ({ op: 'add', name, module, parameters });
+    const clocks = [P('clk', 'input', 1, { role: 'clock' }), P('rst_n', 'input', 1, { role: 'reset', active: 'low' })];
+
+    await pg.click('#new'); await waits(() => document.getElementById('project').textContent === '（無題）' && saved); await pg.waitForTimeout(800);
+    await send({ message: 'base', ops: [...clocks, P('en', 'input'), P('q', 'output', 2), A('u_cnt', 'counter', { WIDTH: 2 }), C('top.en', 'u_cnt.en'), C('u_cnt.q', 'top.q')] }); await view(); await pg.click('#proposalAccept'); await gone(); await pg.waitForTimeout(500);
+    const top = (await tabs())[0], is3 = { name: 'is_three', ops: [P('a', 'input', 2), P('y', 'output'), A('u_and', 'reduce_and'), C('top.a', 'u_and.a'), C('u_and.y', 'top.y')] }, wrap = { name: 'wrap', ops: [P('a', 'input', 2), P('y', 'output'), A('u_in', 'is_three'), C('top.a', 'u_in.a'), C('u_in.y', 'top.y')] };
+    const two = { message: '2 ページに分けます', new_pages: [is3, wrap], ops: [P('hit', 'output'), A('u_hit', 'wrap'), C('u_cnt.q', 'u_hit.a'), C('u_hit.y', 'top.hit')], scenario: { cycles: 6, period: 10, patterns: { en: [0, 1] }, expect: { hit: [0, 0, 0, 0, 1, 0] } } };
+    const doc = await canon(), h = await hist(); let s = await send(two);
+    const heads = () => pg.evaluate(() => [...document.querySelectorAll('#proposalLines > li > strong')].map(x => x.textContent));
+    check('new pages: changes are listed per page', eq(await heads(), ['新しいページ is_three', '新しいページ wrap', `ページ ${top}`]) && (await pg.textContent('#proposalCount')).includes('新しいページ 2 枚'), JSON.stringify(await heads()) + s.err);
+    if (process.env.SHOT) await pg.screenshot({ path: process.env.SHOT.replace('.png', '-pages.png') });
+    check('new pages: shown as one undo step, the page on screen stays', await view() && eq(await tabs(), [top, 'is_three', 'wrap']) && eq(await options(), [top, 'is_three', 'wrap']) && await selected() === top && await hist() === h + 1, `${await tabs()} ${await hist()} ${h} ${await pg.textContent('#message')}`);
+    if (process.env.SHOT) await pg.screenshot({ path: process.env.SHOT.replace('.png', '-shown.png') });
+    check('new pages: simulated with the modules', !hasIcarus || (await pg.textContent('#proposalBrief')).includes('期待値 6/6 一致'), await pg.textContent('#proposalBrief'));
+    const full = await canon(); await undo(); const u = await canon(), ut = await tabs(); await redo();
+    check('new pages: Undo and Redo are exact', u === doc && eq(ut, [top]) && await canon() === full, `${u === doc} ${ut}`);
+    await pg.click('#proposalReject'); await gone(); await pg.waitForTimeout(500); check('new pages: taken back at once', await canon() === doc && await hist() === h && asked.length === 0, `${await hist()} ${asked}`);
+
+    // Taken back after an edit of the existing page, with a new page on screen.
+    await send(two); await view(); const y1 = await move('u_cnt'); await pg.waitForTimeout(600); await show('wrap'); await pg.waitForTimeout(700);
+    await pg.click('#proposalReject'); await gone(); await pg.waitForTimeout(600);
+    const yNow = () => f.evaluate(() => Object.values(__ui.editor.graph.model.cells).find(c => c.value?.getAttribute?.('rtl_instance') === 'u_cnt')?.geometry.y);
+    check('new pages: taken back later, the edit stays, no question', eq(await tabs(), [top]) && eq(await options(), [top]) && await yNow() === y1 && !(await canon()).includes('u_hit') && asked.length === 0, `${await tabs()} ${await yNow()} ${y1} ${asked}`);
+
+    // A new page that the person has edited: asked first.
+    s = await send(two); await view(); await show('is_three'); await pg.waitForTimeout(700); await move('u_and'); await pg.waitForTimeout(700); const edited = await canon();
+    say = false; await pg.click('#proposalReject'); await pg.waitForTimeout(1200);
+    check('edited new page: asked, and "no" keeps everything', asked.length === 1 && asked[0].includes('is_three') && !asked[0].includes('wrap') && await canon() === edited && await pg.isVisible('#proposalAccept') && cli(['wait', s.out.id, '--timeout', '1']).out.state === 'shown', JSON.stringify(asked));
+    say = true; await pg.click('#proposalReject'); await gone(); await pg.waitForTimeout(600); const after = await tabs(); await undo();
+    check('edited new page: "yes" removes it, one Undo brings the edit back', asked.length === 2 && eq(after, [top]) && await canon() === edited, `${asked.length} ${after} ${await tabs()}`);
+    await redo(); await pg.waitForTimeout(300);
+
+    // A module alone, with its own scenario; accepted, saved, opened again.
+    const alone = { message: 'モジュールだけ', page: 'count2', new_pages: [{ name: 'count2', ops: [...clocks, P('en', 'input'), P('q', 'output', 2), A('u_c', 'counter', { WIDTH: 2 }), C('top.en', 'u_c.en'), C('u_c.q', 'top.q')] }], scenario: { cycles: 5, period: 10, patterns: { en: [0, 1] }, expect: { q: [0, 0, 1, 2, 3] } } };
+    const sc0 = await pg.inputValue('#scenario'), before = await canon(); await send(alone);
+    check('module alone: shown with its scenario', await view() && await selected() === 'count2' && (await pg.inputValue('#scenario')).includes('expect') && (!hasIcarus || (await pg.textContent('#proposalBrief')).includes('期待値 5/5 一致')), `${await selected()} ${await pg.textContent('#message')}`);
+    await pg.click('#proposalReject'); await gone(); await pg.waitForTimeout(600); check('module alone: taken back, page and scenario as before', await canon() === before && await selected() === top && await pg.inputValue('#scenario') === sc0, await selected());
+    await send(alone); await view(); await pg.click('#proposalAccept'); await gone(); await pg.waitForTimeout(500);
+    check('module alone: accepted, the AI sees the page', eq(cli(['status']).out.pages, [top, 'count2']) && cli(['read', '--page', 'count2']).out.scenario.cycles === 5);
+    await send({ ...two, page: top }); await view(); check('proposal for a page that is not selected: that page is shown', await selected() === top); await pg.click('#proposalAccept'); await gone(); await pg.waitForTimeout(500); const kept = await canon();
+    const file = join(PROJECTS, 'pages.drawio'); await pg.evaluate(() => { document.getElementById('status').textContent = ''; }); await pg.click('#saveAs'); await waits(() => document.getElementById('fileDialog').open); await pg.fill('#fileName', file); await pg.keyboard.press('Enter');
+    for (const n of ['pages_a', 'pages_b']) { if (!await waits(x => document.getElementById('status').textContent.startsWith('保存しました') || document.getElementById('fileDialog').open && document.getElementById('fileTitle').textContent.startsWith('シナリオ') && !document.getElementById('fileName').value.includes(x), 'pages_')) break; if (!await pg.evaluate(() => document.getElementById('fileDialog').open)) break; await pg.fill('#fileName', join(PROJECTS, n + '.json')); await pg.keyboard.press('Enter'); await pg.waitForTimeout(600); }
+    await waits(() => document.getElementById('status').textContent.startsWith('保存しました')); const text = existsSync(file) ? readFileSync(file, 'utf8') : '';
+    check('new pages: saved in the file', ['is_three', 'wrap', 'count2'].every(n => text.includes(`name="${n}"`)) && text.includes('u_hit') && kept.includes('u_hit'), await pg.textContent('#status'));
+    await pg.evaluate(() => { document.getElementById('status').textContent = ''; }); await pg.click('#open'); await waits(() => document.getElementById('fileDialog').open); await pg.click('#files button[data-file="pages.drawio"]'); await waits(() => document.getElementById('status').textContent !== '' && !document.getElementById('fileDialog').open); await pg.waitForTimeout(2500);
+    const again = cli(['read', '--page', top]).out, chk = cli(['check', '--page', top]).out; check('new pages: opened again', eq(await tabs(), [top, 'count2', 'is_three', 'wrap']) && again.parts.some(x => x.module === 'wrap') && eq(chk.errors, []), `${await tabs()} ${JSON.stringify(chk)}`);
+    await pg.close();
+  }
+
   // ---------------------------------------------------------------- without the plugin
   // The same local draw.io with the plugin blocked: the tool says so and stays locked; the drawing itself
   // (posted directly, as any draw.io would open the file) still shows everything.

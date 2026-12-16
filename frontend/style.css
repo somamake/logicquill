@@ -103,3 +103,4 @@ dialog .actions{display:flex;gap:8px;margin-top:12px}
 .proposal .answer{flex:none;width:280px;display:flex;flex-direction:column;gap:6px}.proposal textarea{resize:vertical;border:1px solid #ccd3dc;border-radius:6px;padding:6px 8px}
 .proposal .actions{display:flex;justify-content:flex-end;gap:6px}
 .where{display:flex;align-items:center;gap:8px;margin:0 0 8px}.where span{overflow-wrap:anywhere}dialog .problem{margin:4px 0}dialog #fileNameRow{display:block;margin-top:10px}#scenarioPath{max-width:60ch}#files{height:38vh}
+.proposal ul ul{margin:0 0 4px}
