@@ -27,6 +27,29 @@ def page_of(text,name,default):
  if len(found)!=1:raise ValueError(f'no page {name!r} (pages: {", ".join(p["name"] for p in ps)})')
  return found[0]
 
+def pointed(doc):
+ """What the person has selected in the open drawing, in the names of the circuit; None: nothing."""
+ q=doc.get('selection')
+ return drawio.selected(doc['text'],q.get('page'),q['ids'],q.get('index')) if isinstance(q,dict) and isinstance(q.get('ids'),list) and q['ids'] else None
+
+def publish(b):
+ """The browser sends its document; the answer is what an AI is told about the selection, to show it to the person."""
+ doc={k:b.get(k) for k in ('text','page','scenario','scenarios','file','selection')};LIVE.publish(b['session'],doc)
+ try:return {'selected':pointed(doc)}
+ except (ValueError,SyntaxError):return {'selected':None}  # not a drawing: the commands say so
+
+def above(old,new,page):
+ """(errors, warnings) that a change of page `page` brings to the existing pages that use it: what Check of these pages
+ says after the change and did not say before."""
+ def state(text,k):
+  try:c=check(text,k)
+  except ValueError as e:return [str(e)],[]
+  return c['errors'],[w for w in c['warnings'] if not w.startswith('要整理')]
+ out=([],[]);ps=drawio.pages(new)
+ for k in drawio.users(old,page):
+  for into,was,now in zip(out,state(old,k),state(new,k)):into+=[f'{ps[k]["name"]}: {x}' for x in now if x not in was]
+ return out
+
 def scenario_of(text):
  try:v=json.loads(text)
  except (TypeError,ValueError) as e:return None,f'scenario is not valid JSON: {e}'
@@ -86,7 +109,7 @@ def outcome(text,selected,scenario,p,routes=None):
  """Carry out proposal p on document text. (result of edit.apply, findings: Check and simulation). The new pages
  come first, in their order, so that later pages can place them. scenario(page index): the present one of a page.
  'changes': [{page, new, lines}] with only pages that change; 'page': index of the page of the proposal."""
- changes=[];made=[]
+ changes=[];made=[];before=len(drawio.pages(text));old=text
  for q in p['new_pages']:
   text=drawio.add_page(text,q['name']);at=len(drawio.pages(text))-1
   try:x=edit.apply(text,q['ops'],at)
@@ -103,6 +126,8 @@ def outcome(text,selected,scenario,p,routes=None):
  for n,at in [(n,at) for n,at in made if at!=page]+[(None,page)]:
   c=check(done['text'],at);w='' if n is None else f'{n}: ';errors+=[w+e for e in c['errors']];warnings+=[w+x for x in c['warnings'] if not x.startswith('要整理')]
  sim=simulate(done['text'],page,sc) if not errors else {'error':'not simulated: Check has errors'}
+ if p['ops'] and page<before:
+  e,w=above(old,done['text'],page);errors+=e;warnings+=w
  return {**done,'changes':changes,'page':page,'page_name':name},{'errors':errors,'warnings':warnings,'simulation':sim}
 
 def brief(f):
@@ -133,7 +158,7 @@ def ask(b,roots):
   ps=drawio.pages(text);state=q and {k:q[k] for k in ('id','state','comment','message')}
   if do=='status':
    # An AI writes own parts only into this folder; None: the drawing has not been saved yet.
-   return {'open':True,'file':name,'parts':str(folder) if folder else None,'page':ps[d['page']]['name'],'pages':[p['name'] for p in ps],'revision':hashlib.sha256((text+'\0'+d['scenario']).encode()).hexdigest()[:12],'proposal':state}
+   return {'open':True,'file':name,'parts':str(folder) if folder else None,'page':ps[d['page']]['name'],'pages':[p['name'] for p in ps],'selected':pointed(d),'revision':hashlib.sha256((text+'\0'+d['scenario']).encode()).hexdigest()[:12],'proposal':state}
   if do=='parts':
    lib,_=edit.parts_for(text,d['page']);want=b.get('names') or []
    if [n for n in want if n not in lib]:raise ValueError('unknown part '+', '.join(n for n in want if n not in lib))
@@ -151,7 +176,7 @@ def ask(b,roots):
    if do=='check':c=check(text,page);return {'errors':c['errors'],'warnings':c['warnings'],'clock_domains':{k:v['pins'] for k,v in c['clock_domains'].items()},'implicit':c['implicit']}
    if do=='sim':return simulate(text,page,scenario_for(d,page))
    sc,bad=scenario_of(scenario_for(d,page))
-   return {'file':name,'page':ps[page]['name'],**circuit(text,page),'implicit':check(text,page)['implicit'],'scenario':sc if bad is None else {'error':bad},'proposal':state}
+   return {'file':name,'page':ps[page]['name'],'selected':pointed(d),**circuit(text,page),'implicit':check(text,page)['implicit'],'scenario':sc if bad is None else {'error':bad},'proposal':state}
   if do in ('try','propose'):
    p=given(b.get('proposal'));done,f=outcome(text,d['page'],lambda page:scenario_for(d,page),p);out={'changes':{c['page']+(' (new page)' if c['new'] else ''):c['lines'] for c in done['changes']},**f}
    if do=='try':return {**out,'page':done['page_name'],**circuit(done['text'],done['page'])}

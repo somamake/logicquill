@@ -2,6 +2,14 @@
 
 Development notes of each version, newest first. A section describes the state at that version; later ones may supersede it. For current usage see the [user guide](docs/usage-ja.md) (Japanese).
 
+## v1.6.0: "This one" for an AI, pages above are checked
+- **What the person has selected in draw.io is told to the AI** as parts, ports, pins and nets (`selected` in `logicink.py status` and `read`), so a request can say "change this". The same names are shown above the lower panel. The selection is not stored in the drawing, makes no undo step and starts nothing by itself.
+- **A proposal that changes a module is checked on the pages that use it**, directly or through other pages. Errors and warnings that were not there before are reported with the name of the page. Before, a changed port could break a page above without notice.
+- The plugin reports the selection (plugin version 7).
+- **A new version is used at once:** the server tells the browser to ask for changed files each time (`Cache-Control: no-cache`); before, a reload could keep an old plugin. If the plugin has another version than the page, the page says so and stays locked.
+- Limits: the pages above are checked, not simulated; text and frames are only counted.
+- Tests: `tests/test_v160.py`, browser test (click, several parts and wires, other page, other drawing, document unchanged, changed module).
+
 ## v1.5.0: An AI can add pages
 - **A proposal may add pages** (`new_pages`: name and operations of each), so a design is split into modules together with the page that uses them, or a module is proposed alone with its own scenario. `try` carries out the same content beforehand; Check covers every new page.
 - The browser lists the changes per page. New pages and the change to the existing page are one undo step. 「戻す」 removes the pages again; if the person has edited one of them, it asks first.

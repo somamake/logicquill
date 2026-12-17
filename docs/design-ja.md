@@ -1,6 +1,6 @@
 # LogicInk 設計仕様
 
-対象: v1.5.0。LogicInk の中を理解したい人、手を入れる人のための文書です。
+対象: v1.6.0。LogicInk の中を理解したい人、手を入れる人のための文書です。
 
 操作方法は [usage-ja.md](usage-ja.md)、AI 用コマンドの仕様は [ai-guide.md](ai-guide.md)、記号の描き方は [schematic-conventions.md](schematic-conventions.md) にあります。
 
@@ -239,6 +239,8 @@ draw.io のパレットから部品を置くときは、サーバーを通りま
 
 AI は図面のファイルを読みません。ブラウザが図面の写しをサーバーに送り（5.1 の `live`）、AI は `logicink.py` でその写しを読みます。**保存していない編集も AI に見えます。**
 
+写しには、人間が draw.io で選択しているものも入ります。プラグインが図形の ID を知らせ（`selection`）、`drawio.selected` が部品、ポート、ピン、配線の名前に直します。画面に出る「選択」も同じ結果なので、人間は AI に何が伝わるかを確かめられます。選択は図面のファイルには残りません。
+
 | コマンド | 動作 | 人間の画面 |
 |---|---|---|
 | `status`、`read`、`parts`、`check`、`sim` | 写しを読む、調べる | 変わらない |
@@ -248,6 +250,8 @@ AI は図面のファイルを読みません。ブラウザが図面の写し�
 | `cancel` | まだ見られていない提案を取り下げる | 提案が消える |
 
 AI は座標や XML ではなく、`add`、`connect` などの**操作の列**を書きます。位置と配線は `adapters/edit.py` が決めます。
+
+`assist.py` は、変わるページ、新しいページに加えて、変わるページを使っている上位のページも Check します。上位のページについては、変更の前にはなかった指摘だけを返します。
 
 `edit.py` は、同じ操作を IR の側でも計算し、書き換えた図面を読み直した結果と比べます。接続が食い違うか、触れていない部品や線が動いていれば、変更全体を取りやめます。
 
@@ -344,9 +348,11 @@ LogicInk 自身は AI のサービスと通信しません。AI を動かすの�
 | 種類 | 形 | 用途 |
 |---|---|---|
 | draw.io 標準の埋め込み機能 | JSON の文字列 | `configure`（パレットの登録）、`load`、`autosave`、`save` |
-| プラグイン | `{rtl: {id, op, ...}}` のオブジェクト | `getXml`、`apply`、`applied`、`revert`、`routes`、`highlight`、`palette` |
+| プラグイン | `{rtl: {id, op, ...}}` のオブジェクト | `getXml`、`apply`、`applied`、`revert`、`routes`、`highlight`、`palette`。プラグインからの知らせは `ready` と `selection` |
 
 プラグインは draw.io の公開されていない機能も使います。そのため、draw.io を更新したらブラウザテストでの確認が必要です。動作を確認した版は v32.8.3 です。
+
+プラグインを変えたら、`drawio-plugin.js` の `VERSION` と `app.js` の `PLUGIN` を一緒に上げます。版が違うと、`app.js` はそのことを画面に出し、編集できない状態のまま止まります。
 
 ### 8.2 HTTP API
 
@@ -382,7 +388,7 @@ LogicInk 自身は AI のサービスと通信しません。AI を動かすの�
 | RTL の書き方を変える | `adapters/rtl.py` | `tests/test_icarus.py` |
 | 図面の整え方を変える | `adapters/drawio.py` の `tidy`、`adapters/routing.py` | `tests/test_v120.py`、ブラウザテスト |
 | AI の操作を足す | `adapters/edit.py`、`docs/ai-guide.md` | `tests/test_v130.py`、`tests/fuzz_edit.py` |
-| 提案の流れを変える | `assist.py`、`core/live.py`、`app.js` | `tests/test_v130.py`、`tests/test_v150.py`、ブラウザテスト |
+| 提案の流れを変える | `assist.py`、`core/live.py`、`app.js` | `tests/test_v130.py`、`tests/test_v150.py`、`tests/test_v160.py`、ブラウザテスト |
 | draw.io との連携を変える | `frontend/drawio-plugin.js` | `tests/browser/undo.test.mjs` |
 
 過去の設計判断とその理由は、[v0.9](v0.9-decisions.md)、[v1.0（階層）](v1.0-hierarchy-decisions.md)、[v1.1（自作部品）](v1.1-parts-decisions.md) の決定シートと [CHANGELOG.md](../CHANGELOG.md) にあります。

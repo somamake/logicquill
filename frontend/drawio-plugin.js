@@ -15,6 +15,7 @@
  *   parent -> frame  {rtl:{id, op:'routes', page, select}}         -> {routes: {wireId: [[x,y],...]} | null}
  *   parent -> frame  {rtl:{id, op:'palette', key, title, below, entries}} -> {count}
  *   frame  -> parent {rtl:{event:'ready', version}}
+ *   frame  -> parent {rtl:{event:'selection', page, index, ids}} (after each change of the selection)
  *   frame  -> parent {rtl:{id, ok:true, result}} | {rtl:{id, ok:false, error}}
  *
  * 'apply' computes draw.io's own page diff between base (the document the server read) and next
@@ -31,6 +32,9 @@
  * that the user's edits stay. Pages that were added are removed; if the user has edited one of them, nothing is done
  * and their names are returned in `edited`, unless force is true. Nothing is done if the user has already undone it ('applied' tells).
  *
+ * 'selection' gives the id of the displayed page and the ids of the cells selected there, for 'this one' in a request
+ * to an AI. It is not stored in the document.
+ *
  * 'highlight' frames cells on the displayed page and scrolls to them; the document does not change. ids [] clears.
  *
  * 'routes' returns the wire paths draw.io actually drew (model coordinates) for the page with the given
@@ -45,7 +49,8 @@
 Draw.loadPlugin(function (ui) {
   if (window.__rtlPlaygroundBridge) return;
   window.__rtlPlaygroundBridge = true;
-  var VERSION = 6, origin = window.location.origin, lastEdit = null;
+  // VERSION: raise it with each change of this file, together with PLUGIN in app.js, which refuses another one.
+  var VERSION = 7, origin = window.location.origin, lastEdit = null;
   var edits = {}, editId = 0, marks = [];  // undo steps of 'apply' by number; frames of 'highlight'
 
   // Same serialization draw.io embed mode uses for 'autosave' / 'save' events.
@@ -216,6 +221,11 @@ Draw.loadPlugin(function (ui) {
       reply.ok = false; reply.error = err && err.message || String(err);
     }
     window.parent.postMessage({ rtl: reply }, origin);
+  });
+  ui.editor.graph.getSelectionModel().addListener(mxEvent.CHANGE, function () {
+    window.parent.postMessage({ rtl: { event: 'selection', page: ui.currentPage ? ui.currentPage.getId() : null,
+      index: ui.pages ? ui.pages.indexOf(ui.currentPage) : 0,
+      ids: ui.editor.graph.getSelectionCells().map(function (c) { return c.id; }) } }, origin);
   });
   window.parent.postMessage({ rtl: { event: 'ready', version: VERSION } }, origin);
 });

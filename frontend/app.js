@@ -1,4 +1,4 @@
-// LogicInk v1.5.0 front end. draw.io (iframe) is the editor; this page only adds the RTL commands
+// LogicInk v1.6.0 front end. draw.io (iframe) is the editor; this page only adds the RTL commands
 // around it. Parts are placed from draw.io's own "RTL 部品" palette, registered with the embed "configure" action.
 const $=id=>document.getElementById(id), frame=$('editor');
 let drawing=null,xml='',ready=false,symbolModule=null,circuitXML='',lastVcd=null,lastRTL=null,paletteEntries=[],lib={};
@@ -23,7 +23,7 @@ function paletteConfig(){return {libraries:[{title:{main:'RTL'},entries:[{id:'rt
 
 // fresh: another document (its recorded target page is selected, and it counts as saved); else the page is kept.
 // scenarios: {byId: {page id: scenario}, top: scenario of the page that will be selected}.
-function load(s,fresh=false,scenarios={}){xml=s;if(fresh){freshPages=true;saved=null;dropProposal();scen=new Map(Object.entries(scenarios.byId||{}));topScenario=scenarios.top||null;onScreen=null}refreshPages();if(ready){awaitLoad=fresh;post({action:'load',xml,autosave:1})}}
+function load(s,fresh=false,scenarios={}){xml=s;selection=null;if(fresh){freshPages=true;saved=null;dropProposal();scen=new Map(Object.entries(scenarios.byId||{}));topScenario=scenarios.top||null;onScreen=null}refreshPages();if(ready){awaitLoad=fresh;post({action:'load',xml,autosave:1})}}
 // A sample brings its own simulation scenario (examples/scenarios/<name>.json) into the シナリオ tab.
 async function sample(){const r=await api('example-file?name='+encodeURIComponent($('example').value||'demo'));suggested=$('example').value||'design';setDrawing(null);load(r.text,true,{top:r.scenario&&newScenario(JSON.stringify(r.scenario))})}
 api('examples').then(names=>{for(const n of names)$('example').append(el('option',{value:n,text:n}));$('example').value='demo'}).catch(()=>{});
@@ -31,13 +31,15 @@ api('examples').then(names=>{for(const n of names)$('example').append(el('option
 // --- draw.io bridge -----------------------------------------------------------------------
 // The RTL bridge plugin (drawio-plugin.js) runs in the frame: edits are undoable, wire routes can be read and
 // the file's modules are shown as a palette. Nothing is editable before it has reported 'ready'.
+const PLUGIN=7;  // VERSION in drawio-plugin.js
 let seq=0,pluginTimer=null;const pending=new Map();
 function injectPlugin(){const failed=()=>{status('エラー');message('draw.io に plugin を組み込めませんでした。draw.io の版を確認してください（動作確認は v32.8.3）')};
  pluginTimer=setTimeout(failed,30000);
- const s=frame.contentDocument.createElement('script');s.src=new URL('drawio-plugin.js',location.href).href;s.onerror=()=>{clearTimeout(pluginTimer);failed()};frame.contentDocument.head.appendChild(s)}
+ const s=frame.contentDocument.createElement('script');s.src=new URL('drawio-plugin.js?v='+PLUGIN,location.href).href;s.onerror=()=>{clearTimeout(pluginTimer);failed()};frame.contentDocument.head.appendChild(s)}
 function call(op,args={}){return new Promise((resolve,reject)=>{const id=++seq,timer=setTimeout(()=>{pending.delete(id);reject(Error('draw.io plugin timeout: '+op))},15000);pending.set(id,{resolve,reject,timer});frame.contentWindow.postMessage({rtl:{...args,id,op}},location.origin)})}
 function onBridge(m){
- if(m.event==='ready'){clearTimeout(pluginTimer);ready=awaitLoad=true;frame.contentWindow.addEventListener('focus',returned);palettes={};projectParts='';loadParts();if(!startError)message(null);post({action:'load',xml,autosave:1});status('draw.io 準備完了');if(xml)refreshPages();return}
+ if(m.event==='ready'){clearTimeout(pluginTimer);if(m.version!==PLUGIN){startError=true;status('エラー');message(`ブラウザに古いファイルが残っています（plugin ${m.version}、必要な版 ${PLUGIN}）。ページを再読み込みしてください。直らないときは、ブラウザのキャッシュを消してください`);return}ready=awaitLoad=true;frame.contentWindow.addEventListener('focus',returned);palettes={};projectParts='';loadParts();if(!startError)message(null);post({action:'load',xml,autosave:1});status('draw.io 準備完了');if(xml)refreshPages();return}
+ if(m.event==='selection'){if(!symbolModule){selection={page:m.page,index:m.index,ids:m.ids};publishSoon()}return}
  const p=pending.get(m.id);if(!p)return;pending.delete(m.id);clearTimeout(p.timer);m.ok?p.resolve(m.result):p.reject(Error(m.error))}
 window.addEventListener('message',e=>{
  if(e.source!==frame.contentWindow||e.origin!==location.origin)return;
@@ -290,9 +292,12 @@ bind('back',()=>{if(!symbolModule)return;symbolModule=null;symbolMode(false);loa
 // proposal arrives (assist.py). The drawing changes only with 図面で見る, as one undo step; 採用 keeps it, 戻す takes
 // it back and leaves what was edited meanwhile.
 const session=crypto.randomUUID?.()||String(Math.random()).slice(2);
-let published='',publishTimer=null,listening=false,proposal=null,shown=null,busyProposal=false;
-async function publish(){if(!ready||!xml||symbolModule||!$('page').options.length)return;keepScenario();const at=id=>[...$('page').options].find(o=>(o.dataset.id||'')===id).value,b={text:xml,page:page(),scenario:$('scenario').value,scenarios:Object.fromEntries(inDrawing().map(([id,s])=>[at(id),s.text]))},key=JSON.stringify([b,drawing?.path]);if(key===published)return;
- await api('live',{session,...b});published=key;if(!listening){listening=true;listen()}}
+let selection=null,published='',publishTimer=null,listening=false,proposal=null,shown=null,busyProposal=false;
+async function publish(){if(!ready||!xml||symbolModule||!$('page').options.length)return;keepScenario();const at=id=>[...$('page').options].find(o=>(o.dataset.id||'')===id).value,b={text:xml,page:page(),scenario:$('scenario').value,scenarios:Object.fromEntries(inDrawing().map(([id,s])=>[at(id),s.text])),selection},key=JSON.stringify([b,drawing?.path]);if(key===published)return;
+ const r=await api('live',{session,...b});published=key;showSelection(r.selected);if(!listening){listening=true;listen()}}
+// What an AI is told when the person says "this one": the names come from the server, as logicink.py gives them.
+function showSelection(s){const names=s?[...s.parts,...s.ports,...s.pins,...s.nets.map(n=>(n.name||'配線')+(n.from&&n.to.length?`（${n.from} → ${n.to.join(', ')}）`:'')),...(s.other?[`回路以外 ${s.other} 個`]:[])]:[],t=names.join('、');
+ $('selection').hidden=!t;$('selectionNames').textContent=t;$('selection').title=t&&`AI に「ここ」「これ」と言うと、この選択が伝わります（ページ ${s.page}）\n${names.join('\n')}`}
 function publishSoon(){clearTimeout(publishTimer);publishTimer=setTimeout(()=>publish().catch(()=>{}),300)}
 async function listen(){let known=0;for(;;)try{const r=await api('live-wait',{session,known});
   if(r.unknown){known=0;published='';await publish();await new Promise(ok=>setTimeout(ok,1000))}  // the server was restarted

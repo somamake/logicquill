@@ -5,7 +5,7 @@ The person has a circuit drawing open in the browser. You work on the same drawi
 Everything goes through one command (Python 3.9, no packages), run in the LogicInk folder:
 
 ```sh
-python3 logicink.py status            # is a drawing open, its file and parts folder, page, state of the last proposal
+python3 logicink.py status            # is a drawing open, its file and parts folder, page, selection, state of the last proposal
 python3 logicink.py read              # ports, parts, nets, scenario
 python3 logicink.py parts             # parts you can place: pins, parameters
 python3 logicink.py parts mux counter # the same for these, with their Verilog
@@ -29,6 +29,17 @@ python3 logicink.py cancel            # withdraw a proposal that the person has 
 4. `try` it. Correct your circuit until `errors` is empty and the expected values are met. If you think an expected value is wrong, say so to the person instead of changing it silently.
 5. `propose --wait` with a message that says what is added and why, in the language of the person. An unfinished intermediate step is fine; say what is still missing.
 6. Read the answer: `state` and `comment`. After `accepted`, continue from a new `read`. After `rejected`, do not send the same proposal again; follow the comment or ask.
+
+**"This", "here", "these".** `status` and `read` return `selected`: what the person has selected in the drawing, or `null`.
+
+```
+{"page": "RTL", "parts": ["u_cnt"], "ports": ["en"], "pins": ["u_hit.a"], "nets": [{"name": "net_3", "from": "u_cnt.q", "to": ["u_hit.a"]}], "other": 0}
+```
+
+- Read it when the request points at something without naming it. Say in your answer which parts or nets you took it for. If it is `null` or does not fit the request, ask; do not guess.
+- `page` is the page on screen. It may differ from the selected target page (`page` of `status`): give it as `page` of the proposal.
+- `to` of a net has only the branches that are selected; the whole net is in `nets` of `read`. `name: null` means that the wire is not connected properly. `other` counts selected things that are not part of the circuit, such as text.
+- A selection is not a request. Nothing is to be done because something is selected.
 
 | state | meaning |
 |---|---|
@@ -88,7 +99,7 @@ A page is a module: its name is the module name, its ports are the module's port
 - `ops` and `scenario` belong to `page`. If `page` names one of the new pages, no existing page changes: this is how to propose a module on its own, with its own scenario (simulation needs a clock port). `ops` may then be left out.
 - One proposal changes at most one existing page and adds at most 10. Each page takes at most 200 operations.
 - The name must be a Verilog identifier that is not a part, a keyword or an existing page. Pages cannot be removed, renamed or reordered: ask the person.
-- `errors` and `warnings` of a new page begin with its name. `changes` is listed per page. `try` returns the circuit of `page`.
+- `errors` and `warnings` of a new page begin with its name. So do those that the change of an existing page causes on the pages that use it, for example after its ports have changed; what was wrong there before is not repeated. Only Check is run on them, no simulation. You cannot repair them in the same proposal: say so in the message and propose the next step for that page. `changes` is listed per page. `try` returns the circuit of `page`.
 
 **Split a circuit that gets large.** Keep to about 25 parts on a page; beyond that the drawing is hard to read. Divide by function, so that few nets cross the border, and propose the lower modules before or together with the page that uses them.
 

@@ -65,7 +65,8 @@ class Handler(SimpleHTTPRequestHandler):
    try:return super().translate_path(path[len(DRAWIO_PREFIX):] or '/')
    finally:self.directory=saved
   return super().translate_path(path)
- def end_headers(self):self.send_header('Content-Security-Policy',CSP);super().end_headers()
+ # no-cache: the browser asks each time whether a file has changed (304 if not), so that a new version is used at once.
+ def end_headers(self):self.send_header('Content-Security-Policy',CSP);self.send_header('Cache-Control','no-cache');super().end_headers()
  def send_json(self,data,status=200):
   b=json.dumps(data).encode();self.send_response(status);self.send_header('Content-Type','application/json');self.send_header('Content-Length',str(len(b)));self.end_headers();self.wfile.write(b)
  # The API reads and writes files of the user: only pages served by this server may call it (no other web
@@ -98,7 +99,7 @@ class Handler(SimpleHTTPRequestHandler):
     '/api/open-drawing':lambda:open_drawing(self.roots,b['path']),'/api/save-drawing':lambda:save_drawing(self.roots,b),'/api/open-scenario':lambda:files.load(self.roots,b['path'],files.SCENARIO),'/api/save-scenario':lambda:files.save(self.roots,b['path'],b['text'],files.SCENARIO,b.get('revision'),b.get('force',False)),
     '/api/set-top':lambda:{'text':drawio.set_top(b['text'],b.get('top'))},'/api/pages':lambda:drawio.pages(b['text']),'/api/file-modules':lambda:drawio.file_modules(b['text'],b['page']),'/api/insert':lambda:{'text':drawio.insert(b['text'],b['page'],b['module'])},'/api/clock-colors':lambda:drawio.color_clocks(b['text'],b['page']),'/api/tidy':lambda:drawio.tidy(b['text'],b['page'],b.get('routes')),'/api/check':lambda:assist.check(b['text'],b['page'],b.get('routes')),'/api/sync':lambda:drawio.sync(b['text'],b['page'],b.get('auto',False)),'/api/import':lambda:drawio.load(b['text'],b.get('page')),'/api/simulate':lambda:run(d,b["scenario"]),
     # The drawing open in the browser and proposals of an AI (assist.py; the command is logicink.py).
-    '/api/live':lambda:assist.LIVE.publish(b['session'],{k:b.get(k) for k in ('text','page','scenario','scenarios','file')}) or {},'/api/live-wait':lambda:assist.LIVE.listen(b['session'],b.get('known')),
+    '/api/live':lambda:assist.publish(b),'/api/live-wait':lambda:assist.LIVE.listen(b['session'],b.get('known')),
     '/api/proposal-view':lambda:assist.view(b),'/api/proposal-dots':lambda:edit.dots(b['text'],b['page'],b['routes'],b['nets']),'/api/proposal-state':lambda:assist.LIVE.move(b['id'],b['state'],b.get('comment')),'/api/assist':lambda:assist.ask(b,self.roots)}
    with parts.use(folder):out=actions[self.path]()
    self.send_json(out)

@@ -3,7 +3,7 @@
 // v1.0.0 hierarchy: module list, page link, 置く + undo, hierarchical waves,
 // v1.0.1 module palette, offline only, v1.0.2 projects: save, open, unsaved changes,
 // v1.1.0 project parts: palette, list, changed files, draft, shape editor, simulation,
-// v1.3.0 proposals of an AI: command, view, accept, take back).
+// v1.3.0 proposals of an AI: command, view, accept, take back, v1.6.0 selection told to the AI).
 // Requires: RTL_DRAWIO_DIR = unpacked draw.io webapp (e.g. draw.war of jgraph/drawio), and
 //   npm install --prefix tests/browser && npx --prefix tests/browser playwright install chromium
 // Run: RTL_DRAWIO_DIR=/path/to/drawio node tests/browser/undo.test.mjs
@@ -728,7 +728,36 @@ try {
     check('new pages: saved in the file', ['is_three', 'wrap', 'count2'].every(n => text.includes(`name="${n}"`)) && text.includes('u_hit') && kept.includes('u_hit'), await pg.textContent('#status'));
     await pg.evaluate(() => { document.getElementById('status').textContent = ''; }); await pg.click('#open'); await waits(() => document.getElementById('fileDialog').open); await pg.click('#files button[data-file="pages.drawio"]'); await waits(() => document.getElementById('status').textContent !== '' && !document.getElementById('fileDialog').open); await pg.waitForTimeout(2500);
     const again = cli(['read', '--page', top]).out, chk = cli(['check', '--page', top]).out; check('new pages: opened again', eq(await tabs(), [top, 'count2', 'is_three', 'wrap']) && again.parts.some(x => x.module === 'wrap') && eq(chk.errors, []), `${await tabs()} ${JSON.stringify(chk)}`);
+
+    // ---- the selection of the person (v1.6.0): told to the AI as names, shown above the panel, not part of the document
+    console.log('# selection');
+    const picked = () => cli(['status']).out.selected, chip = text => waits(t => document.getElementById('selection').hidden === !t && document.getElementById('selectionNames').textContent.includes(t), text);
+    const choose = sel => f.evaluate(sel => { const g = __ui.editor.graph, all = Object.values(g.model.cells); g.setSelectionCells(all.filter(c => sel.includes(c.value?.getAttribute?.('rtl_instance')) || c.edge && sel.includes('wires'))); }, sel);
+    await show(top); await pg.waitForTimeout(700); const doc0 = await canon(), h0 = await hist(), dirty0 = await pg.evaluate(() => dirty());
+    const at = await f.evaluate(() => { const g = __ui.editor.graph, c = Object.values(g.model.cells).find(c => c.value?.getAttribute?.('rtl_instance') === 'u_cnt'); g.scrollCellToVisible(c, true); const s = g.view.getState(c), r = g.container.getBoundingClientRect(); return [r.left + s.getCenterX() - g.container.scrollLeft, r.top + s.getCenterY() - g.container.scrollTop]; });
+    const fr = await (await f.frameElement()).boundingBox(); await pg.mouse.click(fr.x + at[0], fr.y + at[1]);
+    check('selection: a click on a part is told to the AI and shown', await chip('u_cnt') && eq(picked(), { page: top, parts: ['u_cnt'], ports: [], pins: [], nets: [], other: 0 }), JSON.stringify(picked()));
+    if (process.env.SHOT2) await pg.screenshot({ path: process.env.SHOT2 });
+    await choose(['u_cnt', 'u_hit', 'wires']); check('selection: several parts and wires', await chip('u_hit') && picked().parts.length === 2 && picked().nets.some(n => n.from === 'u_cnt.q' && n.to.includes('u_hit.a')), JSON.stringify(picked()));
+    await pg.focus('#scenario').catch(() => {}); await pg.evaluate(() => document.activeElement.blur()); await pg.waitForTimeout(500); check('selection: stays when the person leaves the drawing', picked()?.parts.length === 2);
+    check('selection: no change of the document, no undo step', await canon() === doc0 && await hist() === h0 && await pg.evaluate(() => dirty()) === dirty0);
+    await show('is_three'); check('selection: gone on another page', await chip('') && picked() === null, JSON.stringify(picked()));
+    await choose(['u_and']); check('selection: names the page on screen, not the target page', await chip('u_and') && picked().page === 'is_three' && await selected() === top, JSON.stringify(picked()));
+    await f.evaluate(() => { const g = __ui.editor.graph, v = g.insertVertex(g.getDefaultParent(), null, 'text', 600, 400, 60, 20, 'text;'); g.setSelectionCell(v); });
+    check('selection: text is only counted', await chip('回路以外 1 個') && picked().other === 1 && picked().parts.length === 0, JSON.stringify(picked())); await undo();
+    // A module changed by a proposal: the page that uses it is checked too.
+    await send({ message: 'ポートの幅を変えます', page: 'is_three', ops: [{ op: 'set_port', name: 'a', width: 3 }] }); const wide = await view();
+    check('module changed: errors on the page that uses it are shown', wide && (await pg.textContent('#proposalBrief')).includes('wrap: '), await pg.textContent('#proposalBrief'));
+    await pg.click('#proposalReject'); await gone(); await pg.waitForTimeout(600); check('module changed: taken back', await canon() === doc0);
+    await choose(['u_and']); await chip('u_and'); await pg.click('#new'); check('selection: gone with another drawing', await chip('') && picked() === null, JSON.stringify(picked()));
     await pg.close();
+  }
+
+  // ---------------------------------------------------------------- files of another version (v1.6.0)
+  {
+    const po = await newPage(); await po.route('**/drawio-plugin.js*', r => r.fulfill({ contentType: 'text/javascript', body: readFileSync(join(work, 'frontend/drawio-plugin.js'), 'utf8').replace(/var VERSION = \d+/, 'var VERSION = 6') }));
+    await po.goto(`http://127.0.0.1:${PORT}/`); const told = await po.waitForFunction(() => document.getElementById('message').textContent.includes('古いファイル'), null, { timeout: 90000 }).then(() => true, () => false);
+    check('old plugin: reported, nothing is editable', told && await po.evaluate(() => !ready), await po.textContent('#message')); await po.close();
   }
 
   // ---------------------------------------------------------------- without the plugin
@@ -736,7 +765,7 @@ try {
   // (posted directly, as any draw.io would open the file) still shows everything.
   console.log('# draw.io without the plugin (plain rendering)');
   const pp = await newPage();
-  await pp.route('**/drawio-plugin.js', r => r.abort());
+  await pp.route('**/drawio-plugin.js*', r => r.abort());
   await pp.goto(`http://127.0.0.1:${PORT}/`);
   await pp.waitForFunction(() => document.getElementById('message').textContent.includes('plugin を組み込めません'), null, { timeout: 90000 });
   check('no plugin: error shown, editing commands refuse', await pp.evaluate(() => applyEdit(async b => b).then(() => false, e => e.message.includes('準備ができていません'))));

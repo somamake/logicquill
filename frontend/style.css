@@ -9,6 +9,7 @@ button:disabled{cursor:default;opacity:.45}
 .muted{color:var(--muted)}.small{font-size:12px}.mono{font-family:var(--mono)}.spacer{flex:1}
 .seg select{max-width:104px}.bar .btn,.field,.project{white-space:nowrap;flex:none}.status{min-width:0;flex:0 1 auto}.bar .project{flex:0 1 auto;min-width:60px}.bar .field select{max-width:120px}
 .bar{height:52px;flex:none;display:flex;align-items:center;gap:8px;padding:0 12px;background:#fff;border-bottom:1px solid var(--line)}
+.selection{flex:0 1 auto;align-self:center;min-width:0;margin-right:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#9a5b00}
 .brand{display:flex;align-items:center;gap:8px;margin-right:6px}.brand strong{font-size:14px}
 .seg{display:flex;gap:2px;padding:3px;background:#f0f2f5;border-radius:8px}
 .seg button,.seg select{height:30px;padding:0 8px;white-space:nowrap;border:0;background:transparent;border-radius:6px}
