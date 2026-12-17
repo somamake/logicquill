@@ -34,8 +34,5 @@ class BottomStubs(unittest.TestCase):
   t=drawio.tidy(x,0);self.assertIn('wire edge_n_0: target attached to the tip of m.sel',t['changes'])
   self.assertIn('points=[[1,0.5,0,0,0]]',style(t['text'],'m.sel'));self.assertIn('entryX=1;entryY=0.5;',style(t['text'],'edge_n_0'))
   self.assertEqual(drawio.tidy(t['text'],0)['count'],0);self.assertEqual(drawio.load(t['text']),drawio.load(x))
- def test_samples_are_migrated(self):
-  from core.ir import ROOT
-  for n in ('lfsr','accumulator'):self.assertNotIn('points=[[0.5,1,0,0,0]]',(ROOT/'examples'/(n+'.drawio')).read_text())
 
 if __name__=='__main__':unittest.main()

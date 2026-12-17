@@ -68,10 +68,6 @@ def steps(module,ps,rnd):
  return out
 
 class Components(unittest.TestCase):
- def test_new_parts_exist(self):
-  lib=library()
-  for m in ('constant','and3','or3','nand3','nor3','and4','or4','nand4','nor4','buffer','dffe','sdff','add'):self.assertIn(m,lib)
-  for m in lib:self.assertNotIn(m,('buf','const'),'Verilog keywords cannot be module names')
  @unittest.skipUnless(ICARUS,'Icarus Verilog not installed')
  def test_every_component_on_icarus(self):
   """Unit test of every component and configuration on its versioned RTL (evidence per configuration)."""

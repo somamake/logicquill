@@ -50,7 +50,7 @@ class Samples(unittest.TestCase):
    with self.subTest(n):
     d=server.example_design(f);self.assertEqual(validate(d)[0],[])
     x=f.read_text() if f.suffix=='.drawio' else drawio.export(d)
-    self.assertEqual(drawio.load(x),d if f.suffix=='.drawio' else drawio.load(drawio.export(d)))
+    self.assertEqual(drawio.load(x),d);self.assertEqual(drawio.load(drawio.export(d)),d)
     self.assertEqual(drawio.check(x,0)['errors'],[])
     self.assertIsInstance(scenario(n),dict)
  def test_feedback_waypoints_survive_tidy(self):

@@ -453,7 +453,7 @@ try {
     await act(f, pg, 'undo'); check('file: undoing it clears the mark', await waits(() => !document.getElementById('project').classList.contains('dirty')));
     // First save: asks for a name; drawing and scenario are written, with the target page.
     await move(f, 'u_reg'); await pg.selectOption('#page', { label: 'reg4' }); await pg.waitForTimeout(800);
-    await pg.fill('#scenario', '{"cycles": 5,\n "patterns": {}}').catch(async () => { await pg.click('[data-tab=scenario]'); await pg.fill('#scenario', '{"cycles": 5,\n "patterns": {}}'); });
+    await pg.click('[data-tab=scenario]'); await pg.fill('#scenario', '{"cycles": 5,\n "patterns": {}}');
     await pg.click('#save'); await dialogFor('図面');
     check('file: save dialog suggests the sample name and starts in the configured folder', await pg.inputValue('#fileName') === 'hier_adder.drawio' && await pg.textContent('#fileDir') === PROJECTS, await pg.textContent('#fileDir'));
     await pg.fill('#fileName', 'a:b'); await pg.keyboard.press('Enter'); check('file: bad name refused in the dialog', await waits(() => document.getElementById('fileError').textContent.includes('使えない文字')) && await pg.isVisible('#fileDialog'));
