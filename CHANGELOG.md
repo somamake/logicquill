@@ -2,6 +2,15 @@
 
 Development notes of each version, newest first. A section describes the state at that version; later ones may supersede it. For current usage see the [user guide](docs/usage-ja.md) (Japanese).
 
+## v1.12.0: Expression boxes and function boxes
+- **An expression box** (palette 式) holds Verilog assignments: `y = a & b;`, `next[3:0] = hit ? 4'd0 : cnt + 4'd1`. Separated by ';' or a line break (inside parentheses a long expression may go on); `assign` may be written. 外観更新 makes the pins: inputs are the names read, outputs the names assigned; an output is as wide as written (`[N:0]`), an input as wide as its wire. Check asks for 外観更新 when text and pins differ.
+- **A function box** (palette 関数) holds Verilog `function ... endfunction` text; the expression boxes of the same page may call those functions.
+- In RTL each expression box is a small module of its own (`top__u_expr`, `<page>__<box>` on a module page) with the text unchanged and the functions it calls copied in, so the names in the RTL are the names in the drawing.
+- Check compiles boxes and functions on Icarus (with the widths they really get) and reports each wrong line once; a wrong function is reported once, not again for each box that calls it. Errors of the text itself (two assignments to one output, an unknown function, an output that depends on itself) are found without Icarus.
+- The AI reads boxes (`"module": "expr"`, `expr`) and functions (`functions`) and may wire the pins of a box; adding or changing boxes is a later step.
+- Limits: draw.io does not show spaces at the start of a line (the indent of a function); only combinational logic; functions only on their page.
+- Tests: `tests/test_v1120.py`, browser test (placed from the palette, typed text with a line break, 外観更新, read by the AI, undo).
+
 ## v1.11.0: Combinational loops are found
 - **Check reports a path from an output back to itself that passes no flip-flop** (`Combinational loop: u1.y -> u2.a -> u2.y -> u1.b -> u1.y`), also through pages and inside a page (prefixed with its name). RTL is not written for such a design, so it is not simulated either. Before, nothing found it.
 - What passes through a part at once: `comb` in `component.json` (`{"output": ["input", ...]}`), else nothing for a part with a clock input and everything for a part without one; a page module from its own drawing (`core/loops.py`, no draw.io in it).

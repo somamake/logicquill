@@ -144,7 +144,7 @@ class Junctions(unittest.TestCase):
 class Components(unittest.TestCase):
  def test_library(self):
   lib=library();self.assertTrue(set(GATES)<=set(lib))
-  self.assertEqual(len(drawio.library_entries()),sum(len(m.get('palette',[0])) for m in lib.values())+2)  # + input / output port
+  self.assertEqual(len(drawio.library_entries()),sum(len(m.get('palette',[0])) for m in lib.values())+4)  # + input / output port, expression box, function box (v1.12.0)
   for m in GATES:self.assertEqual(validate({'ports':[],'instances':[{'name':'u','module':m,'parameters':{},'x':0,'y':0}],'nets':[]})[0],['Unconnected u.a','Unconnected u.b'])
  @unittest.skipUnless(shutil.which('iverilog') and shutil.which('vvp'),'Icarus Verilog not installed')
  def test_truth_tables(self):

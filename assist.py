@@ -63,8 +63,9 @@ def circuit(text,page):
  """The circuit of a page in the words of the operations, without coordinates."""
  d=drawio.load(text,page);lib,_=edit.parts_for(text,page);n=edit.netlist(d,lib)
  ports=[{'name':k,**{a:v for a,v in p.items() if v is not None}} for k,p in n['ports'].items()]
- made=[{'name':k,'module':p['module'],'parameters':p['parameters'],**{a:p[a] for a in ('clock','reset') if p[a]!='auto'}} for k,p in n['parts'].items()]
- return {'ports':ports,'parts':made,'nets':[{'name':x['name'],'from':x['driver'],'to':x['sinks']} for x in d['nets']]}
+ boxes={i['name']:i['expr'] for i in d['instances'] if 'expr' in i}
+ made=[{'name':k,**({'module':'expr','expr':boxes[k]} if k in boxes else {'module':p['module'],'parameters':p['parameters']}),**{a:p[a] for a in ('clock','reset') if p[a]!='auto'}} for k,p in n['parts'].items()]
+ return {'ports':ports,'parts':made,'nets':[{'name':x['name'],'from':x['driver'],'to':x['sinks']} for x in d['nets']],**({'functions':d['functions']} if d.get('functions') else {})}
 
 def drawn(text,page):
  """Everything on a page that can be told, also of an unfinished drawing or a mere sketch: the circuit without loose wires,

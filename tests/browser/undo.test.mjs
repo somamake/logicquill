@@ -95,7 +95,7 @@ try {
   NPARTS = mods.length; NENTRIES = titles.length;
   const PRESETS = await page.evaluate(async () => Object.values(await api('library')).reduce((s, m) => s + (m.palette ? m.palette.length - 1 : 0), 0));  // extra palette entries (constant 0/1, counter/10 進)
   DFF = titles.indexOf('DFF'); EQ = titles.indexOf('EQ'); INPORT = titles.indexOf('入力ポート'); ZERO = titles.indexOf('定数 0'); ONE = titles.indexOf('定数 1'); SLICE = titles.indexOf('ビット取り出し');
-  check('palette: every component (incl. gates), constants 0/1 and input/output ports', await paletteItems(frame) === NENTRIES && NENTRIES === NPARTS + PRESETS + 2 && mods.includes('nand2') && mods.includes('constant') && Math.min(DFF, EQ, INPORT, ZERO, ONE, SLICE) >= 0, JSON.stringify([await paletteItems(frame), titles]));
+  check('palette: every component (incl. gates), constants 0/1 and input/output ports', await paletteItems(frame) === NENTRIES && NENTRIES === NPARTS + PRESETS + 4 && titles.slice(-2).join() === '式,関数' && mods.includes('nand2') && mods.includes('constant') && Math.min(DFF, EQ, INPORT, ZERO, ONE, SLICE) >= 0, JSON.stringify([await paletteItems(frame), titles]));
   check('outer add-part UI removed', await page.evaluate(n => !document.getElementById('insert') && !document.getElementById('module') && document.querySelectorAll('#parts li').length === n, NPARTS));
   const s0 = await state(frame), ir0 = await ir(page, false);
 
@@ -760,6 +760,41 @@ try {
     check('module changed: errors on the page that uses it are shown', wide && (await pg.textContent('#proposalBrief')).includes('wrap: '), await pg.textContent('#proposalBrief'));
     await pg.click('#proposalReject'); await gone(); await pg.waitForTimeout(600); check('module changed: taken back', await canon() === doc0);
     await choose(['u_and']); await chip('u_and'); await pg.click('#new'); check('selection: gone with another drawing', await chip('') && picked() === null, JSON.stringify(picked()));
+    await pg.close();
+  }
+
+  // ---------------------------------------------------------------- expression box and function box (v1.12.0)
+  console.log('# expression box');
+  {
+    const pg = await newPage(); pg.on('pageerror', e => { failures++; console.log('FAIL pageerror', e.message); }); pg.on('dialog', d => d.accept());
+    await pg.goto(`http://127.0.0.1:${PORT}/`); await pg.waitForFunction(() => document.getElementById('status').textContent.includes('準備完了'), null, { timeout: 90000 });
+    const f = pg.frames().find(x => x.url().includes('/drawio/')); await f.waitForFunction(() => window.Draw && (window.Draw.loadPlugin(ui => { window.__ui = ui; }), window.__ui), null, { timeout: 30000 });
+    const cli = args => { const r = spawnSync('python3', ['logicquill.py', '--port', String(PORT), ...args], { cwd: work, encoding: 'utf8' }); try { return JSON.parse(r.stdout); } catch { return r.stdout; } };
+    const waits = (fn, arg) => pg.waitForFunction(fn, arg, { timeout: 20000 }).then(() => true, () => false);
+    const box = () => f.evaluate(() => { const m = __ui.editor.graph.model, b = Object.values(m.cells).find(c => c.value?.getAttribute?.('rtl_module') === 'expr'); if (!b) return null;
+      const st = __ui.editor.graph.view.getState(b); return { id: b.id, text: b.value.getAttribute('label'), pins: (b.children || []).filter(c => c.value?.getAttribute?.('rtl_pin')).map(c => c.value.getAttribute('rtl_pin')).sort(), shown: st?.text?.value, font: st?.style?.fontFamily }; });
+    const titles = await pg.evaluate(async () => (await api('library-entries')).map(e => e.title));
+    await pg.click('#new'); await waits(() => document.getElementById('project').textContent === '（無題）' && !xml.includes('rtl_instance')); await pg.waitForTimeout(800);
+    await clickPalette(f, pg, titles.indexOf('式')); const b0 = await box();
+    check('expression box: placed from the palette, pins from its text', b0 && b0.text === 'y = a & b;' && eq(b0.pins, ['a', 'b', 'y']) && b0.shown === 'y = a & b;' && /Courier/.test(b0.font), JSON.stringify(b0));
+    // The person types a new text into the box, as in draw.io: double click (start editing), type, click elsewhere.
+    const h0 = await f.evaluate(() => __ui.editor.undoManager.indexOfNextAdd);
+    await f.evaluate(id => { const g = __ui.editor.graph; g.startEditingAtCell(g.model.getCell(id)); }, b0.id); await pg.waitForTimeout(300);
+    await pg.keyboard.press('Control+A'); await pg.keyboard.type('y = a & b;'); await pg.keyboard.press('Enter'); await pg.keyboard.type('z = a ^ c');
+    await f.evaluate(() => __ui.editor.graph.stopEditing(false)); await pg.waitForTimeout(800); const b1 = await box();
+    check('expression box: typed text kept with its line break, one undo step', b1.text === 'y = a & b;\nz = a ^ c' && await f.evaluate(() => __ui.editor.undoManager.indexOfNextAdd) === h0 + 1, JSON.stringify([b1, h0]));
+    await pg.click('#check'); await waits(() => document.getElementById('checkView').textContent.includes('外観更新で反映'));
+    check('expression box: Check asks for 外観更新', (await pg.textContent('#checkView')).includes('式と入出力のピンが合っていません'), await pg.textContent('#checkView'));
+    await pg.click('#sync'); await pg.waitForFunction(() => document.getElementById('status').textContent.startsWith('外観更新:'), null, { timeout: 30000 }); const b2 = await box();
+    check('expression box: 外観更新 makes the pins of the text', eq(b2.pins, ['a', 'b', 'c', 'y', 'z']) && b2.shown === b1.text, JSON.stringify(b2));
+    await clickPalette(f, pg, titles.indexOf('関数')); await pg.waitForTimeout(800);
+    if (process.env.SHOT4) { await pg.setViewportSize({ width: 1600, height: 1400 }); await pg.waitForTimeout(800); await f.evaluate(() => { const g = __ui.editor.graph; g.moveCells(g.getSelectionCells(), 0, 160); g.clearSelection(); g.fit(20); }); await pg.waitForTimeout(800); await (await f.$('.geDiagramContainer')).screenshot({ path: process.env.SHOT4 }); await f.evaluate(() => __ui.editor.undoManager.undo()); await pg.waitForTimeout(500); }
+    const seen = cli(['read']);
+    check('expression box: the AI reads the text and the function', seen.parts?.length === 1 && seen.parts[0].module === 'expr' && seen.parts[0].expr === b1.text && seen.functions?.[0]?.startsWith('function [3:0] inc'), JSON.stringify(seen));
+    check('expression box: not taken for a sketch', seen.sketch === null, JSON.stringify(seen.sketch));
+    const c = cli(['check']); check('expression box: unconnected inputs are reported, nothing else', eq(c.errors, ['Unconnected u_expr.a', 'Unconnected u_expr.b', 'Unconnected u_expr.c']), JSON.stringify(c.errors));
+    await f.evaluate(() => { __ui.editor.undoManager.undo(); __ui.editor.undoManager.undo(); }); await pg.waitForTimeout(800);
+    check('expression box: undo takes back the function box and 外観更新', eq((await box()).pins, ['a', 'b', 'y']) && !cli(['read']).functions, JSON.stringify(await box()));
     await pg.close();
   }
 

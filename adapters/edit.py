@@ -14,7 +14,7 @@ In connect and disconnect, to is one pin or a list of pins.
 """
 import xml.etree.ElementTree as E
 from adapters import drawio as D,routing,symbols
-from core.ir import library,module_meta,ident,KEYWORDS
+from core.ir import library,module_meta,ident,KEYWORDS,lib_for
 G=symbols.GRID
 GAP_X,GAP_Y=8*G,3*G
 FIELDS={'add':({'name','module'},{'parameters','clock','reset'}),'add_port':({'name','direction'},{'width','role','active'}),
@@ -52,6 +52,9 @@ def parts_for(s,page):
   table=D.page_table(f)
   for t in table:
    if t['rtl'] and t['index']!=page and t['name'] not in lib and D.module_status(t['name']) is None:lib[t['name']]=module_meta(t['name'],D.load_root(t['root'],table)[0]);ids[t['name']]=t['id']
+ # The expression boxes already drawn on the page: their pins can be wired (a new one cannot be added yet).
+ try:lib.update({k:v for k,v in lib_for(D.load(s,page)).items() if v.get('symbol')=='expr'})
+ except (ValueError,KeyError):pass
  return lib,ids
 
 # --- what the operations mean, on the plain netlist ---------------------------------------------

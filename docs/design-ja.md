@@ -1,6 +1,6 @@
 # LogicQuill 設計仕様
 
-対象: v1.11.0。LogicQuill の中を理解したい人、手を入れる人のための文書です。
+対象: v1.12.0。LogicQuill の中を理解したい人、手を入れる人のための文書です。
 
 操作方法は [usage-ja.md](usage-ja.md)、AI 用コマンドの仕様は [ai-guide.md](ai-guide.md)、記号の描き方は [schematic-conventions.md](schematic-conventions.md) にあります。
 
@@ -81,6 +81,7 @@ flowchart TB
 | `assist.py` | AI の要求の処理。提案を写しの上で実行し、検査とシミュレーションをする |
 | `core/ir.py` | IR の規則。部品の一覧、暗黙のクロック接続、幅の計算、検査 |
 | `core/clocks.py` | クロック系統の解析 |
+| `core/exprs.py` | 式の箱と関数の箱の読み取り。式から入力と出力の名前と幅を求め、箱ごとの小さなモジュールの Verilog を作る |
 | `core/loops.py` | 組み合わせのループの検出。下位のページの入力から出力への道も求める |
 | `core/parts.py` | 図面の隣にある `parts/`（自作部品）の読み込み |
 | `core/files.py` | 図面とシナリオの読み書き、使ってよい場所の制限 |

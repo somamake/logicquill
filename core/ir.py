@@ -1,7 +1,7 @@
 import json,re,copy
 from contextvars import ContextVar
 from pathlib import Path
-from core import loops
+from core import loops,exprs
 ROOT=Path(__file__).resolve().parents[1]
 def components():
  """The standard parts (components/)."""
@@ -60,9 +60,13 @@ def module_meta(name,sd):
 
 def lib_for(d,lib=None):
  """Components plus the modules of design d (a module never replaces a component of the same name;
- validate reports the clash)."""
+ validate reports the clash), plus one module per expression box (core/exprs.py), with the functions of its page."""
  lib=lib if lib is not None else library()
- return {**{n:module_meta(n,sd) for n,sd in d.get('modules',{}).items()},**lib}
+ out={**{n:module_meta(n,sd) for n,sd in d.get('modules',{}).items()},**lib}
+ for x in [d,*d.get('modules',{}).values()]:
+  for i in x.get('instances',[]):
+   if 'expr' in i and i['module'] not in lib:out[i['module']]=exprs.meta(i['module'],i['expr'],x.get('functions',[]))
+ return out
 
 def module_order(d):
  """Modules used by the top design, callees before callers (the order RTL is written in). Modules on a
@@ -197,6 +201,7 @@ def validate_flat(d,lib):
   if not ident(n) or n=='top' or n in names: errors.append('Invalid instance '+n)
   names.add(n)
   if not m: errors.append(unknown(i['module']));lost.add(n);continue
+  errors+=[f'{n}: {e}' for e in m.get('errors',[])]
   ps=m['parameters']|i['parameters'];extra=[k for k in i['parameters'] if k not in m['parameters']]
   if extra:errors.append(f'Invalid parameters {n}: {i["module"]} has no '+', '.join(extra)+(' (it has '+', '.join(m['parameters'])+')' if m['parameters'] else ''));continue
   if set(ps)!=set(m['parameters']) or any(type(v)!=int for v in ps.values()) or not 1<=ps.get('WIDTH',1)<=64 or not 0<=ps.get('VALUE',0)<2**ps.get('WIDTH',1) \

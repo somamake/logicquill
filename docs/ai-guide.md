@@ -42,6 +42,8 @@ python3 logicquill.py cancel            # withdraw a proposal that the person ha
 - `to` of a net has only the branches that are selected; the whole net is in `nets` of `read`. `boxes` and `arrows` are things of the sketch (see below), boxes by their `name`.
 - A selection is not a request. Nothing is to be done because something is selected.
 
+**Expression boxes and function boxes.** In `read`, an expression box is a part with `"module": "expr"` and its text in `expr` (Verilog assignments such as `y[3:0] = a ^ b`; its pins are the names in it). The function boxes of the page are in `functions`, as written (Verilog `function ... endfunction`). You can wire the pins of a box that is there, but not yet add a box or change its text: propose that in words, for the person to write.
+
 **Sketches.** The person may start with an idea instead of a circuit: plain draw.io boxes, arrows and texts, also next to a circuit that exists already. `read` returns them as `sketch`, or `null`:
 
 ```

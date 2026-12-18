@@ -1,6 +1,6 @@
 import xml.etree.ElementTree as E,json,base64,zlib,urllib.parse,re,copy
 from core.ir import library,components,lib_for,module_meta,validate,resolve,width_of,ident,KEYWORDS,RESERVED
-from core import clocks
+from core import clocks,exprs
 from adapters import symbols
 
 # Legacy (builtin-1/2) pin styles: kept so older diagrams still load and migrate.
@@ -15,6 +15,9 @@ PORT_POINTS={'input':'points=[[1,0.5,0,0,0]];','output':'points=[[0,0.5,0,0,0]];
 WIRE_STYLE='edgeStyle=orthogonalEdgeStyle;endArrow=none;rounded=0;html=0;'
 DECO=symbols.DECO
 NET_LABEL_STYLE='text;html=0;fontSize=10;labelBackgroundColor=none;verticalAlign=bottom;resizable=0;'+'connectable=0;'
+# A function box (v1.12.0): Verilog function text, monospace, no pins.
+FUNCTION_STYLE='rounded=0;whiteSpace=nowrap;html=0;connectable=0;fillColor=#f5f5f5;strokeColor=#000000;fontSize=11;fontFamily=Courier New;align=left;verticalAlign=top;spacingLeft=6;spacingTop=4;'
+EXPR='expr'  # rtl_module of an expression box; its IR module name is exprs.name(page module, instance)
 JUNCTION_STYLE='ellipse;connectable=0;movable=0;resizable=0;rotatable=0;editable=0;html=0;'
 AUTO_NET=re.compile(r'net_\d+$')
 
@@ -80,12 +83,15 @@ def export_root(r,d,lib,page_ids):
   o,c=obj(r,'top.'+p['name'],port_label(p),PORT_STYLE+PORT_POINTS[p['direction']],rtl_kind='port',rtl_name=p['name'],rtl_direction=p['direction'],rtl_width=p['width'],**extra);geometry(c,p['x'],p['y'],80,20)
  for i in d['instances']:
   m=lib[i['module']]; name=i['name']; spec=symbols.spec_for(m,i['module'],i['parameters'],i.get('mirror',False))
-  o,c=obj(r,name,spec['body']['label'] if spec['body']['label'] is not None else m['label'],spec['body']['style'],rtl_kind='instance',rtl_module=i['module'],rtl_instance=name,
+  o,c=obj(r,name,spec['body']['label'] if spec['body']['label'] is not None else m['label'],spec['body']['style'],rtl_kind='instance',rtl_module=EXPR if 'expr' in i else i['module'],rtl_instance=name,
           rtl_clock=i.get('clock','auto'),rtl_reset=i.get('reset','auto'),symbol_sync='manual',symbol_version=symbols.version(i['module'],i.get('mirror',False),m))
   if i['module'] in page_ids:module_link(o,page_ids[i['module']])
   if i.get('mirror'):o.set('rtl_mirror','1')
   o.attrib.update({'param_'+k:str(v) for k,v in i['parameters'].items()});geometry(c,i['x'],i['y'],spec['body']['w'],spec['body']['h'])
   add_symbol(r,name,spec)
+ for k,t in enumerate(d.get('functions',[])):
+  lines=t.split('\n');o,c=obj(r,f'function_{k+1}',t,FUNCTION_STYLE,rtl_kind='function')
+  geometry(c,0,-40-(14*len(lines)+20)*(k+1),max(200,7*max(len(x) for x in lines)+20),14*len(lines)+12)
  for n in d['nets']:
   for j,b in enumerate(n['sinks']):
    if b in n.get('implicit',[]):continue
@@ -255,8 +261,8 @@ def load(s,page=None):
  """IR of page `page` (default: the page named RTL, else the first). Modules it uses (pages of the file,
  found through the instances' rtl_page, else by name) are loaded too, into d['modules']."""
  f=E.fromstring(s);table=page_table(f)
- if f.tag=='mxGraphModel':return load_root(f.find('root'),table)[0]
- k=page_index(f,page);d,refs=load_root(table[k]['root'],table);mods={};comps=library()
+ if f.tag=='mxGraphModel':return named(load_root(f.find('root'),table)[0],'top')
+ k=page_index(f,page);d,refs=load_root(table[k]['root'],table);mods={};comps=library();named(d,'top')
  def find(name,ids):
   cands={t['index']:t for t in table if t['rtl'] and (t['name']==name or t['id'] in ids)}
   if len(cands)>1:raise ValueError(f'ページ名 {name} が重複しています。どちらかの名前を変えてください')
@@ -266,9 +272,15 @@ def load(s,page=None):
    if name in mods or (name in comps and not ids):continue
    t=find(name,ids)
    if t is None:continue
-   sd,more=load_root(t['root'],table);del sd['version'];mods[name]=sd;collect(more)
+   sd,more=load_root(t['root'],table);del sd['version'];mods[name]=named(sd,name);collect(more)
  collect(refs)
  if mods:d['modules']=mods
+ return d
+
+def named(d,owner):
+ """Expression boxes get module names of their own, after the module of their page (top__u_e1)."""
+ for i in d['instances']:
+  if 'expr' in i:i['module']=exprs.name(owner,i['name'])
  return d
 
 def load_root(r,table):
@@ -283,14 +295,16 @@ def load_root(r,table):
   if k=='instance':
    mod=instance_module(o);t=byid.get(o.get('rtl_page'))
    if t is not None:mod=t['name'];refs.setdefault(mod,set()).add(t['id'])
-   else:refs.setdefault(mod,set())
+   elif mod!=EXPR:refs.setdefault(mod,set())
    p={'name':owners[id],'module':mod,'parameters':instance_params(o),**xy}
+   if mod==EXPR and o.get('rtl_page') is None:p['expr']=label_of(o).replace('\r\n','\n')
    for role in ('clock','reset'):
     v=o.get('rtl_'+role,legacy(o).get(role,'auto')) or 'auto'
     if v!='auto':p[role]=v
    if o.get('rtl_mirror')=='1':p['mirror']=True
    d['instances'].append(p)
   elif k=='port':d['ports'].append({**port_of(o),'name':endpoints[id][4:],**xy})
+  elif k=='function':d.setdefault('functions',[]).append(label_of(o).replace('\r\n','\n'))
  nets=wires(r);names=net_names(r,nets)
  for j,(ea,ws) in enumerate(nets.items()):
   n=(names[ea][0] if names[ea] else None) or ws[0][0].get('rtl_name') or 'net_'+str(j+1)
@@ -659,7 +673,7 @@ def check(s,page,routes=None):
   if o.get('rtl_kind')=='instance' and o.get('symbol_sync')!='locked':
    name=owners[o.get('id')];m=mod_of.get(name)
    if m in lib and o.get('symbol_version')!=symbols.version(m,o.get('rtl_mirror')=='1',lib[m]):
-    warnings.append(f'外観更新で反映: {name}（'+('モジュール '+m+' のポートが変わりました' if lib[m].get('hier') else '部品 '+m+' の形かポートが変わりました' if lib[m].get('project') else '部品形状が新しい版です')+'）')
+    warnings.append(f'外観更新で反映: {name}（'+('式と入出力のピンが合っていません' if lib[m].get('symbol')=='expr' else 'モジュール '+m+' のポートが変わりました' if lib[m].get('hier') else '部品 '+m+' の形かポートが変わりました' if lib[m].get('project') else '部品形状が新しい版です')+'）')
  warnings+=[f'派生クロック: {ep} <- {v["domain"]}' for ep,v in a['pins'].items() if v['derived']]
  domains={}
  for ep,v in a['pins'].items():
@@ -823,7 +837,14 @@ def library_entries():
  # Top ports last (palette indexes of the parts stay as before). Copies are renamed in -> in_2 by 図面を整える.
  for name,direction,title in (('in','input','入力ポート'),('out','output','出力ポート')):
   entries.append(library_entry(export({'ports':[{'name':name,'direction':direction,'width':1,'x':0,'y':0}],'instances':[],'nets':[]}),title))
+ # Expression box and function box (v1.12.0), after the ports for the same reason.
+ entries.append(library_entry(export({'ports':[],'instances':[{'name':'u_expr','module':'top__u_expr','expr':EXAMPLE_EXPR,'parameters':{},'x':0,'y':0}],'nets':[]}),'式'))
+ f=E.Element('mxfile');r=new_page(f,'RTL','rtl');o,c=obj(r,'function_1',EXAMPLE_FUNCTION,FUNCTION_STYLE,rtl_kind='function')
+ lines=EXAMPLE_FUNCTION.split('\n');geometry(c,0,0,max(200,7*max(len(x) for x in lines)+20),14*len(lines)+12)
+ entries.append(library_entry(E.tostring(f,encoding='unicode'),'関数'))
  return entries
+EXAMPLE_EXPR='y = a & b;'
+EXAMPLE_FUNCTION="function [3:0] inc(input [3:0] v);\n  inc = v + 4'd1;\nendfunction"
 
 def custom_library():
  return '<mxlibrary>'+json.dumps(library_entries()).replace('&','&amp;').replace('<','&lt;').replace('>','&gt;')+'</mxlibrary>'

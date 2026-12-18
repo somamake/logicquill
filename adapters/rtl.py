@@ -1,4 +1,5 @@
 from core.ir import validate,validate_flat,library,lib_for,resolve,module_order
+from core import exprs
 
 def literal(v):
  """Parameter value: sized when it does not fit an unsized (32-bit) literal."""
@@ -22,12 +23,18 @@ def module_text(name,d,lib):
   lines.append(f"  {i['module']} {ps}{n} ("+', '.join(f".{p['name']}({connections.get(n+'.'+p['name'],'')})" for p in m['ports'])+');')
  return '\n'.join(lines+['endmodule',''])
 
+def expr_modules(d,lib):
+ """Names of the expression boxes' modules in design d and the modules it uses, in drawing order."""
+ mods=d.get('modules',{})
+ return [i['module'] for x in [d]+[mods[n] for n in module_order(d)] for i in x['instances'] if lib.get(i['module'],{}).get('symbol')=='expr']
+
 def generate(d):
- """top.sv: the modules of the file that the top design uses (callees first), then module top."""
+ """top.sv: the modules of the expression boxes, the modules of the file that the top design uses (callees
+ first), then module top."""
  errors,_=validate(d)
  if errors: raise ValueError('\n'.join(errors))
  lib=lib_for(d);mods=d.get('modules',{})
- return '\n'.join([module_text(n,mods[n],lib) for n in module_order(d)]+[module_text('top',d,lib)])
+ return '\n'.join([exprs.module_text(lib[n]) for n in expr_modules(d,lib)]+[module_text(n,mods[n],lib) for n in module_order(d)]+[module_text('top',d,lib)])
 
 def components_used(d):
  """Component (not file module) names instantiated anywhere in the hierarchy."""

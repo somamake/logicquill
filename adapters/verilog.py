@@ -3,7 +3,7 @@ first component.json for a part that has none. Icarus only compiles here (no cod
 parameters are taken from its compiled output (.port_info / .param lines, checked with Icarus 12.0)."""
 import json,re,shutil,subprocess,tempfile,threading
 from pathlib import Path
-from core import ir,parts
+from core import ir,parts,exprs
 
 def search(folder):
  """iverilog options so that parts may use other parts, the standard components and `include their own files."""
@@ -65,17 +65,60 @@ def mismatch(meta,params=None):
   elif want[n][1]!=real[n][1]:out.append(f'ポート {n} の幅が違います（JSON: {want[n][1]}、.sv: {real[n][1]}）')
  return out+[f'ポート {n} が component.json にありません' for n in real if n not in want]
 
-def part_errors(d):
- """Project parts used by design d (and its modules) whose component.json and RTL disagree. Without
- Icarus nothing can be compared (the parts list says so); this does not stop checking or writing RTL."""
+_compiled={}
+def compile_errors(text,params=None,top=None):
+ """What Icarus says about a piece of Verilog (elaborated with these parameters), with the line it points at."""
+ key=(text,tuple(sorted((params or {}).items())),top)
+ with _lock:
+  if key in _compiled:return _compiled[key]
+ with tempfile.TemporaryDirectory() as tmp:
+  f=Path(tmp)/'box.sv';f.write_text(text);lines=text.splitlines()
+  cmd=['iverilog','-g2012','-t','null',*([f'-s',top] if top else []),*(f'-P{top}.{k}={v}' for k,v in (params or {}).items()),str(f)]
+  try:r=subprocess.run(cmd,cwd=tmp,capture_output=True,text=True,errors='replace',timeout=15);out=[]
+  except subprocess.TimeoutExpired:out=['Icarus did not finish in 15 s']
+  else:
+   seen=set()
+   for m in re.finditer(r'^.*?box\.sv:(\d+):\s*(.*)$',r.stdout+r.stderr,re.M):
+    k=int(m.group(1))
+    if m.group(2).lower().startswith('warning') or k in seen:continue  # the first message of a line says it
+    seen.add(k);out.append(m.group(2).strip()+(f' ({lines[k-1].strip()})' if 0<k<=len(lines) else ''))
+   if r.returncode and not out:out=[(r.stderr or r.stdout).strip() or 'Icarus could not compile it']
+ out=list(dict.fromkeys(out))
+ with _lock:_compiled[key]=out
+ return out
+
+def box_errors(d):
+ """Expression boxes and function boxes of design d (and its modules) that Icarus does not accept, with the
+ widths the boxes really get. Without Icarus nothing is compiled; RTL generation reports the rest."""
  if not shutil.which('iverilog'):return []
+ lib=ir.lib_for(d);mods=d.get('modules',{});out=[]
+ for owner,x in [('',d)]+[(n+': ',mods[n]) for n in ir.module_order(d)]:
+  bad=set()
+  for t in x.get('functions',[]):
+   names=exprs.function_names(t)
+   if not names:out.append(f'{owner}function box: no "function name ... endfunction" in it');bad.add(t);continue
+   e=compile_errors(f'module __functions;\n{t}\nendmodule\n');out+=[f'{owner}function {names[0]}: {x}' for x in e]
+   if e:bad.add(t)
+  for i in ir.resolve(x,lib)[0]['instances']:
+   m=lib.get(i['module'])
+   if not m or m.get('symbol')!='expr' or m['errors'] or bad&set(m['functions']):continue  # a broken function is reported once
+   ps={k:v for k,v in i['parameters'].items() if type(v)==int}
+   out+=[f'{owner}{i["name"]}: {e}' for e in compile_errors(exprs.module_text(m),ps,m['module'])]
+ return out
+
+def part_errors(d):
+ """Project parts used by design d (and its modules) whose component.json and RTL disagree, and expression and
+ function boxes that Icarus does not accept. Without Icarus nothing can be compared (the parts list says so);
+ this does not stop checking or writing RTL."""
+ if not shutil.which('iverilog'):return []
+ boxes=box_errors(d)
  lib=ir.library();seen=set();out=[]
  for x in [d]+[d['modules'][n] for n in ir.module_order(d)]:
   for i in ir.resolve(x,ir.lib_for(d))[0]['instances']:
    m=lib.get(i['module']);ps=i['parameters'];key=(i['module'],json.dumps(ps,sort_keys=True))
    if not m or not m.get('project') or key in seen or set(ps)-set(m['parameters']) or any(type(v)!=int for v in ps.values()):continue
    seen.add(key);out+=[f'部品 {i["module"]}: {e}' for e in mismatch(m,ps)]
- return list(dict.fromkeys(out))
+ return list(dict.fromkeys(out+boxes))
 
 CLOCK=re.compile(r'(i_)?(clk|clock|ck)(_i)?|clk_\w+|\w+_clk',re.I);NOT_CLOCK=re.compile(r'_(en|ena|enable|sel|valid)(_i)?$',re.I)
 RESET=re.compile(r'(i_)?(n?)[as]?(rst|reset)(_?n)?(_?i)?',re.I)

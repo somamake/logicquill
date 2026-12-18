@@ -28,6 +28,9 @@ STUB_STYLES = {
 }
 DECO = 'connectable=0;movable=0;resizable=0;rotatable=0;editable=0;html=0;'
 BODY = 'whiteSpace=wrap;html=0;connectable=0;fillColor=#ffffff;strokeColor=#000000;fontSize=11;fontStyle=1;'
+# Expression box (v1.12.0): the text is the source, written in the body as typed (monospace, left aligned);
+# editable with a double click, which is how the person changes it.
+EXPR = 'rounded=0;whiteSpace=nowrap;html=0;connectable=0;fillColor=#ffffff;strokeColor=#000000;fontSize=11;fontFamily=Courier New;align=left;verticalAlign=middle;'
 SHAPES = {'block': 'rounded=0;verticalAlign=top;spacingTop=2;',
           'mux': 'shape=trapezoid;direction=south;perimeter=trapezoidPerimeter;size=0.2;',
           'not': 'shape=triangle;direction=east;perimeter=trianglePerimeter;',
@@ -127,6 +130,16 @@ def builtin(meta, inst_params=None, mirror=False):
   for p, y in zip(left, ys): pin(p, 'L', -STUB, y - 5, STUB, 10)
   for p in right: pin(p, 'R', W, H / 2 - 5, STUB, 10)
   for p in bottom: pin(p, 'B', W / 2 - 5, H - 8, 10, STUB + 8)
+ elif kind == 'expr':
+  # Pin names are written inside the edges (as on a block); the text sits between the two columns of names.
+  lines = (meta.get('expr') or '').split('\n'); text_w = 7 * max([len(x) for x in lines] or [1])
+  lw = 7 * max([len(p['name']) for p in left] or [0]); rw = 7 * max([len(p['name']) for p in right] or [0])
+  pad_l, pad_r = (lw + 8 if lw else 6), (rw + 8 if rw else 6)
+  W = max(80, 2 * GRID * math.ceil((pad_l + text_w + pad_r) / (2 * GRID)))
+  H = max(PITCH * (max(len(left), len(right), 1) + 1), 2 * GRID * math.ceil((14 * len(lines) + 12) / (2 * GRID)))
+  body = {'style': EXPR + f'spacingLeft={pad_l};spacingRight={pad_r};', 'w': W, 'h': H, 'label': meta.get('expr', '')}
+  for i, p in enumerate(left): pin(p, 'L', -STUB, PITCH * (i + 1) - 5, STUB, 10)
+  for i, p in enumerate(right): pin(p, 'R', W, PITCH * (i + 1) - 5, STUB, 10)
  elif kind in ('slice', 'concat'):
   W, H = 10, 20 * max(len(left), 1); body = {'style': TAP, 'w': W, 'h': H, 'label': body_text(meta, inst_params)}
   # stubs reach the bar (the cell's centre line); tips stay on the grid at -10 and W+10
@@ -214,7 +227,7 @@ def custom_spec(module):
 
 def spec_for(meta, module, inst_params=None, mirror=False):
  # A module of the file (v1.0 hierarchy) always gets the generated block: its pins follow the module's ports.
- s = None if meta.get('hier') else custom_spec(module)
+ s = None if meta.get('hier') or meta.get('symbol') == 'expr' else custom_spec(module)
  # component.json of a project part may have changed after its symbol.xml was made.
  if s is not None and meta.get('project') and sorted(p['pin'] for p in s['pins']) != sorted(p['name'] for p in meta['ports']): s = None
  if s is None: return builtin(meta, inst_params, mirror)
@@ -333,7 +346,7 @@ def register(module, xml):
 def version(module, mirror=False, meta=None):
  """Symbol version stored on instances (symbol_version): Check / 外観更新 compare it with the current one.
  A module of the file: a hash of its ports, so adding, removing or resizing a port asks for 外観更新."""
- if meta is not None and meta.get('hier'):
+ if meta is not None and (meta.get('hier') or meta.get('symbol') == 'expr'):
   key = json.dumps([[p['name'], p['direction'], p['width'], p.get('role'), p.get('active')] for p in meta['ports']])
   return 'mod-' + hashlib.sha256(key.encode()).hexdigest()[:12] + ('-m' if mirror else '')
  p = custom_path(module)
