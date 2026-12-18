@@ -42,9 +42,11 @@ python3 logicquill.py cancel            # withdraw a proposal that the person ha
 - `to` of a net has only the branches that are selected; the whole net is in `nets` of `read`. `boxes` and `arrows` are things of the sketch (see below), boxes by their `name`.
 - A selection is not a request. Nothing is to be done because something is selected.
 
-**Expression boxes and function boxes.** In `read`, an expression box is a part with `"module": "expr"` and its text in `expr` (Verilog assignments such as `y[3:0] = a ^ b`; its pins are the names in it). The function boxes of the page are in `functions`, as written (Verilog `function ... endfunction`). You can wire the pins of a box that is there, but not yet add a box or change its text: propose that in words, for the person to write.
+**Expression boxes and function boxes.** In `read`, an expression box is a part with `"module": "expr"` and its text in `expr` (Verilog assignments such as `y[3:0] = a ^ b`; its pins are the names in it). The function boxes of the page are in `functions`, as written (Verilog `function ... endfunction`). You can add boxes (`add_expr`, `add_function`), change their text (`set_text`) and wire their pins; the pins follow the text. A pin that is wired now cannot be dropped by `set_text`: disconnect it first.
 
-**State machines.** A page drawn as a state diagram is one module; `read` gives it as `state_machine`: `states` (`name`, and `outputs` while in that state), `initial`, `transitions` (`from`, `to`, `label` = `condition / outputs`) `default` (outputs before anything else) and `frames` (`name`, the `states` in it, its `transitions`: they leave from any of those states and come before the states' own, the outer frame first). Outputs are worked out in the order written: 0, default, the state, the transition that holds; a later one wins. Transition outputs follow the inputs at once (Mealy). Arrows leaving the same state or frame must not hold at once: Check tries every input combination on Icarus. In `sim`, the row `state` gives the state names. You cannot change a state machine yet: propose changes in words.
+**State machines.** A page drawn as a state diagram is one module; `read` gives it as `state_machine`: `states` (`name`, and `outputs` while in that state), `initial`, `transitions` (`from`, `to`, `label` = `condition / outputs`) `default` (outputs before anything else) and `frames` (`name`, the `states` in it, its `transitions`: they leave from any of those states and come before the states' own, the outer frame first). Outputs are worked out in the order written: 0, default, the state, the transition that holds; a later one wins. Transition outputs follow the inputs at once (Mealy). Arrows leaving the same state or frame must not hold at once: Check tries every input combination on Icarus. In `sim`, the row `state` gives the state names, and a scenario may expect them: `"expect": {"state": ["IDLE", "RUN", null]}`.
+
+You can draw and change state machines with the operations below. A state machine is a page of its own, with ports (one clock, one reset), states and function boxes only: propose a new one in `new_pages`, and place it on another page like any module. You give no positions: new states go to the right of the others, a frame is drawn around the states you name. If it cannot be drawn around exactly them (another state is in between), the proposal fails: ask the person to move the states. To turn a sketch of circles and arrows into a state machine, propose the states and arrows on a new page; the sketch itself stays for the person to delete.
 
 **Sketches.** The person may start with an idea instead of a circuit: plain draw.io boxes, arrows and texts, also next to a circuit that exists already. `read` returns them as `sketch`, or `null`:
 
@@ -133,7 +135,16 @@ Pins are written `part.pin`, ports of the drawing `top.name`. A net is named by 
 | `connect` | `from`, `to` (one pin or a list) |
 | `disconnect` | `to` (one pin or a list) |
 | `name_net` | `from`, `name` |
-| `remove` | `name` (a part, or `top.x`), with its wires |
+| `remove` | `name` (a part, or `top.x`), with its wires; on a state machine page a state (with its arrows), a frame (with its arrows), an arrow (`"A -> B"`) or `default`; a function box (by a function in it) |
+| `add_state` | `name`, `outputs`? (text, as in the state: `"busy = 1\nack = valid"`), `initial`? (`true` for the first state) |
+| `add_transition` | `from` (a state or a frame), `to` (a state), `label`? (`condition / outputs`) |
+| `add_frame` | `name`, `states` (the states it goes around) |
+| `set_initial` | `name` (a state) |
+| `set_text` | `name`, `text`: the outputs of a state; the label of an arrow `"A -> B"` (`"A -> B #2"` for the second arrow from A to B, in the order of `read`); `default` (an empty text removes the box); an expression box; a function box (by a function in it) |
+| `add_expr` | `name`, `text` (Verilog assignments; the pins follow from it) |
+| `add_function` | `text` (`function ... endfunction`) |
+
+`rename` also takes a state or a frame.
 
 You give no coordinates. New parts are placed to the right of what drives them and new wires are led around parts; what is already there does not move.
 

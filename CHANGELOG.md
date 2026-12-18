@@ -2,6 +2,16 @@
 
 Development notes of each version, newest first. A section describes the state at that version; later ones may supersede it. For current usage see the [user guide](docs/usage-ja.md) (Japanese).
 
+## v1.15.0: The AI draws state machines and boxes
+- **New operations for proposals**: `add_state` (name, outputs, initial), `add_transition` (from a state or a frame), `add_frame` (around the states named), `set_initial`, `set_text` (outputs of a state, the label of an arrow `"A -> B"` / `"A -> B #2"`, the default box, an expression box, a function box), `add_expr`, `add_function`; `remove` and `rename` take states, frames and arrows too. A state machine is proposed as a new page.
+- No coordinates: new states go right of the others, level with the first; an arrow beside one already there, or one that would cross a state, bows around; a loop goes over its state; a frame goes around exactly the states named, else the proposal fails and asks for the states to be moved. Nothing that is there moves.
+- As for circuits, `edit.py` carries the operations out on the IR as well and compares the drawing read back: the state machine, the functions and the texts of expression boxes included. Changing an expression box does not drop a wired pin (disconnect first).
+- **Scenarios may expect states by name**: `"expect": {"state": ["IDLE", "RUN", null]}`; a mismatch is reported by name. `sim` gives the row `state` by name.
+- A frame named like a state is an error (operations name both).
+- Showing a proposal for a page it adds takes two undo steps: the proposal and the switch to its page (as since v1.5.0; draw.io records a page switch).
+- Limits: no positions from the AI; the sketch shapes are not removed by operations.
+- Tests: `tests/test_v1150.py`, browser test (a state machine proposed on a new page with a scenario of states, accepted, read back, undone).
+
 ## v1.14.0: Frames, and arrows that cannot hold at once
 - **A frame** (palette 枠, a rounded rectangle named by its first line) around states: an arrow from the frame leaves from any state in it. Frame arrows come before the arrows of the states, the outer frame first; only the arrow taken gives its outputs. A state is in a frame when its centre is (groups too); frames are nested by drawing one inside another.
 - RTL: the arrows of one state or frame are an `if / else if` chain; with frames, one chain `outer frame -> inner frame -> case of the states` after the case of the Moore outputs.

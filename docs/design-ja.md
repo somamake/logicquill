@@ -1,6 +1,6 @@
 # LogicQuill 設計仕様
 
-対象: v1.14.0。LogicQuill の中を理解したい人、手を入れる人のための文書です。
+対象: v1.15.0。LogicQuill の中を理解したい人、手を入れる人のための文書です。
 
 操作方法は [usage-ja.md](usage-ja.md)、AI 用コマンドの仕様は [ai-guide.md](ai-guide.md)、記号の描き方は [schematic-conventions.md](schematic-conventions.md) にあります。
 
@@ -89,7 +89,7 @@ flowchart TB
 | `core/live.py` | 開いている図面の写しと提案の状態（メモリ上だけ） |
 | `adapters/drawio.py` | draw.io の XML と IR の変換、図面を整える、外観更新、Check |
 | `adapters/sketch.py` | 回路ではない箱、矢印、文字を読む。選択中の図形を名前に直す。読むだけ |
-| `adapters/edit.py` | AI の操作の列を図面に適用。部品の配置も決める |
+| `adapters/edit.py` | AI の操作の列を図面に適用。部品の配置も決める。ステートマシン、式の箱、関数の箱の操作もここ（状態は右へ並べ、枠は名前の状態のまわりに描く） |
 | `adapters/routing.py` | 部品や他の線に重なる線の引き回し |
 | `adapters/symbols.py` | 部品の記号の形 |
 | `adapters/rtl.py` | IR から Verilog を生成 |
@@ -269,7 +269,7 @@ AI は座標や XML ではなく、`add`、`connect` などの**操作の列**�
 
 `assist.py` は、変わるページ、新しいページに加えて、変わるページを使っている上位のページも Check します。上位のページについては、変更の前にはなかった指摘だけを返します。
 
-`edit.py` は、同じ操作を IR の側でも計算し、書き換えた図面を読み直した結果と比べます。接続が食い違うか、触れていない部品や線が動いていれば、変更全体を取りやめます。
+`edit.py` は、同じ操作を IR の側でも計算し、書き換えた図面を読み直した結果と比べます。ステートマシン（`fsm`）、関数、式の箱の文字も比べる対象です。接続が食い違うか、触れていない部品や線が動いていれば、変更全体を取りやめます。
 
 ### 6.2 提案から採用まで
 

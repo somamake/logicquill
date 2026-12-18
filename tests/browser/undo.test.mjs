@@ -850,6 +850,26 @@ open(sys.argv[1],'w').write(D.export(nested()))`, path2], { cwd: work, encoding:
     await pg.click('#check'); await waits(() => document.getElementById('checkView').textContent.includes('can be taken at once'));
     check('frames: Check shows arrows of one frame that hold at once', (await pg.textContent('#checkView')).includes('frame all: the arrows all -> OFF (halt) and all -> ERR (abort) can be taken at once in state IDLE'), await pg.textContent('#checkView'));
     if (process.env.SHOT6) await (await f.$('.geDiagramContainer')).screenshot({ path: process.env.SHOT6 });
+    // The AI draws a state machine (v1.15.0): a new page from operations, with a scenario that expects states by name.
+    const ask = p => spawnSync('python3', ['logicquill.py', '--port', String(PORT), 'propose', '-'], { cwd: work, input: JSON.stringify(p), encoding: 'utf8' });
+    const P = (name, direction, x = {}) => ({ op: 'add_port', name, direction, ...x });
+    const ctl = { message: '制御を状態遷移図で', page: 'ctl', new_pages: [{ name: 'ctl', ops: [P('clk', 'input', { role: 'clock' }), P('rst_n', 'input', { role: 'reset', active: 'low' }), P('start', 'input'), P('done', 'input'), P('abort', 'input'), P('busy', 'output'), P('err', 'output'),
+      { op: 'add_state', name: 'IDLE', initial: true }, { op: 'add_state', name: 'RUN', outputs: 'busy = 1' }, { op: 'add_state', name: 'ERR', outputs: 'err = 1' },
+      { op: 'add_transition', from: 'IDLE', to: 'RUN', label: 'start' }, { op: 'add_transition', from: 'RUN', to: 'IDLE', label: 'done' }, { op: 'add_frame', name: 'work', states: ['IDLE', 'RUN'] },
+      { op: 'add_transition', from: 'work', to: 'ERR', label: 'abort' }, { op: 'add_transition', from: 'ERR', to: 'IDLE', label: 'start && !abort' }] }],
+      scenario: { cycles: 5, period: 10, patterns: { rst_n: [0, 1], start: [0, 1, 0], abort: [0, 0, 0, 1, 0] }, expect: { state: ['IDLE', 'IDLE', 'RUN', 'RUN', 'ERR'] } } };
+    const h0 = await f.evaluate(() => __ui.editor.undoManager.indexOfNextAdd), doc0 = await pg.evaluate(async () => canonical((await call('getXml')).xml));
+    const sent = ask(ctl); await waits(() => !document.getElementById('proposal').hidden && !document.getElementById('proposalView').disabled);
+    await pg.click('#proposalView'); await waits(() => !document.getElementById('proposalAccept').hidden && !document.getElementById('proposalAccept').disabled); await pg.waitForTimeout(800);
+    // One step for the proposal, one for showing its new page (draw.io records a page switch, as when the tab is clicked).
+    check('AI state machine: shown as one undo step (and the page switch), expected states met', await f.evaluate(() => __ui.editor.undoManager.indexOfNextAdd) === h0 + 2 && (!hasIcarus || (await pg.textContent('#proposalBrief')).includes('期待値 5/5 一致')), `${h0} ${await f.evaluate(() => __ui.editor.undoManager.indexOfNextAdd)} ${await f.evaluate(() => __ui.pages.map(p => p.getName()).join())} ${sent.stderr}`);
+    if (process.env.SHOT7) { await pg.setViewportSize({ width: 1600, height: 1200 }); await f.evaluate(() => __ui.selectPage(__ui.pages.find(p => p.getName() === 'ctl'))); await pg.waitForTimeout(600); await f.evaluate(() => __ui.editor.graph.fit(20)); await pg.waitForTimeout(400); await (await f.$('.geDiagramContainer')).screenshot({ path: process.env.SHOT7 }); }
+    await pg.click('#proposalAccept'); await waits(() => document.getElementById('proposal').hidden); await pg.waitForTimeout(500);
+    const r2 = spawnSync('python3', ['logicquill.py', '--port', String(PORT), 'read', '--page', 'ctl'], { cwd: work, encoding: 'utf8' }); let seen2 = null; try { seen2 = JSON.parse(r2.stdout); } catch { }
+    check('AI state machine: accepted, read back as drawn', seen2?.state_machine?.frames?.[0]?.states?.join() === 'IDLE,RUN' && seen2.state_machine.transitions.length === 3 && eq(cli(['check', '--page', 'ctl']).errors, []), r2.stdout);
+    await f.evaluate(() => { __ui.undo(); __ui.undo(); }); await pg.waitForTimeout(800);
+    const doc1 = await pg.evaluate(async () => canonical((await call('getXml')).xml));
+    check('AI state machine: Undo (page switch, then the proposal) takes it back', doc1 === doc0, `${doc1.length} ${doc0.length} ${await f.evaluate(() => __ui.pages.map(p => p.getName()).join())} ${await f.evaluate(() => __ui.editor.undoManager.indexOfNextAdd)}`);
     await pg.close();
   }
 

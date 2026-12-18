@@ -107,6 +107,7 @@ def plan(d):
  frames=[]
  for fr in sorted(f.get('frames',[]),key=lambda x:x['depth']):
   where=f'frame {fr["name"]}';inside=[n for n in fr['states'] if n in steps]
+  if fr['name'] in steps:errors.append(f'{where}: a state has this name; name the frame differently')
   if not inside:errors.append(f'{where}: no state in it')
   w=set.intersection(*[moore[n] for n in inside]) if inside else set(base);go=[];free=0
   for t in fr['transitions']:
