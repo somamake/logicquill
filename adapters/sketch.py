@@ -72,7 +72,9 @@ class Page:
    e['at']=[round(v) for v in s.rect(k)]
    if up in s.wires:e['on']=s.ends[s.end(up,'source')]
    s.boxes[k]=e
-  for k in s.edges-s.wires:s.arrows[k]=None
+  fsm={k for k,o in s.cells.items() if o.get('rtl_kind') in D.FSM_KINDS}  # transitions of a state machine are circuit, not sketch
+  for k in s.edges-s.wires:
+   if s.end(k,'source') not in fsm and s.end(k,'target') not in fsm:s.arrows[k]=None
   for k in s.cells:
    if k in s.arrows:s.arrows[k]=s.arrow(k,[t for u,t in notes if u==k and t])
   s.arrows={k:s.arrows[k] for k in s.cells if k in s.arrows}

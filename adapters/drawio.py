@@ -1,6 +1,6 @@
 import xml.etree.ElementTree as E,json,base64,zlib,urllib.parse,re,copy
 from core.ir import library,components,lib_for,module_meta,validate,resolve,width_of,ident,KEYWORDS,RESERVED
-from core import clocks,exprs
+from core import clocks,exprs,fsm
 from adapters import symbols
 
 # Legacy (builtin-1/2) pin styles: kept so older diagrams still load and migrate.
@@ -17,6 +17,13 @@ DECO=symbols.DECO
 NET_LABEL_STYLE='text;html=0;fontSize=10;labelBackgroundColor=none;verticalAlign=bottom;resizable=0;'+'connectable=0;'
 # A function box (v1.12.0): Verilog function text, monospace, no pins.
 FUNCTION_STYLE='rounded=0;whiteSpace=nowrap;html=0;connectable=0;fillColor=#f5f5f5;strokeColor=#000000;fontSize=11;fontFamily=Courier New;align=left;verticalAlign=top;spacingLeft=6;spacingTop=4;'
+# State machine (v1.13.0): a state is an ellipse (label: name, then its outputs), the initial mark a black dot
+# with an arrow to the state that reset enters, the default box a rectangle starting with "default".
+STATE_STYLE='ellipse;whiteSpace=nowrap;html=0;fillColor=#ffffff;strokeColor=#000000;fontSize=11;fontFamily=Courier New;align=center;verticalAlign=middle;perimeter=ellipsePerimeter;'
+INITIAL_STYLE='ellipse;html=0;fillColor=#000000;strokeColor=#000000;resizable=0;perimeter=ellipsePerimeter;'
+DEFAULT_STYLE='rounded=0;whiteSpace=nowrap;html=0;fillColor=#ffffff;strokeColor=#000000;fontSize=11;fontFamily=Courier New;align=left;verticalAlign=top;spacingLeft=6;spacingTop=4;'
+TRANSITION_STYLE='endArrow=classic;html=0;curved=1;fontSize=11;fontFamily=Courier New;labelBackgroundColor=#ffffff;'
+FSM_KINDS=('state','initial','fsm_default')
 EXPR='expr'  # rtl_module of an expression box; its IR module name is exprs.name(page module, instance)
 JUNCTION_STYLE='ellipse;connectable=0;movable=0;resizable=0;rotatable=0;editable=0;html=0;'
 AUTO_NET=re.compile(r'net_\d+$')
@@ -89,6 +96,7 @@ def export_root(r,d,lib,page_ids):
   if i.get('mirror'):o.set('rtl_mirror','1')
   o.attrib.update({'param_'+k:str(v) for k,v in i['parameters'].items()});geometry(c,i['x'],i['y'],spec['body']['w'],spec['body']['h'])
   add_symbol(r,name,spec)
+ if d.get('fsm'):export_fsm(r,d['fsm'])
  for k,t in enumerate(d.get('functions',[])):
   lines=t.split('\n');o,c=obj(r,f'function_{k+1}',t,FUNCTION_STYLE,rtl_kind='function')
   geometry(c,0,-40-(14*len(lines)+20)*(k+1),max(200,7*max(len(x) for x in lines)+20),14*len(lines)+12)
@@ -97,6 +105,28 @@ def export_root(r,d,lib,page_ids):
    if b in n.get('implicit',[]):continue
    # The name is typed on the first wire; 図面を整える (below) turns it into one label at the driver.
    o,c=obj(r,'edge_'+n['name']+'_'+str(j),n['name'] if j==0 and not AUTO_NET.match(n['name']) else '',WIRE_STYLE,vertex=False,rtl_kind='net',rtl_name=n['name']);c.set('source',n['driver']);c.set('target',b);E.SubElement(c,'mxGeometry',relative='1',**{'as':'geometry'})
+
+def export_fsm(r,m):
+ """Cells of a state diagram: the states in a row, the initial mark left of the first, the default box above."""
+ ids={};box={}
+ for k,s in enumerate(m['states']):
+  t=s['name']+('\n'+s['outputs'] if s.get('outputs') else '');lines=t.split('\n')
+  o,c=obj(r,f'state_{s["name"]}',t,STATE_STYLE,rtl_kind='state');ids[s['name']]=o.get('id')
+  w,h=max(100,8*max(len(x) for x in lines)+30),max(60,16*len(lines)+30);box[s['name']]=(200+220*k+w/2,200+h/2,h);geometry(c,200+220*k,200,w,h)
+ if m.get('initial'):
+  o,c=obj(r,'initial',' ',INITIAL_STYLE,rtl_kind='initial');geometry(c,120,225,20,20)
+  o,c=obj(r,'initial_arrow','',TRANSITION_STYLE,vertex=False);c.set('source','initial');c.set('target',ids[m['initial']]);E.SubElement(c,'mxGeometry',relative='1',**{'as':'geometry'})
+ for k,t in enumerate(m['transitions']):
+  o,c=obj(r,f'transition_{k+1}',t['label'],TRANSITION_STYLE,vertex=False);c.set('source',ids[t['from']]);c.set('target',ids[t['to']]);g=E.SubElement(c,'mxGeometry',relative='1',**{'as':'geometry'})
+  (x1,y1,h1),(x2,y2,_)=box[t['from']],box[t['to']]
+  # Arrows that would lie on one line are bent apart: below to the right, above to the left; a loop goes over its state.
+  if t['from']==t['to']:pts=[(x1-30,y1-h1/2-50),(x1+30,y1-h1/2-50)]
+  else:pts=[((x1+x2)/2,(y1+y2)/2+(60 if x2>x1 else -60)*(1+abs(list(box).index(t['to'])-list(box).index(t['from']))//2))]
+  a=E.SubElement(g,'Array',**{'as':'points'})
+  for x,y in pts:E.SubElement(a,'mxPoint',x=str(round(x)),y=str(round(y)))
+ if m.get('default') is not None:
+  t='default\n'+m['default'];lines=t.split('\n');o,c=obj(r,'fsm_default',t,DEFAULT_STYLE,rtl_kind='fsm_default')
+  geometry(c,200,40,max(160,8*max(len(x) for x in lines)+20),16*len(lines)+16)
 
 def module_link(o,page_id):
  """An instance of a module of the file names its page (rtl_page, so renaming the page is followed) and
@@ -283,6 +313,35 @@ def named(d,owner):
   if 'expr' in i:i['module']=exprs.name(owner,i['name'])
  return d
 
+def state_machine(r):
+ """The state diagram of a page (core/fsm.py), or None if it has no state, initial mark or default box."""
+ kind={o.get('id'):o.get('rtl_kind') for o in r if o.get('rtl_kind') in FSM_KINDS}
+ if not kind:return None
+ text=lambda o:label_of(o).replace('\r\n','\n')
+ states={o.get('id'):fsm.state_name(text(o)) for o in r if o.get('rtl_kind')=='state'}
+ out={'states':[{'name':n,'outputs':rest} for n,rest in states.values()],'initial':None,'initials':0,'transitions':[],'default':None,'problems':[]}
+ defaults=[text(o) for o in r if o.get('rtl_kind')=='fsm_default']
+ if len(defaults)>1:out['problems'].append('several default boxes: write all defaults into one')
+ if defaults:
+  first,_,rest=defaults[0].partition('\n')
+  if first.strip()!='default':out['problems'].append('the default box must start with the line "default"')
+  out['default']=rest
+ for o in r:
+  c=cell_of(o)
+  if c is None or c.get('edge')!='1':continue
+  a,b=c.get('source'),c.get('target')
+  if a not in kind and b not in kind:continue
+  if kind.get(a)=='initial':
+   out['initials']+=1
+   if b in states:out['initial']=states[b][0]
+   else:out['problems'].append('the arrow of the initial mark must end on a state')
+  elif a in states and b in states:out['transitions'].append({'from':states[a][0],'to':states[b][0],'label':text(o)})
+  else:out['problems'].append(f'an arrow of {states[a][0] if a in states else states[b][0] if b in states else "the default box"} must go from a state to a state')
+ marks=sum(1 for v in kind.values() if v=='initial')
+ if marks>out['initials']:out['problems'].append('an initial mark has no arrow to a state')
+ out['initials']=max(out['initials'],marks)
+ return out
+
 def load_root(r,table):
  """Flat IR of one page, and the modules its instances refer to: {module name: {page ids}}. An instance
  with rtl_page uses the current name of that page (a renamed page is followed)."""
@@ -305,6 +364,8 @@ def load_root(r,table):
    d['instances'].append(p)
   elif k=='port':d['ports'].append({**port_of(o),'name':endpoints[id][4:],**xy})
   elif k=='function':d.setdefault('functions',[]).append(label_of(o).replace('\r\n','\n'))
+ machine=state_machine(r)
+ if machine:d['fsm']=machine
  nets=wires(r);names=net_names(r,nets)
  for j,(ea,ws) in enumerate(nets.items()):
   n=(names[ea][0] if names[ea] else None) or ws[0][0].get('rtl_name') or 'net_'+str(j+1)
@@ -641,6 +702,19 @@ def follow_pages(s,page):
   if o.get('link')!='data:page/id,'+t['id']:module_link(o,t['id']);changes.append(f'{owners[o.get("id")]}: link to page {t["name"]}')
  return {'text':replace_page(f,page_index(f,page),r) if changes else s,'count':len(changes),'changes':changes}
 
+def arrowheads(r):
+ """Arrows of a state diagram get an arrowhead: wires have none (the style new lines get in LogicQuill), but a
+ transition without one cannot be read."""
+ kind={o.get('id'):o.get('rtl_kind') for o in r if o.get('rtl_kind') in FSM_KINDS};out=[]
+ if not kind:return out
+ names={k:(label_of(o).split('\n')[0].strip() if kind[k]=='state' else '●') for o in r for k in [o.get('id')] if k in kind}
+ for o in r:
+  c=cell_of(o)
+  if c is None or c.get('edge')!='1' or not (c.get('source') in kind or c.get('target') in kind):continue
+  if (style_value(c,'endArrow') or 'classic') in ('none','') and set_style(c,{'endArrow':'classic','endFill':'1'}):
+   out.append(f'arrow {names.get(c.get("source"),"?")} -> {names.get(c.get("target"),"?")}: arrowhead added')
+ return out
+
 def tidy(s,page,routes=None):
  """図面を整える: unique instance names, wire ends on pin tips, net names at the driver, bus marks,
  generated labels, clock colors and domain labels, and (with draw.io's routes) wires led around parts
@@ -653,7 +727,7 @@ def tidy(s,page,routes=None):
  a=rename_duplicates(s,page);s=a['text'];a['changes']=fp['changes']+a['changes']
  f=E.fromstring(s);r=root(s,page);d=load(s,page)
  ch=refresh_labels(r)  # first: a port's connection point follows rtl_direction before wires are snapped
- ch+=snap_wires(r)+tidy_nets(r,endpoint_widths(d))
+ ch+=snap_wires(r)+tidy_nets(r,endpoint_widths(d))+arrowheads(r)
  if routes is not None:led,unclear=routing.route(r,routes);ch+=led+junctions(r,routes)
  s2=replace_page(f,page,r) if ch else s
  b=color_clocks(s2,page)
@@ -675,6 +749,7 @@ def check(s,page,routes=None):
    if m in lib and o.get('symbol_version')!=symbols.version(m,o.get('rtl_mirror')=='1',lib[m]):
     warnings.append(f'外観更新で反映: {name}（'+('式と入出力のピンが合っていません' if lib[m].get('symbol')=='expr' else 'モジュール '+m+' のポートが変わりました' if lib[m].get('hier') else '部品 '+m+' の形かポートが変わりました' if lib[m].get('project') else '部品形状が新しい版です')+'）')
  warnings+=[f'派生クロック: {ep} <- {v["domain"]}' for ep,v in a['pins'].items() if v['derived']]
+ if d.get('fsm'):warnings+=['状態機械: '+w for w in fsm.plan(d)['warnings']]
  domains={}
  for ep,v in a['pins'].items():
   if v['domain']:domains.setdefault(v['domain'],{'color':a['colors'].get(v['domain']),'derived':v['derived'],'pins':[]})['pins'].append(ep)
@@ -842,6 +917,10 @@ def library_entries():
  f=E.Element('mxfile');r=new_page(f,'RTL','rtl');o,c=obj(r,'function_1',EXAMPLE_FUNCTION,FUNCTION_STYLE,rtl_kind='function')
  lines=EXAMPLE_FUNCTION.split('\n');geometry(c,0,0,max(200,7*max(len(x) for x in lines)+20),14*len(lines)+12)
  entries.append(library_entry(E.tostring(f,encoding='unicode'),'関数'))
+ # State machine (v1.13.0): a state, the initial mark, the default box. Transitions are drawn as lines between states.
+ for kind,text,style,w,h,title in (('state','S0',STATE_STYLE,100,60,'状態'),('initial',' ',INITIAL_STYLE,20,20,'初期状態'),('fsm_default','default\nready = 1',DEFAULT_STYLE,160,48,'既定値（default）')):
+  f=E.Element('mxfile');r=new_page(f,'RTL','rtl');o,c=obj(r,kind,text,style,rtl_kind=kind);geometry(c,0,0,w,h)
+  entries.append(library_entry(E.tostring(f,encoding='unicode'),title))
  return entries
 EXAMPLE_EXPR='y = a & b;'
 EXAMPLE_FUNCTION="function [3:0] inc(input [3:0] v);\n  inc = v + 4'd1;\nendfunction"

@@ -4,6 +4,7 @@ from core.ir import active,library,part_dir,resolve,PROJECT
 from adapters.rtl import generate,rng,components_used
 from adapters import verilog
 from simulation import expect
+from core import fsm
 
 def run(d,scenario):
  if not shutil.which('iverilog') or not shutil.which('vvp'): raise ValueError('Install Icarus Verilog (iverilog and vvp on PATH)')
@@ -80,4 +81,22 @@ def waves(d,signals,prefix='tb.dut.'):
  for name,s in by.items():
   if name in known or not name.startswith(prefix):continue
   local=name[len(prefix):];out.append({'name':local,'group':'hier' if local.split('.',1)[0] in hier else 'internal','width':s['width'],'events':s['events'],'alias_of':conn.get(local)})
+ # State registers of state machines show state names; the top page's own state is shown with the ports.
+ names=state_names(d)
+ for w in out:
+  if w['name'] in names:
+   w['names']=names[w['name']]
+   if w['name']==fsm.STATE:w['group']='state'
+ return out
+
+def state_names(d,path='',seen=()):
+ """{signal path below the DUT: {binary code: state name}} for the state registers of every state machine in the design."""
+ out={}
+ if d.get('fsm'):
+  try:m=fsm.names_of_codes(d)
+  except Exception:m=None
+  if m:out[path+fsm.STATE]=m;out[path+fsm.NEXT]=m
+ for i in d['instances']:
+  sub=d.get('modules',{}).get(i['module'])
+  if sub is not None and i['module'] not in seen:out.update(state_names({**sub,'modules':d.get('modules',{})},path+i['name']+'.',(*seen,i['module'])))
  return out

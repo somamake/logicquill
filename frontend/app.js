@@ -1,4 +1,4 @@
-// LogicQuill v1.12.0 front end. draw.io (iframe) is the editor; this page only adds the RTL commands
+// LogicQuill v1.13.0 front end. draw.io (iframe) is the editor; this page only adds the RTL commands
 // around it. Parts are placed from draw.io's own "RTL 部品" palette, registered with the embed "configure" action.
 const $=id=>document.getElementById(id), frame=$('editor');
 let drawing=null,xml='',ready=false,symbolModule=null,circuitXML='',lastVcd=null,lastRTL=null,paletteEntries=[],lib={};
@@ -346,13 +346,15 @@ function dropProposal(){const p=shown?.proposal||proposal;proposal=shown=null;re
 // --- waveform viewer ---------------------------------------------------------------------
 // Times from the server are in timescale units; the viewer works in ns.
 let sim=null,zoom=null;const ROW=28,GROUP=22,HEAD=22,NS='http://www.w3.org/2000/svg';
-const GROUPS={port:'ポート',net:'内部ネット',alias:'別名（ポートと同じ信号）',internal:'部品内部',hier:'下位モジュール'};
+const GROUPS={port:'ポート',state:'状態',net:'内部ネット',alias:'別名（ポートと同じ信号）',internal:'部品内部',hier:'下位モジュール'};
 function hex(v,width){if(/[xz]/i.test(v))return v.length===1?v:v.toUpperCase().includes('X')?'X':'Z';const n=BigInt('0b'+(v||'0'));return width>1?n.toString(16).toUpperCase():n.toString()}
-function valueAt(w,t){let v=null;for(const [et,ev] of w.events){if(et*sim.scale<=t)v=ev;else break}return v===null?'':hex(v,w.width)}
+// A state register shows the name of its state (w.names: binary code -> name), else the number.
+function stateText(w,v){const n=w.names&&!/[xz]/i.test(v)&&w.names[v.padStart(w.width,'0').slice(-w.width)];return n||hex(v,w.width)}
+function valueAt(w,t){let v=null;for(const [et,ev] of w.events){if(et*sim.scale<=t)v=ev;else break}return v===null?'':stateText(w,v)}
 function niceStep(raw){const p=10**Math.floor(Math.log10(raw));return [1,2,5,10].map(k=>k*p).find(s=>s>=raw)}
 function drawWave(){
  const box=$('wave');if(!sim||box.closest('[hidden]'))return;
- const show=$('showInternal').checked,hier=$('showHier').checked,list=sim.waves.filter(w=>w.group==='port'||w.group==='net'||(w.group==='hier'?hier:show));
+ const show=$('showInternal').checked,hier=$('showHier').checked,list=sim.waves.filter(w=>w.group==='port'||w.group==='state'||w.group==='net'||(w.group==='hier'?hier:show));
  const width=Math.max(200,box.clientWidth-224);if(zoom===null)zoom=width/Math.max(1,sim.end);
  const W=Math.ceil(sim.end*zoom)+20,names=el('div',{class:'names'},el('div',{class:'head'}));
  const svg=document.createElementNS(NS,'svg'),add=(tag,a,text)=>{const n=document.createElementNS(NS,tag);for(const k in a)n.setAttribute(k,a[k]);if(text!==undefined)n.textContent=text;svg.append(n);return n};
@@ -367,8 +369,8 @@ function drawWave(){
    names.append(row);
    const hi=y+6,lo=y+ROW-6,mid=y+ROW/2,ev=w.events.map(([t,v])=>[t*sim.scale,v]);
    ev.forEach(([t,v],j)=>{const x1=x(t),x2=x(j+1<ev.length?ev[j+1][0]:sim.end),bad=/[xz]/i.test(v),col=bad?'#c0392b':'#0b5cad';
-    if(w.width===1&&!bad){const yy=v==='1'?hi:lo;add('line',{x1,x2,y1:yy,y2:yy,stroke:col,'stroke-width':1.5});if(j){const p=ev[j-1][1];if(p!==v)add('line',{x1,x2:x1,y1:hi,y2:lo,stroke:col,'stroke-width':1.5})}}
-    else{add('path',{d:`M${x1} ${mid}L${x1+3} ${hi}H${x2-3}L${x2} ${mid}L${x2-3} ${lo}H${x1+3}Z`,fill:bad?'#fdecec':'#eaf1fa',stroke:col});if(x2-x1>18)add('text',{x:x1+5,y:mid+4,'font-size':11,'font-family':'monospace',fill:'#1c2430'},hex(v,w.width))}});
+    if(w.width===1&&!bad&&!w.names){const yy=v==='1'?hi:lo;add('line',{x1,x2,y1:yy,y2:yy,stroke:col,'stroke-width':1.5});if(j){const p=ev[j-1][1];if(p!==v)add('line',{x1,x2:x1,y1:hi,y2:lo,stroke:col,'stroke-width':1.5})}}
+    else{add('path',{d:`M${x1} ${mid}L${x1+3} ${hi}H${x2-3}L${x2} ${mid}L${x2-3} ${lo}H${x1+3}Z`,fill:bad?'#fdecec':'#eaf1fa',stroke:col});if(x2-x1>18)add('text',{x:x1+5,y:mid+4,'font-size':11,'font-family':'monospace',fill:'#1c2430'},stateText(w,v))}});
    // Expected values that were not met: the cycle is shaded, the value is compared at the marked time (just before the clock edge).
    for(const f of sim.failures)if(f.signal===w.name&&w.group!=='internal'&&w.group!=='hier'){const from=f.cycle*sim.period;
     add('rect',{class:'mismatch',x:x(from),y:y+2,width:sim.period*zoom,height:ROW-4,fill:'#c0392b','fill-opacity':.18});add('line',{x1:x(f.time),x2:x(f.time),y1:y+2,y2:y+ROW-2,stroke:'#c0392b','stroke-dasharray':'2 2'});

@@ -2,6 +2,16 @@
 
 Development notes of each version, newest first. A section describes the state at that version; later ones may supersede it. For current usage see the [user guide](docs/usage-ja.md) (Japanese).
 
+## v1.13.0: State machines
+- **A page drawn as a state diagram is one module.** Palette 状態 (an ellipse: the first line is the state's name, the other lines its outputs while in it), 初期状態 (a black dot with an arrow to the state reset enters), 既定値（default） (outputs before anything else). An arrow from state to state carries `condition / outputs`; the outputs hold only while the condition does (Mealy). Expressions are Verilog, as in expression boxes; the page's functions may be called.
+- Outputs are worked out in the order written: 0, the default box, the state, the transition that holds; a later one wins, and an output may read another one (a warning if it is read before it is written).
+- RTL: a `case` statement with the state names as `localparam`s, binary codes in the order the states were drawn, registers `state` / `state_next`, the reset of the page's reset port. Check compiles it on Icarus.
+- Check: one clock and one reset port, no parts on the page, names of states, one initial state, unknown names and functions, `=` in a condition, writing an input, an unconditional arrow beside others, arrows that do not go from state to state; warnings for an output read before it is written and for a state that cannot be reached. A loop through a Mealy output is a combinational loop.
+- 図面を整える gives the arrows of a state diagram their arrowheads (Check lists them under 要整理).
+- The waveform shows `state` by name, right below the ports (`u_ctl.state` inside a module). The AI reads the diagram as `state_machine`, and the state by name in `sim`.
+- Limits: overlapping conditions are not checked yet (the arrow drawn later wins); no transitions from a frame yet; codes follow the drawing order and are not stored; the AI cannot change a state machine; scenarios cannot expect a state.
+- Tests: `tests/test_v1130.py` (Icarus: Moore and Mealy outputs, order of outputs, functions, as a module), browser test (drawing, arrowheads, AI read, waveform names, palette).
+
 ## v1.12.0: Expression boxes and function boxes
 - **An expression box** (palette 式) holds Verilog assignments: `y = a & b;`, `next[3:0] = hit ? 4'd0 : cnt + 4'd1`. Separated by ';' or a line break (inside parentheses a long expression may go on); `assign` may be written. 外観更新 makes the pins: inputs are the names read, outputs the names assigned; an output is as wide as written (`[N:0]`), an input as wide as its wire. Check asks for 外観更新 when text and pins differ.
 - **A function box** (palette 関数) holds Verilog `function ... endfunction` text; the expression boxes of the same page may call those functions.

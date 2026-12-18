@@ -99,7 +99,7 @@ class Drawing(unittest.TestCase):
   s=self.drawing();f=E.fromstring(s);E.SubElement(f,'diagram',name='expr',id='x').append(E.fromstring('<mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/></root></mxGraphModel>'))
   self.assertNotIn('modules',D.load(E.tostring(f,encoding='unicode'),0))
  def test_palette(self):
-  e=D.library_entries();self.assertEqual([x['title'] for x in e[-2:]],['式','関数'])
+  e=D.library_entries()[:-3];self.assertEqual([x['title'] for x in e[-2:]],['式','関数'])  # the state machine entries follow (v1.13.0)
   self.assertIn('rtl_module="expr"',e[-2]['xml']);self.assertIn('rtl_kind="function"',e[-1]['xml'])
 
 class AI(unittest.TestCase):

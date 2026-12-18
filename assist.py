@@ -65,7 +65,12 @@ def circuit(text,page):
  ports=[{'name':k,**{a:v for a,v in p.items() if v is not None}} for k,p in n['ports'].items()]
  boxes={i['name']:i['expr'] for i in d['instances'] if 'expr' in i}
  made=[{'name':k,**({'module':'expr','expr':boxes[k]} if k in boxes else {'module':p['module'],'parameters':p['parameters']}),**{a:p[a] for a in ('clock','reset') if p[a]!='auto'}} for k,p in n['parts'].items()]
- return {'ports':ports,'parts':made,'nets':[{'name':x['name'],'from':x['driver'],'to':x['sinks']} for x in d['nets']],**({'functions':d['functions']} if d.get('functions') else {})}
+ return {'ports':ports,'parts':made,'nets':[{'name':x['name'],'from':x['driver'],'to':x['sinks']} for x in d['nets']],**({'functions':d['functions']} if d.get('functions') else {}),**({'state_machine':machine(d['fsm'])} if d.get('fsm') else {})}
+
+def machine(m):
+ """A state diagram in words: states with their Moore outputs, the initial state, the arrows with their labels, the default box."""
+ return {'states':[{'name':s['name'],**({'outputs':s['outputs']} if s.get('outputs') else {})} for s in m['states']],'initial':m.get('initial'),
+  'transitions':[{'from':t['from'],'to':t['to'],**({'label':t['label']} if t.get('label') else {})} for t in m['transitions']],**({'default':m['default']} if m.get('default') else {})}
 
 def drawn(text,page):
  """Everything on a page that can be told, also of an unfinished drawing or a mere sketch: the circuit without loose wires,
@@ -78,10 +83,10 @@ def table(r,scenario):
  """Values of ports and nets in each cycle, taken where expect compares them (just before the clock edge)."""
  cycles=int(scenario.get('cycles',16));out={}
  for w in r['waves']:
-  if w['group'] not in ('port','net'):continue
+  if w['group'] not in ('port','state','net'):continue
   vals=[]
   for c in range(cycles):
-   v=expect.before(w['events'],(c*r['period']+r['period']/2)*1000/r['timescale_ps']);vals.append(int(v,2) if v and set(v)<={'0','1'} else None)
+   v=expect.before(w['events'],(c*r['period']+r['period']/2)*1000/r['timescale_ps']);vals.append((w.get('names') or {}).get(v.zfill(w['width']),int(v,2)) if v and set(v)<={'0','1'} else None)
   out[w['name']]=vals
  return out
 

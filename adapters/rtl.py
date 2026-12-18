@@ -1,5 +1,5 @@
 from core.ir import validate,validate_flat,library,lib_for,resolve,module_order
-from core import exprs
+from core import exprs,fsm
 
 def literal(v):
  """Parameter value: sized when it does not fit an unsized (32-bit) literal."""
@@ -8,7 +8,9 @@ def literal(v):
 def rng(w): return f'[{w-1}:0] ' if w>1 else ''
 
 def module_text(name,d,lib):
- """One Verilog module for the flat design d (its top ports become the module ports)."""
+ """One Verilog module for the flat design d (its top ports become the module ports); a state machine page
+ becomes its case statement (core/fsm.py)."""
+ if 'fsm' in d:return fsm.module_text(name,d)
  ep=validate_flat(d,lib)[1];d=resolve(d,lib)[0]
  lines=[f'module {name} (',',\n'.join(f"  {p['direction']} wire {rng(p['width'])}{p['name']}" for p in d['ports']),');']; connections={}
  for n in d['nets']:

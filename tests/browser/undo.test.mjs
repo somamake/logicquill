@@ -95,7 +95,7 @@ try {
   NPARTS = mods.length; NENTRIES = titles.length;
   const PRESETS = await page.evaluate(async () => Object.values(await api('library')).reduce((s, m) => s + (m.palette ? m.palette.length - 1 : 0), 0));  // extra palette entries (constant 0/1, counter/10 進)
   DFF = titles.indexOf('DFF'); EQ = titles.indexOf('EQ'); INPORT = titles.indexOf('入力ポート'); ZERO = titles.indexOf('定数 0'); ONE = titles.indexOf('定数 1'); SLICE = titles.indexOf('ビット取り出し');
-  check('palette: every component (incl. gates), constants 0/1 and input/output ports', await paletteItems(frame) === NENTRIES && NENTRIES === NPARTS + PRESETS + 4 && titles.slice(-2).join() === '式,関数' && mods.includes('nand2') && mods.includes('constant') && Math.min(DFF, EQ, INPORT, ZERO, ONE, SLICE) >= 0, JSON.stringify([await paletteItems(frame), titles]));
+  check('palette: every component (incl. gates), constants 0/1 and input/output ports', await paletteItems(frame) === NENTRIES && NENTRIES === NPARTS + PRESETS + 7 && titles.slice(-5).join() === '式,関数,状態,初期状態,既定値（default）' && mods.includes('nand2') && mods.includes('constant') && Math.min(DFF, EQ, INPORT, ZERO, ONE, SLICE) >= 0, JSON.stringify([await paletteItems(frame), titles]));
   check('outer add-part UI removed', await page.evaluate(n => !document.getElementById('insert') && !document.getElementById('module') && document.querySelectorAll('#parts li').length === n, NPARTS));
   const s0 = await state(frame), ir0 = await ir(page, false);
 
@@ -795,6 +795,46 @@ try {
     const c = cli(['check']); check('expression box: unconnected inputs are reported, nothing else', eq(c.errors, ['Unconnected u_expr.a', 'Unconnected u_expr.b', 'Unconnected u_expr.c']), JSON.stringify(c.errors));
     await f.evaluate(() => { __ui.editor.undoManager.undo(); __ui.editor.undoManager.undo(); }); await pg.waitForTimeout(800);
     check('expression box: undo takes back the function box and 外観更新', eq((await box()).pins, ['a', 'b', 'y']) && !cli(['read']).functions, JSON.stringify(await box()));
+    await pg.close();
+  }
+
+  // ---------------------------------------------------------------- state machine (v1.13.0)
+  console.log('# state machine');
+  {
+    const pg = await newPage(); pg.on('pageerror', e => { failures++; console.log('FAIL pageerror', e.message); }); pg.on('dialog', d => d.accept());
+    await pg.goto(`http://127.0.0.1:${PORT}/`); await pg.waitForFunction(() => document.getElementById('status').textContent.includes('準備完了'), null, { timeout: 90000 });
+    const f = pg.frames().find(x => x.url().includes('/drawio/')); await f.waitForFunction(() => window.Draw && (window.Draw.loadPlugin(ui => { window.__ui = ui; }), window.__ui), null, { timeout: 30000 });
+    const cli = args => { const r = spawnSync('python3', ['logicquill.py', '--port', String(PORT), ...args], { cwd: work, encoding: 'utf8' }); try { return JSON.parse(r.stdout); } catch { return r.stdout; } };
+    const waits = (fn, arg) => pg.waitForFunction(fn, arg, { timeout: 30000 }).then(() => true, () => false);
+    // A drawing as a person draws it: the lines between the states have no arrowhead yet (LogicQuill's wire style).
+    const path = join(PROJECTS, 'fsm', 'ctl.drawio'); mkdirSync(join(PROJECTS, 'fsm'), { recursive: true });
+    const made = spawnSync('python3', ['-c', `import sys;sys.path.insert(0,'tests');from test_v1130 import design;from adapters import drawio as D
+open(sys.argv[1],'w').write(D.export(design(default='ready = 1')).replace('endArrow=classic;','endArrow=none;'))`, path], { cwd: work, encoding: 'utf8' });
+    check('state machine: drawing written', made.status === 0, made.stderr);
+    await pg.evaluate(p => openDrawing(p), path); await waits(() => document.getElementById('status').textContent.startsWith('開きました')); await pg.waitForTimeout(800);
+    const look = () => f.evaluate(() => { const g = __ui.editor.graph, m = g.model, cells = Object.values(m.cells), st = c => g.view.getState(c);
+      const states = cells.filter(c => c.value?.getAttribute?.('rtl_kind') === 'state').map(c => ({ text: st(c)?.text?.value, shape: st(c)?.style?.shape, font: st(c)?.style?.fontFamily }));
+      const arrows = cells.filter(c => c.edge && ['state', 'initial'].includes(c.source?.value?.getAttribute?.('rtl_kind'))).map(c => st(c)?.style?.endArrow);
+      return { states, arrows, initial: cells.some(c => c.value?.getAttribute?.('rtl_kind') === 'initial' && st(c)?.style?.fillColor === '#000000') }; });
+    const l0 = await look();
+    check('state machine: states drawn as ellipses with name and outputs, initial mark black', l0.states.length === 2 && l0.states.every(s => s.shape === 'ellipse' && /Courier/.test(s.font)) && l0.states[1].text === 'RUN\nbusy = 1\nack = busy && valid' && l0.initial, JSON.stringify(l0));
+    await pg.click('#check'); await waits(() => document.getElementById('checkView').textContent.includes('arrowhead'));
+    check('state machine: Check asks for arrowheads, no errors', (await pg.textContent('#checkView')).includes('arrow IDLE -> RUN: arrowhead added') && eq(cli(['check']).errors, []), await pg.textContent('#checkView'));
+    await tidy(pg); const l1 = await look();
+    check('state machine: 図面を整える gives every arrow its head', l1.arrows.length === 3 && l1.arrows.every(a => a === 'classic'), JSON.stringify(l1.arrows));
+    const seen = cli(['read']);
+    check('state machine: the AI reads states, transitions and default, not a sketch', seen.state_machine?.initial === 'IDLE' && seen.state_machine.transitions.length === 2 && seen.state_machine.default === 'ready = 1' && seen.sketch === null, JSON.stringify(seen));
+    if (hasIcarus) {
+      await pg.click('[data-tab=scenario]'); await pg.fill('#scenario', JSON.stringify({ cycles: 6, period: 10, patterns: { rst_n: [0, 1], start: [0, 1, 0], done: [0, 0, 0, 1, 0], valid: [1] }, expect: { busy: [0, 0, 1, 1, 0, 0] } }));
+      await pg.click('#run'); await waits(() => document.getElementById('status').textContent.startsWith('シミュレーション完了') || document.getElementById('status').textContent === 'エラー');
+      await pg.click('[data-tab=wave]'); await pg.waitForTimeout(500);
+      const wave = await pg.evaluate(() => ({ status: document.getElementById('status').textContent, rows: [...document.querySelectorAll('#wave .row')].map(r => r.dataset.signal), groups: [...document.querySelectorAll('#wave .group')].map(g => g.textContent), texts: [...document.querySelectorAll('#wave svg text')].map(t => t.textContent) }));
+      check('state machine: simulated, the state shown by name with the ports', wave.status === 'シミュレーション完了（期待値と一致）' && wave.rows.includes('state') && wave.groups.includes('状態') && wave.texts.includes('IDLE') && wave.texts.includes('RUN'), JSON.stringify(wave));
+      if (process.env.SHOT5) await pg.screenshot({ path: process.env.SHOT5 });
+    }
+    const n0 = await f.evaluate(() => Object.values(__ui.editor.graph.model.cells).filter(c => c.value?.getAttribute?.('rtl_kind') === 'state').length);
+    await clickPalette(f, pg, (await pg.evaluate(async () => (await api('library-entries')).map(e => e.title))).indexOf('状態')); await pg.waitForTimeout(600);
+    check('state machine: a state from the palette', await f.evaluate(() => Object.values(__ui.editor.graph.model.cells).filter(c => c.value?.getAttribute?.('rtl_kind') === 'state').length) === n0 + 1);
     await pg.close();
   }
 

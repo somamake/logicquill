@@ -1,7 +1,7 @@
 import json,re,copy
 from contextvars import ContextVar
 from pathlib import Path
-from core import loops,exprs
+from core import loops,exprs,fsm
 ROOT=Path(__file__).resolve().parents[1]
 def components():
  """The standard parts (components/)."""
@@ -179,14 +179,20 @@ def validate(d):
   elif n in comps:errors.append(f'Module name {n} is already a component name')
   elif n in RESERVED:errors.append(f'Module name {n} is reserved')
  errors+=[f'Recursive module: {c}' for c in cycles(d)]
- lib=lib_for(d,comps);errs,endpoints=validate_flat(d,lib);errors+=errs
+ lib=lib_for(d,comps);errs,endpoints=flat(d,lib);errors+=errs
  if not any(e.startswith('Recursive') for e in errors):
   for n in module_order(d):  # callees first: a module's comb paths are known before it is used
-   errors+=[f'{n}: {e}' for e in validate_flat(mods[n],lib)[0]]
+   errors+=[f'{n}: {e}' for e in flat(mods[n],lib)[0]]
    sd=resolve(mods[n],lib)[0];errors+=[f'{n}: Combinational loop: {c}' for c in loops.find(sd,lib)]
-   lib[n]={**lib[n],'comb':{k:sorted(v) for k,v in loops.summary(sd,lib).items()}}
+   lib[n]={**lib[n],'comb':{k:sorted(v) for k,v in (fsm.comb_paths(sd) if 'fsm' in sd else loops.summary(sd,lib)).items()}}
   errors+=[f'Combinational loop: {c}' for c in loops.find(resolve(d,lib)[0],lib)]
  return errors,endpoints
+
+def flat(d,lib):
+ """validate_flat, or for a state machine page its own checks (core/fsm.py) and the endpoints of its ports."""
+ if 'fsm' not in d:return validate_flat(d,lib)
+ bad=[f'Invalid top port {p}' for p in d['ports'] if not ident(p['name']) or p['direction'] not in ('input','output') or type(p['width'])!=int or not 1<=p['width']<=64]
+ return bad+fsm.plan(d)['errors'],{'top.'+p['name']:('output' if p['direction']=='input' else 'input',p['width']) for p in d['ports']}
 
 def validate_flat(d,lib):
  d,resolve_errors=resolve(d,lib); endpoints={}; errors=[]; names=set(); lost=set()  # lost: instances of unknown modules

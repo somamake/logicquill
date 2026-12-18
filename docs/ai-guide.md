@@ -44,6 +44,8 @@ python3 logicquill.py cancel            # withdraw a proposal that the person ha
 
 **Expression boxes and function boxes.** In `read`, an expression box is a part with `"module": "expr"` and its text in `expr` (Verilog assignments such as `y[3:0] = a ^ b`; its pins are the names in it). The function boxes of the page are in `functions`, as written (Verilog `function ... endfunction`). You can wire the pins of a box that is there, but not yet add a box or change its text: propose that in words, for the person to write.
 
+**State machines.** A page drawn as a state diagram is one module; `read` gives it as `state_machine`: `states` (`name`, and `outputs` while in that state), `initial`, `transitions` (`from`, `to`, `label` = `condition / outputs`) and `default` (outputs before anything else). Outputs are worked out in the order written: 0, default, the state, the transition that holds; a later one wins. Transition outputs follow the inputs at once (Mealy). In `sim`, the row `state` gives the state names. You cannot change a state machine yet: propose changes in words.
+
 **Sketches.** The person may start with an idea instead of a circuit: plain draw.io boxes, arrows and texts, also next to a circuit that exists already. `read` returns them as `sketch`, or `null`:
 
 ```

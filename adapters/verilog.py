@@ -3,7 +3,7 @@ first component.json for a part that has none. Icarus only compiles here (no cod
 parameters are taken from its compiled output (.port_info / .param lines, checked with Icarus 12.0)."""
 import json,re,shutil,subprocess,tempfile,threading
 from pathlib import Path
-from core import ir,parts,exprs
+from core import ir,parts,exprs,fsm
 
 def search(folder):
  """iverilog options so that parts may use other parts, the standard components and `include their own files."""
@@ -99,6 +99,9 @@ def box_errors(d):
    if not names:out.append(f'{owner}function box: no "function name ... endfunction" in it');bad.add(t);continue
    e=compile_errors(f'module __functions;\n{t}\nendmodule\n');out+=[f'{owner}function {names[0]}: {x}' for x in e]
    if e:bad.add(t)
+  if x.get('fsm') and not bad and not fsm.plan(x)['errors']:
+   # The whole machine is one module; Icarus finds what the plan cannot (syntax, unknown widths of functions).
+   out+=[f'{owner}state machine: {e}' for e in compile_errors(fsm.module_text('__fsm',x),None,'__fsm')]
   for i in ir.resolve(x,lib)[0]['instances']:
    m=lib.get(i['module'])
    if not m or m.get('symbol')!='expr' or m['errors'] or bad&set(m['functions']):continue  # a broken function is reported once
