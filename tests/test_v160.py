@@ -2,13 +2,13 @@
 import re,unittest,urllib.error,urllib.request,xml.etree.ElementTree as E
 import assist
 from pathlib import Path
-from adapters import drawio as D,edit
+from adapters import drawio as D,edit,sketch
 from core.live import Live
 from test_v150 import COUNTER,PAGE,USE,WRAP,carry,names
 BOTH=carry(COUNTER,{'new_pages':[PAGE],'ops':USE})[0]['text'];TOP=names(BOTH)[0]
 def cells(s,page=0):return {o.get('id'):o for o in D.root(s,page)}
 def pid(s,page=0):return D.pages(s)[page]['id']
-def pick(s,*ids,page=0):return D.selected(s,pid(s,page),list(ids))
+def pick(s,*ids,page=0):return sketch.selected(s,pid(s,page),list(ids))
 def find(s,f,page=0):return next(k for k,o in cells(s,page).items() if f(o))
 def wire(s,a,b):
  ends=D.index(D.root(s,0))[1];return find(s,lambda o:D.cell_of(o) is not None and D.cell_of(o).get('edge')=='1' and (ends.get(D.cell_of(o).get('source')),ends.get(D.cell_of(o).get('target')))==(a,b))
@@ -17,7 +17,7 @@ def end(s,ep):return next(k for k,v in D.index(D.root(s,0))[1].items() if v==ep)
 def added(s,xml,f=lambda r:None):
  """Page 0 with another cell."""
  t=E.fromstring(s);r=t.find('diagram').find('mxGraphModel/root');r.append(E.fromstring(xml));f(r);return E.tostring(t,encoding='unicode')
-EMPTY={'page':TOP,'parts':[],'ports':[],'pins':[],'nets':[],'other':0}
+EMPTY={'page':TOP,'parts':[],'ports':[],'pins':[],'nets':[],'boxes':[],'arrows':[]}
 
 class Selected(unittest.TestCase):
  def test_part_port_pin(self):
@@ -37,19 +37,19 @@ class Selected(unittest.TestCase):
   u=part(BOTH,'u_cnt')
   s=added(BOTH,'<mxCell id="grp" style="group" vertex="1" parent="1"/>',lambda r:D.cell_of(next(o for o in r if o.get('id')==u)).set('parent','grp'))
   self.assertEqual(pick(s,'grp'),{**EMPTY,'parts':['u_cnt']})
-  s=added(s,'<mxCell id="txt" value="write side" vertex="1" parent="grp"/>');self.assertEqual(pick(s,'txt'),{**EMPTY,'other':1})   # not the whole group
- def test_what_is_no_circuit(self):
-  s=added(BOTH,'<mxCell id="txt" value="memo" vertex="1" parent="1"/>');self.assertEqual(pick(s,'txt'),{**EMPTY,'other':1})
-  self.assertIsNone(pick(BOTH));self.assertIsNone(pick(BOTH,'gone','0','1'));self.assertIsNone(D.selected(BOTH,'no page',[part(BOTH,'u_cnt')]))
+  s=added(s,'<mxCell id="txt" value="write side" vertex="1" parent="grp"/>');self.assertEqual(pick(s,'txt'),{**EMPTY,'boxes':['write side']})   # not the whole group
+ def test_box_and_nothing(self):
+  s=added(BOTH,'<mxCell id="txt" value="memo" vertex="1" parent="1"/>');self.assertEqual(pick(s,'txt'),{**EMPTY,'boxes':['memo']})
+  self.assertIsNone(pick(BOTH));self.assertIsNone(pick(BOTH,'gone','0','1'));self.assertIsNone(sketch.selected(BOTH,'no page',[part(BOTH,'u_cnt')]))
  def test_drawing_with_errors(self):
   s=added(BOTH,f'<mxCell id="loose" edge="1" parent="1" source="{end(BOTH,"u_cnt.q")}"/>')
   with self.assertRaises(ValueError):D.load(s,0)
-  self.assertEqual(pick(s,'loose',part(s,'u_hit')),{**EMPTY,'parts':['u_hit'],'nets':[{'name':None,'from':'u_cnt.q','to':[]}]})
+  self.assertEqual(pick(s,'loose',part(s,'u_hit')),{**EMPTY,'parts':['u_hit'],'arrows':[{'from':'u_cnt.q','to':None}]})
  def test_other_page_and_pages_without_id(self):
   u=next(k for k,v in D.index(D.root(BOTH,1))[0].items() if v=='u_and');self.assertEqual(pick(BOTH,u,page=1),{**EMPTY,'page':'is_three','parts':['u_and']})
   t=E.fromstring(BOTH)
   for d in t:d.attrib.pop('id',None)
-  s=E.tostring(t,encoding='unicode');self.assertEqual(D.selected(s,'made by draw.io',[u],1)['parts'],['u_and']);self.assertIsNone(D.selected(BOTH,'other id',[u],1))
+  s=E.tostring(t,encoding='unicode');self.assertEqual(sketch.selected(s,'made by draw.io',[u],1)['parts'],['u_and']);self.assertIsNone(sketch.selected(BOTH,'other id',[u],1))
 
 class Told(unittest.TestCase):
  def setUp(self):self.old=assist.LIVE;assist.LIVE=Live();self.addCleanup(setattr,assist,'LIVE',self.old)

@@ -6,6 +6,10 @@ Draw a digital circuit in [draw.io](https://github.com/jgraph/drawio), generate 
 
 draw.io で回路図を描き、そのまま Verilog を生成してシミュレーションするツールです。**日本語の使い方は [docs/usage-ja.md](docs/usage-ja.md)** を見てください。
 
+**Why:** to design with the speed of an AI while a person still understands the circuit and makes the decisions. The drawing is where both look at the same thing.
+
+**目的:** 人間が、回路を理解し、判断できる状態のまま、AI の速さを借りて設計する。
+
 ![A hierarchical adder in the editor, with its simulated waveforms](docs/images/screenshot.png)
 
 - **The drawing is the source.** Circuits are ordinary `.drawio` files; they look the same in plain draw.io.
@@ -14,7 +18,7 @@ draw.io で回路図を描き、そのまま Verilog を生成してシミュレ
 - **Your own parts:** put `<name>.sv` and a `component.json` in `parts/<name>/` next to the drawing, the same format as `components/`.
 - **Hierarchy:** one page is one module; place a page on another page to use it.
 - **Checks:** unconnected pins, width mismatches, multiple drivers, clock domains, recursion.
-- **Design with an AI:** it reads the open drawing and proposes changes with a command (`logicink.py`, [guide](docs/ai-guide.md)); you see each one in the drawing and accept it or take it back. LogicInk itself calls no AI service.
+- **Design with an AI:** it reads the open drawing, from a first sketch of boxes and arrows on, and proposes changes with a command (`logicink.py`, [guide](docs/ai-guide.md)); you see each one in the drawing and accept it or take it back. LogicInk itself calls no AI service.
 - **Undo:** the tool's own edits (tidy, symbol update) are undone with draw.io's Ctrl+Z.
 
 The user interface is in Japanese.

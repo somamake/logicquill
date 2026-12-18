@@ -3,7 +3,7 @@
 // v1.0.0 hierarchy: module list, page link, 置く + undo, hierarchical waves,
 // v1.0.1 module palette, offline only, v1.0.2 projects: save, open, unsaved changes,
 // v1.1.0 project parts: palette, list, changed files, draft, shape editor, simulation,
-// v1.3.0 proposals of an AI: command, view, accept, take back, v1.6.0 selection told to the AI).
+// v1.3.0 proposals of an AI: command, view, accept, take back, v1.6.0 selection told to the AI, v1.7.0 sketches).
 // Requires: RTL_DRAWIO_DIR = unpacked draw.io webapp (e.g. draw.war of jgraph/drawio), and
 //   npm install --prefix tests/browser && npx --prefix tests/browser playwright install chromium
 // Run: RTL_DRAWIO_DIR=/path/to/drawio node tests/browser/undo.test.mjs
@@ -736,7 +736,7 @@ try {
     await show(top); await pg.waitForTimeout(700); const doc0 = await canon(), h0 = await hist(), dirty0 = await pg.evaluate(() => dirty());
     const at = await f.evaluate(() => { const g = __ui.editor.graph, c = Object.values(g.model.cells).find(c => c.value?.getAttribute?.('rtl_instance') === 'u_cnt'); g.scrollCellToVisible(c, true); const s = g.view.getState(c), r = g.container.getBoundingClientRect(); return [r.left + s.getCenterX() - g.container.scrollLeft, r.top + s.getCenterY() - g.container.scrollTop]; });
     const fr = await (await f.frameElement()).boundingBox(); await pg.mouse.click(fr.x + at[0], fr.y + at[1]);
-    check('selection: a click on a part is told to the AI and shown', await chip('u_cnt') && eq(picked(), { page: top, parts: ['u_cnt'], ports: [], pins: [], nets: [], other: 0 }), JSON.stringify(picked()));
+    check('selection: a click on a part is told to the AI and shown', await chip('u_cnt') && eq(picked(), { page: top, parts: ['u_cnt'], ports: [], pins: [], nets: [], boxes: [], arrows: [] }), JSON.stringify(picked()));
     if (process.env.SHOT2) await pg.screenshot({ path: process.env.SHOT2 });
     await choose(['u_cnt', 'u_hit', 'wires']); check('selection: several parts and wires', await chip('u_hit') && picked().parts.length === 2 && picked().nets.some(n => n.from === 'u_cnt.q' && n.to.includes('u_hit.a')), JSON.stringify(picked()));
     await pg.focus('#scenario').catch(() => {}); await pg.evaluate(() => document.activeElement.blur()); await pg.waitForTimeout(500); check('selection: stays when the person leaves the drawing', picked()?.parts.length === 2);
@@ -744,7 +744,17 @@ try {
     await show('is_three'); check('selection: gone on another page', await chip('') && picked() === null, JSON.stringify(picked()));
     await choose(['u_and']); check('selection: names the page on screen, not the target page', await chip('u_and') && picked().page === 'is_three' && await selected() === top, JSON.stringify(picked()));
     await f.evaluate(() => { const g = __ui.editor.graph, v = g.insertVertex(g.getDefaultParent(), null, 'text', 600, 400, 60, 20, 'text;'); g.setSelectionCell(v); });
-    check('selection: text is only counted', await chip('回路以外 1 個') && picked().other === 1 && picked().parts.length === 0, JSON.stringify(picked())); await undo();
+    check('selection: a text is told by its words', await chip('text') && eq(picked().boxes, ['text']) && picked().parts.length === 0, JSON.stringify(picked())); await undo();
+    // ---- a sketch beside the circuit (v1.7.0): drawn with draw.io's own functions, read by the AI, not a hindrance for it
+    await show('is_three'); await pg.waitForTimeout(500); const had = cli(['read', '--page', 'is_three']).out;
+    await f.evaluate(() => { const g = __ui.editor.graph, p = g.getDefaultParent(), m = g.model; m.beginUpdate(); try { const a = g.insertVertex(p, 'sk1', '<b>受信</b><br>UART', 100, 700, 120, 60, 'rounded=0;html=1;'), b = g.insertVertex(p, 'sk2', 'FIFO', 400, 700, 120, 60, 'rounded=0;html=1;'); g.insertEdge(p, 'sk3', '8bit', a, b); const and = Object.values(m.cells).find(c => c.value?.getAttribute?.('rtl_instance') === 'u_and'), pin = and.children.find(c => c.value?.getAttribute?.('rtl_pin') === 'y'); g.insertEdge(p, 'sk4', '', pin, b); } finally { m.endUpdate(); } });
+    await pg.waitForTimeout(1500); const seen = cli(['read', '--page', 'is_three']).out;
+    check('sketch: boxes and arrows are read', had.sketch === null && eq(seen.sketch.boxes.map(b => b.text || b.name), ['受信\nUART', 'FIFO']) && eq(seen.sketch.arrows, [{ from: '受信 UART', to: 'FIFO', text: '8bit' }, { from: 'u_and.y', to: 'FIFO' }]), JSON.stringify(seen.sketch));
+    check('sketch: the circuit beside it is still read', eq(seen.parts, had.parts) && eq(seen.nets, had.nets) && !seen.problem);
+    await f.evaluate(() => { const g = __ui.editor.graph; g.setSelectionCells(['sk1', 'sk3'].map(i => g.model.getCell(i))); });
+    check('sketch: selected box and arrow are told and shown', await chip('受信 UART、8bit（受信 UART → FIFO）') && eq(picked().boxes, ['受信 UART']) && picked().arrows.length === 1, `${await pg.textContent('#selectionNames')} ${JSON.stringify(picked())}`);
+    if (process.env.SHOT3) await pg.screenshot({ path: process.env.SHOT3 });
+    await undo(); check('sketch: taken back', await canon() === doc0);
     // A module changed by a proposal: the page that uses it is checked too.
     await send({ message: 'ポートの幅を変えます', page: 'is_three', ops: [{ op: 'set_port', name: 'a', width: 3 }] }); const wide = await view();
     check('module changed: errors on the page that uses it are shown', wide && (await pg.textContent('#proposalBrief')).includes('wrap: '), await pg.textContent('#proposalBrief'));

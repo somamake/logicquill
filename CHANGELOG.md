@@ -2,6 +2,14 @@
 
 Development notes of each version, newest first. A section describes the state at that version; later ones may supersede it. For current usage see the [user guide](docs/usage-ja.md) (Japanese).
 
+## v1.7.0: An AI reads a drawing from the first sketch on
+- **Boxes, arrows and texts that are not circuit are told to the AI** (`sketch` in `logicink.py read`): what is written in them, what points to what, what is drawn around what. Plain draw.io shapes, no notation of our own; also beside and around parts of a circuit. So an idea can be discussed before there is a circuit.
+- **An unfinished wire no longer hides the rest from the AI.** A wire that does not connect two pins is listed as an arrow and the circuit is read without it. RTL generation, simulation, Check and proposals are as strict as before.
+- What only stands close to something is reported as a guess (`near`, `from_near`, `to_near`).
+- The selection names boxes and arrows (`boxes`, `arrows`; before: only a count, `other`).
+- Limits: only reading, an AI cannot draw boxes; pictures and freehand lines are not understood.
+- Tests: `tests/test_v170.py`, browser test (sketch beside a circuit). All 155 pages of the example diagrams that come with draw.io v32.8.3 were read without an error (tried by hand, not part of the tests).
+
 ## v1.6.0: "This one" for an AI, pages above are checked
 - **What the person has selected in draw.io is told to the AI** as parts, ports, pins and nets (`selected` in `logicink.py status` and `read`), so a request can say "change this". The same names are shown above the lower panel. The selection is not stored in the drawing, makes no undo step and starts nothing by itself.
 - **A proposal that changes a module is checked on the pages that use it**, directly or through other pages. Errors and warnings that were not there before are reported with the name of the page. Before, a changed port could break a page above without notice.

@@ -190,44 +190,6 @@ def users(s,page):
   except ValueError:pass
  return out
 
-def selected(s,page_id,ids,at=None):
- """What the cells `ids`, selected on the page with id page_id, are in the circuit: {page, parts, ports, pins, nets,
- other}; None if nothing of the page is selected. A label or triangle stands for its part, a name or dot for its net, a
- group for what is in it. at: index of the page, for a file whose pages have no ids yet. nets: {name, from, to}, where `to` has only the selected branches. other: number of
- selected things that are not part of the circuit. Also works on a drawing with errors (name null: no valid net)."""
- f=E.fromstring(s);t=next((t for t in page_table(f) if t['id']==page_id or t['id'] is None and t['index']==at),None)
- if t is None or t['root'] is None:return None
- r=t['root'];cells={o.get('id'):o for o in r if cell_of(o) is not None};owners,endpoints,_=index(r);kids={}
- for k,o in cells.items():kids.setdefault(cell_of(o).get('parent'),[]).append(k)
- try:nets={n['driver']:n for n in load_root(r,page_table(f))[0]['nets']}
- except ValueError:nets={}
- parts=[];ports=[];pins=[];found={};other=0
- def put(l,x):
-  if x not in l:l.append(x)
- def known(k):
-  o=cells[k];c=cell_of(o)
-  if k in owners:put(parts,owners[k])
-  elif k in endpoints:ep=endpoints[k];put(ports,ep[4:]) if o.get('rtl_kind')=='port' else put(pins,ep)
-  elif o.get('rtl_kind')=='junction' and o.get('rtl_net') in nets:found.setdefault(o.get('rtl_net'),[]).extend(nets[o.get('rtl_net')]['sinks'])
-  elif c.get('edge')=='1' and (o.get('rtl_kind')=='net' or c.get('source') in endpoints or c.get('target') in endpoints):
-   found.setdefault(endpoints.get(c.get('source')),[]).append(endpoints.get(c.get('target')))
-  else:return False
-  return True
- def whole(k):
-  """The name on a wire means the net, not only the branch that carries the name."""
-  ep=endpoints.get(cell_of(cells[k]).get('source'))
-  if ep in nets:found.setdefault(ep,[]).extend(nets[ep]['sinks']);return True
-  return known(k)
- def inside(k):return sum([known(q) or inside(q) for q in kids.get(k,[])])>0
- for k in dict.fromkeys(ids):
-  if k not in cells or k in ('0','1'):continue
-  up=k;hit=known(k)
-  while not hit and cell_of(cells[up]).get('parent') in cells:
-   label=cells[up].get('rtl_kind')=='net_label';up=cell_of(cells[up]).get('parent');hit=whole(up) if label else known(up)
-  if not hit and not inside(k):other+=1
- if not (parts or ports or pins or found or other):return None
- return {'page':t['name'],'parts':parts,'ports':ports,'pins':pins,'nets':[{'name':nets[d]['name'] if d in nets else None,'from':d,'to':list(dict.fromkeys(x for x in to if x))} for d,to in found.items()],'other':other}
-
 def page_index(f,page=None):
  ps=f.findall('diagram')
  if page is None:page=next((i for i,p in enumerate(ps) if p.get('rtl_top')=='1'),next((i for i,p in enumerate(ps) if p.get('name')=='RTL'),0))

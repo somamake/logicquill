@@ -3,7 +3,7 @@ operations on a copy, propose them. A proposal only reaches the person; the brow
 accepts or rejects it there. Nothing here writes a file or calls an AI."""
 import hashlib,json
 from pathlib import Path
-from adapters import drawio,edit,verilog
+from adapters import drawio,edit,sketch,verilog
 from core import files,parts
 from core.ir import library,part_dir
 from core.live import Live
@@ -30,7 +30,7 @@ def page_of(text,name,default):
 def pointed(doc):
  """What the person has selected in the open drawing, in the names of the circuit; None: nothing."""
  q=doc.get('selection')
- return drawio.selected(doc['text'],q.get('page'),q['ids'],q.get('index')) if isinstance(q,dict) and isinstance(q.get('ids'),list) and q['ids'] else None
+ return sketch.selected(doc['text'],q.get('page'),q['ids'],q.get('index')) if isinstance(q,dict) and isinstance(q.get('ids'),list) and q['ids'] else None
 
 def publish(b):
  """The browser sends its document; the answer is what an AI is told about the selection, to show it to the person."""
@@ -65,6 +65,13 @@ def circuit(text,page):
  ports=[{'name':k,**{a:v for a,v in p.items() if v is not None}} for k,p in n['ports'].items()]
  made=[{'name':k,'module':p['module'],'parameters':p['parameters'],**{a:p[a] for a in ('clock','reset') if p[a]!='auto'}} for k,p in n['parts'].items()]
  return {'ports':ports,'parts':made,'nets':[{'name':x['name'],'from':x['driver'],'to':x['sinks']} for x in d['nets']]}
+
+def drawn(text,page):
+ """Everything on a page that can be told, also of an unfinished drawing or a mere sketch: the circuit without loose wires,
+ and the boxes and arrows that are not circuit. 'problem': why the circuit could not be read."""
+ try:rest=sketch.finished(text);out={**circuit(rest,page),'implicit':check(rest,page)['implicit']}
+ except (ValueError,KeyError,TypeError,AttributeError) as e:out={'ports':[],'parts':[],'nets':[],'implicit':[],'problem':str(e)}
+ return {**out,'sketch':sketch.read(text,page)}
 
 def table(r,scenario):
  """Values of ports and nets in each cycle, taken where expect compares them (just before the clock edge)."""
@@ -173,10 +180,13 @@ def ask(b,roots):
    LIVE.move(q['id'],'cancelled');return {'cancelled':q['id']}
   if do in ('read','check','sim'):
    page=page_of(text,b.get('page'),d['page'])
-   if do=='check':c=check(text,page);return {'errors':c['errors'],'warnings':c['warnings'],'clock_domains':{k:v['pins'] for k,v in c['clock_domains'].items()},'implicit':c['implicit']}
+   if do=='check':
+    try:c=check(text,page)
+    except ValueError as e:return {'errors':[str(e)],'warnings':[],'clock_domains':{},'implicit':[]}
+    return {'errors':c['errors'],'warnings':c['warnings'],'clock_domains':{k:v['pins'] for k,v in c['clock_domains'].items()},'implicit':c['implicit']}
    if do=='sim':return simulate(text,page,scenario_for(d,page))
    sc,bad=scenario_of(scenario_for(d,page))
-   return {'file':name,'page':ps[page]['name'],'selected':pointed(d),**circuit(text,page),'implicit':check(text,page)['implicit'],'scenario':sc if bad is None else {'error':bad},'proposal':state}
+   return {'file':name,'page':ps[page]['name'],'selected':pointed(d),**drawn(text,page),'scenario':sc if bad is None else {'error':bad},'proposal':state}
   if do in ('try','propose'):
    p=given(b.get('proposal'));done,f=outcome(text,d['page'],lambda page:scenario_for(d,page),p);out={'changes':{c['page']+(' (new page)' if c['new'] else ''):c['lines'] for c in done['changes']},**f}
    if do=='try':return {**out,'page':done['page_name'],**circuit(done['text'],done['page'])}
