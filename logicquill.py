@@ -12,7 +12,7 @@ def call(port,body,timeout=90):
   try:text=json.loads(e.read())['error']
   except Exception:text=str(e)
   raise SystemExit(refuse(text))
- except OSError as e:raise SystemExit(refuse(f'LogicQuill does not answer on port {port} ({e}): start server.py, or give --port'))
+ except OSError as e:raise SystemExit(refuse(f'LogicQuill does not answer on port {port} ({e}): ask the person to run ./start.sh, or give --port'))
 def refuse(text):print(text,file=sys.stderr);return 1
 
 def rows(v,depth=0):

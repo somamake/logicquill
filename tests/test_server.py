@@ -26,11 +26,11 @@ class Server(unittest.TestCase):
    self.assertEqual(self.get(base+'/drawio/../server.py')[0],404)
    self.assertEqual(self.get(base+'/drawio/%2e%2e/%2e%2e/server.py')[0],404)
  def test_drawio_is_required(self):
-  env={k:v for k,v in os.environ.items() if k!='RTL_DRAWIO_DIR'}
+  # v1.9.0: without --drawio, RTL_DRAWIO_DIR or else drawio/ of install.sh is used; here both name a folder without draw.io
   with tempfile.TemporaryDirectory() as tmp:
-   for args in ([],['--drawio',tmp]):  # not given; not a draw.io webapp
+   for args,env in (([],{**os.environ,'RTL_DRAWIO_DIR':tmp}),(['--drawio',tmp],{k:v for k,v in os.environ.items() if k!='RTL_DRAWIO_DIR'})):
     r=subprocess.run([sys.executable,'server.py',*args],cwd=ROOT,env=env,capture_output=True,text=True,timeout=20)
-    self.assertEqual(r.returncode,2);self.assertIn('--drawio',r.stderr.splitlines()[-1])
+    self.assertEqual(r.returncode,2);self.assertIn('--drawio',r.stderr.splitlines()[-1]);self.assertIn('install.sh',r.stderr)
  def test_other_hosts_are_refused(self):
   with tempfile.TemporaryDirectory() as tmp:
    Path(tmp,'index.html').write_text('x');base=self.start(Path(tmp))

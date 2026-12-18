@@ -12,16 +12,29 @@ LogicQuill は、draw.io で回路図を描き、そのまま Verilog（RTL）�
 ### 必要なもの
 | もの | 用途 | 入れ方の例 |
 |---|---|---|
-| Python 3.9 以上 | サーバー | 追加の pip パッケージは不要 |
-| Icarus Verilog（`iverilog`, `vvp`） | シミュレーション | `sudo apt install iverilog` |
-| draw.io の webapp | 回路図エディタ | [draw.io のリリース](https://github.com/jgraph/drawio/releases) から `draw.war` を取得して展開（動作確認は v32.8.3） |
+| Python 3.9 以上 | サーバー | Ubuntu や WSL には最初から入っています。追加の pip パッケージは不要 |
+| Icarus Verilog（`iverilog`, `vvp`） | シミュレーション | `sudo apt install iverilog`（macOS は `brew install icarus-verilog`） |
+| draw.io の webapp | 回路図エディタ | `./install.sh` が入れます |
+
+### 準備（初めの 1 回だけ）
+```sh
+git clone https://github.com/somamake/logicquill.git
+cd logicquill
+./install.sh
+```
+`install.sh` は、draw.io（v32.8.3、約 55 MB）を GitHub からダウンロードし、公開されているチェックサムと照らしてから、このフォルダの `drawio/` に展開します。Python の版を確かめ、Icarus Verilog が無ければ入れ方を表示します。このフォルダの外には何も入れず、sudo も使いません。
+
+インターネットにつながらない PC では、別の PC で `draw.war`（v32.8.3）を取ってきて `./install.sh --war draw.war` とします。
 
 ### 起動
 ```sh
-# draw.war を展開したフォルダを指定する（必須。環境変数 RTL_DRAWIO_DIR でもよい）
-python3 server.py --drawio ~/.local/share/drawio/current
+./start.sh
 ```
-ブラウザで http://127.0.0.1:8765 を開きます。ポートを変えるときは `--port 9000`、ファイルの画面が最初に開くフォルダを変えるときは `--projects ~/work/rtl` を付けます。
+サーバーが起動し、ブラウザで LogicQuill が開きます（WSL では Windows のブラウザ）。止めるときは、起動した端末で Ctrl+C を押します。
+
+ポートを変えるときは `./start.sh --port 9000`、ファイルの画面が最初に開くフォルダを変えるときは `--projects ~/work/rtl`、ブラウザを開かないときは `--no-open` を付けます。すでに起動していると「Port 8765 cannot be used」と出るので、そのままブラウザで http://127.0.0.1:8765 を開いてください。
+
+スクリプトを使わずに起動するときは、`python3 server.py --drawio <draw.war を展開したフォルダ>` とし、http://127.0.0.1:8765 を開きます。
 
 draw.io は自分の PC から読み込むので、draw.io を一度取得すれば**インターネット接続なしで動きます**。画面からの外部への通信（読み込み・送信）はブラウザに遮断させています（図に付けた外部サイトへのリンクを自分でクリックした場合は、そのサイトが開きます）。そのため、オンラインのサービスを使う draw.io の機能や、外部サイトの画像の表示は使えません。
 
@@ -323,10 +336,12 @@ cpu/parts/my_add/
 同じ図面を、あなたと AI（Claude Code など、コマンドを実行できるもの）が交代で作っていけます。AI は小さな変更を「提案」として送り、あなたが図面の上で見て、採用するか戻すかを決めます。
 
 ### 始め方
-1. LogicQuill を起動し、ブラウザで図面を開きます。一から作るときは「新規」を押します。
-2. AI を LogicQuill のフォルダで動かし、次のように頼みます。
+1. `./start.sh` で LogicQuill を起動し、ブラウザで図面を開きます。一から作るときは「新規」を押します。
+2. AI を LogicQuill のフォルダで起動し、そのまま頼みます。
 
-   > docs/ai-guide.md を読んで、LogicQuill で開いている図面に、en=1 の間だけ数える 2 ビットのカウンタを作ってください。
+   > 開いている図面に、en=1 の間だけ数える 2 ビットのカウンタを作ってください。
+
+   AI は、このフォルダの `AGENTS.md` から AI 向けの説明（docs/ai-guide.md）を見つけます。`AGENTS.md` を読まない AI には、「docs/ai-guide.md を読んで」と一言添えてください。
 
 3. 提案が届くと、画面の上に説明、変更の一覧、Check とシミュレーションの結果が出ます。**この時点では図面は変わりません。**
 

@@ -1,6 +1,6 @@
 from http.server import SimpleHTTPRequestHandler,ThreadingHTTPServer
 from pathlib import Path
-import argparse,json,os,urllib.parse
+import argparse,json,os,shutil,subprocess,threading,urllib.parse,webbrowser
 import assist
 from core import ir
 from core.ir import ROOT,library,validate
@@ -104,19 +104,40 @@ class Handler(SimpleHTTPRequestHandler):
    with parts.use(folder):out=actions[self.path]()
    self.send_json(out)
   except Exception as e:self.send_json({'error':str(e)},400)
+def opener(url,osrelease=None,which=shutil.which):
+ """Command that opens url in the person's browser, or None for Python's webbrowser. Under WSL that is the
+ Windows browser, which Python does not know."""
+ if osrelease is None:
+  try:osrelease=Path('/proc/sys/kernel/osrelease').read_text()
+  except OSError:osrelease=''
+ if 'microsoft' not in osrelease.lower():return None
+ if which('wslview'):return ['wslview',url]
+ if which('explorer.exe'):return ['explorer.exe',url]
+ return None
+def open_browser(url):
+ try:
+  c=opener(url)
+  if c:subprocess.Popen(c,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+  elif not webbrowser.open(url):raise OSError
+ except OSError:print(f'Could not open a browser: open {url} yourself',flush=True)
 def main(argv=None):
  a=argparse.ArgumentParser(description='LogicQuill server')
  a.add_argument('--port',type=int,default=8765)
- a.add_argument('--drawio',metavar='DIR',default=os.environ.get('RTL_DRAWIO_DIR'),help='unpacked draw.io webapp (draw.war of https://github.com/jgraph/drawio/releases), served at /drawio/; required (or set RTL_DRAWIO_DIR)')
+ a.add_argument('--drawio',metavar='DIR',default=os.environ.get('RTL_DRAWIO_DIR') or str(ROOT/'drawio'),help='unpacked draw.io webapp, served at /drawio/ (default: drawio/ made by install.sh, or RTL_DRAWIO_DIR)')
  a.add_argument('--projects',metavar='DIR',default=os.environ.get('RTL_PROJECTS_DIR') or '~/rtl-projects',help='folder where the file dialog starts (default: ~/rtl-projects, or RTL_PROJECTS_DIR)')
  a.add_argument('--allow',metavar='DIR',action='append',default=[],help='another folder whose drawings and scenarios may be opened and saved, besides the home folder and --projects (can be repeated)')
+ a.add_argument('--open',action=argparse.BooleanOptionalAction,default=False,help='open LogicQuill in the browser when it is ready (start.sh does; --no-open: not)')
  o=a.parse_args(argv)
- if not o.drawio:a.error('--drawio DIR (or RTL_DRAWIO_DIR) is required: the unpacked draw.war of https://github.com/jgraph/drawio/releases')
  d=Path(o.drawio).expanduser().resolve()
- if not (d/'index.html').is_file():a.error(f'--drawio must contain index.html of the draw.io webapp: {d}')
+ if not (d/'index.html').is_file():a.error(f'no draw.io web app in {d}: run ./install.sh, or give --drawio DIR with the unpacked draw.war of https://github.com/jgraph/drawio/releases')
  Handler.drawio_dir=d;Handler.projects_dir=Path(o.projects).expanduser().resolve();Handler.allow=[Path(p).expanduser().resolve() for p in o.allow]
  if [p for p in Handler.allow if not p.is_dir()]:a.error('--allow: no such folder')
  if Handler.projects_dir.exists() and not Handler.projects_dir.is_dir():a.error(f'--projects is not a folder: {Handler.projects_dir}')
- print(f'Open http://127.0.0.1:{o.port}  (draw.io: {d}, projects: {Handler.projects_dir})',flush=True)
- ThreadingHTTPServer(('127.0.0.1',o.port),Handler).serve_forever()
+ url=f'http://127.0.0.1:{o.port}'
+ try:server=ThreadingHTTPServer(('127.0.0.1',o.port),Handler)
+ except OSError as e:raise SystemExit(f'Port {o.port} cannot be used ({e.strerror}): LogicQuill may be running already, then open {url}; or give --port')
+ print(f'Open {url}  (draw.io: {d}, projects: {Handler.projects_dir})  Stop: Ctrl+C',flush=True)
+ if o.open:threading.Thread(target=open_browser,args=(url,),daemon=True).start()
+ try:server.serve_forever()
+ except KeyboardInterrupt:print('LogicQuill stopped',flush=True)
 if __name__=='__main__':main()

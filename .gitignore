@@ -1,3 +1,6 @@
 __pycache__/
 *.pyc
 node_modules/
+drawio/
+.drawio-*/
+drawio.old/

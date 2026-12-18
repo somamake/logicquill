@@ -1,0 +1,79 @@
+#!/usr/bin/env python3
+"""Puts the draw.io web app into drawio/ next to this file (run through install.sh), and says what else is missing.
+draw.io is not part of this repository: its release file draw.war is downloaded from GitHub and checked against
+the checksum below, so the version is the one LogicQuill is tested with. Python packages are not needed."""
+import argparse,hashlib,platform,shutil,sys,tempfile,urllib.request,zipfile
+from pathlib import Path
+
+ROOT=Path(__file__).resolve().parent
+VERSION='32.8.3'
+URL=f'https://github.com/jgraph/drawio/releases/download/v{VERSION}/draw.war'
+SHA256='2aaaa5f736f2db4ab25c24ded49869d00a631856bc7f54bb23a22478fbf65470'  # as published with the release
+MARK='.logicquill-version'  # in drawio/: which version was put there
+
+def say(*a):print(*a,flush=True)
+
+def system():
+ """'mac', 'apt', 'dnf' or None: how this machine installs programs."""
+ if platform.system()=='Darwin':return 'mac'
+ for name in ('apt','dnf'):
+  if shutil.which(name):return name
+ return None
+
+def icarus_hint(how):
+ return {'apt':'sudo apt install iverilog','dnf':'sudo dnf install iverilog','mac':'brew install icarus-verilog'}.get(how,'see https://steveicarus.github.io/iverilog/usage/installation.html')
+
+def installed(dest):
+ m=dest/MARK
+ return m.read_text().strip() if (dest/'index.html').is_file() and m.is_file() else None
+
+def fetch(url,to):
+ say(f'Downloading draw.io {VERSION} (about 55 MB) from {url}')
+ with urllib.request.urlopen(url,timeout=60) as r,open(to,'wb') as f:
+  total=int(r.headers.get('Content-Length') or 0);got=0;shown=-1
+  while True:
+   b=r.read(1<<20)
+   if not b:break
+   f.write(b);got+=len(b)
+   if total and got*10//total!=shown:shown=got*10//total;print(f'\r  {got*100//total}%',end='',file=sys.stderr,flush=True)
+ if total:print(file=sys.stderr)
+
+def digest(path):
+ h=hashlib.sha256()
+ with open(path,'rb') as f:
+  for b in iter(lambda:f.read(1<<20),b''):h.update(b)
+ return h.hexdigest()
+
+def unpack(war,dest,version):
+ """Unpacks into a new folder beside dest and swaps it in only when complete: a broken download leaves the old one."""
+ new=Path(tempfile.mkdtemp(prefix='.drawio-',dir=dest.parent))
+ try:
+  with zipfile.ZipFile(war) as z:z.extractall(new)  # extractall drops absolute paths and '..'
+  if not (new/'index.html').is_file():raise SystemExit(f'{war} is not the draw.io web app: it has no index.html')
+  (new/MARK).write_text(version+'\n')
+  if dest.exists():
+   old=dest.with_name(dest.name+'.old');shutil.rmtree(old,ignore_errors=True);dest.rename(old);new.rename(dest);shutil.rmtree(old,ignore_errors=True)
+  else:new.rename(dest)
+ finally:shutil.rmtree(new,ignore_errors=True)
+
+def main(argv=None,url=URL,sha=SHA256,version=VERSION,dest=None):
+ a=argparse.ArgumentParser(description=f'Put draw.io {VERSION} into drawio/ and check what else LogicQuill needs.')
+ a.add_argument('--war',metavar='FILE',help='use this draw.war instead of downloading it (it must be the same version)')
+ a.add_argument('--force',action='store_true',help='install draw.io again even if it is there')
+ o=a.parse_args(argv);dest=Path(dest or ROOT/'drawio')
+ if not o.force and installed(dest)==version:say(f'draw.io {version} is already in {dest}')
+ else:
+  with tempfile.TemporaryDirectory(dir=dest.parent) as t:
+   war=Path(o.war).expanduser() if o.war else Path(t)/'draw.war'
+   if not o.war:
+    try:fetch(url,war)
+    except OSError as e:raise SystemExit(f'Could not download draw.io: {e}\nDownload {url} yourself and run: ./install.sh --war draw.war')
+   if digest(war)!=sha:raise SystemExit(f'{war} is not draw.io {version} as released (checksum differs): nothing was installed')
+   unpack(war,dest,version)
+  say(f'draw.io {version} is in {dest}')
+ if shutil.which('iverilog') and shutil.which('vvp'):say('Icarus Verilog: found')
+ else:say(f'Icarus Verilog is missing: drawing works, simulation does not. Install it with:\n  {icarus_hint(system())}')
+ say('Start LogicQuill with: ./start.sh')
+ return 0
+
+if __name__=='__main__':sys.exit(main())

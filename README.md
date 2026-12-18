@@ -25,31 +25,35 @@ The user interface is in Japanese.
 
 ## Getting started
 
-You need Python 3.9 or later (no packages), a browser, Icarus Verilog (for simulation) and the draw.io web app, which is not included here.
+You need Python 3.9 or later (no packages), a browser and Icarus Verilog (for simulation).
 
 ```sh
-sudo apt install iverilog unzip
-
-# draw.io web app: download draw.war from https://github.com/jgraph/drawio/releases (tested with v32.8.3)
-unzip draw.war -d ~/drawio
-
+sudo apt install iverilog          # macOS: brew install icarus-verilog
 git clone https://github.com/somamake/logicquill.git
 cd logicquill
-python3 server.py --drawio ~/drawio
+./install.sh                       # puts draw.io into drawio/ (downloaded once, about 55 MB)
+./start.sh                         # starts LogicQuill and opens it in the browser
 ```
 
-Open http://127.0.0.1:8765. Choose a sample (サンプルを開く) and press シミュレーション実行 to see its waveforms.
+`install.sh` downloads the draw.io web app (v32.8.3, checked against the checksum of its release) into `drawio/` in this folder, checks Python and tells you whether Icarus Verilog is missing. It installs nothing else and never uses sudo. Choose a sample (サンプルを開く) and press シミュレーション実行 to see its waveforms.
+
+**With an AI:** open your coding agent (Claude Code, Codex, ...) in this folder and ask, for example, "make a 4-bit counter in the open drawing". It finds its guide through `AGENTS.md`.
+
+Without the scripts: `python3 server.py --drawio DIR` with the unpacked `draw.war` of https://github.com/jgraph/drawio/releases, then open http://127.0.0.1:8765.
+
+Options of `start.sh` and `server.py`:
 
 | Option | Meaning |
 |---|---|
-| `--drawio DIR` | unpacked draw.io web app (required; or set `RTL_DRAWIO_DIR`) |
+| `--drawio DIR` | unpacked draw.io web app (default: `drawio/` from `install.sh`; or set `RTL_DRAWIO_DIR`) |
 | `--projects DIR` | folder where the file dialog starts (default `~/rtl-projects`; or set `RTL_PROJECTS_DIR`) |
 | `--allow DIR` | another folder whose drawings and scenarios may be opened and saved, besides your home folder and `--projects`; can be repeated |
 | `--port N` | port (default 8765) |
+| `--open` / `--no-open` | open the browser when ready (`start.sh` does) |
 
 ## Status and limits
 
-This is a learning and prototyping tool, developed and tested on Linux (WSL2) with Chromium.
+This is a learning and prototyping tool, developed and tested on Linux (WSL2) with Chromium. `install.sh` and `start.sh` are written for macOS too, but were not tried there.
 
 - Parts are unit-tested on Icarus Verilog, but none is claimed to be verified IP (every `component.json` says `not_run`).
 - Signals are 1 to 64 bits wide. Simulation needs a clock input and drives one clock.

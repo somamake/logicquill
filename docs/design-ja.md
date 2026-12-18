@@ -1,6 +1,6 @@
 # LogicQuill 設計仕様
 
-対象: v1.8.0。LogicQuill の中を理解したい人、手を入れる人のための文書です。
+対象: v1.9.0。LogicQuill の中を理解したい人、手を入れる人のための文書です。
 
 操作方法は [usage-ja.md](usage-ja.md)、AI 用コマンドの仕様は [ai-guide.md](ai-guide.md)、記号の描き方は [schematic-conventions.md](schematic-conventions.md) にあります。
 
@@ -75,7 +75,9 @@ flowchart TB
 
 | ファイル | 役割 |
 |---|---|
-| `server.py` | HTTP の受付、draw.io と画面の配信、要求の振り分け |
+| `install.sh`, `install.py` | 準備。draw.io の `draw.war`（版とチェックサムを固定）を取得して `drawio/` に展開し、Python と Icarus を確かめる。sudo は使わない |
+| `start.sh` | `server.py --open` を起動する。準備が済んでいなければ `install.sh` を案内する |
+| `server.py` | HTTP の受付、draw.io と画面の配信、要求の振り分け。`--open` でブラウザを開く（WSL では Windows のブラウザ） |
 | `assist.py` | AI の要求の処理。提案を写しの上で実行し、検査とシミュレーションをする |
 | `core/ir.py` | IR の規則。部品の一覧、暗黙のクロック接続、幅の計算、検査 |
 | `core/clocks.py` | クロック系統の解析 |

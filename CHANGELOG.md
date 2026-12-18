@@ -2,6 +2,13 @@
 
 Development notes of each version, newest first. A section describes the state at that version; later ones may supersede it. For current usage see the [user guide](docs/usage-ja.md) (Japanese).
 
+## v1.9.0: Two commands to start, the AI finds its guide
+- **`./install.sh`** puts draw.io into `drawio/` in this folder: `draw.war` v32.8.3 is downloaded from GitHub and checked against the checksum of its release, then unpacked (no `unzip` needed); a broken download leaves an existing `drawio/` as it was. `--war FILE` uses a file obtained elsewhere. It checks Python (3.9 or later) and says how to install Icarus Verilog if it is missing (apt, dnf, brew). Nothing is installed outside the folder and sudo is never used.
+- **`./start.sh`** starts the server and opens the browser (under WSL the Windows browser, through `wslview` or `explorer.exe`). `server.py` finds `drawio/` by itself (`--drawio` is only needed for another folder), has `--open`/`--no-open`, says so when the port is taken, and stops on Ctrl+C without a traceback.
+- **`AGENTS.md` points an AI to `docs/ai-guide.md`** when the person wants to design a circuit, so an agent opened in this folder needs no instructions; the development rules are marked as not applying to that.
+- Limits: tried on Linux (WSL2) only; the scripts are written for macOS too.
+- Tests: `tests/test_v190.py`. The real download from GitHub was tried by hand: the unpacked files are the same as those of draw.war v32.8.3 used so far.
+
 ## v1.8.0: New name, LogicQuill
 - The tool is now called **LogicQuill** (before: LogicInk, which another project uses). The GitHub repository is `somamake/logicquill`.
 - **The command for an AI is `logicquill.py`** (before: `logicink.py`; no alias is kept), its port variable `LOGICQUILL_PORT` (before: `LOGICINK_PORT`). An AI that was told the old command must be told the new one.
