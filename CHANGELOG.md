@@ -2,6 +2,15 @@
 
 Development notes of each version, newest first. A section describes the state at that version; later ones may supersede it. For current usage see the [user guide](docs/usage-ja.md) (Japanese).
 
+## v1.14.0: Frames, and arrows that cannot hold at once
+- **A frame** (palette 枠, a rounded rectangle named by its first line) around states: an arrow from the frame leaves from any state in it. Frame arrows come before the arrows of the states, the outer frame first; only the arrow taken gives its outputs. A state is in a frame when its centre is (groups too); frames are nested by drawing one inside another.
+- RTL: the arrows of one state or frame are an `if / else if` chain; with frames, one chain `outer frame -> inner frame -> case of the states` after the case of the Moore outputs.
+- **Check tries, on Icarus, every combination of the inputs that the conditions depend on**, in each state the arrows leave, and reports two arrows of one state or one frame that can be taken at once, with an example (`e.g. with done = 1, abort = 1`). Simulation refuses such a design. Up to 131072 cases per group of arrows (states x combinations; one state suffices when the conditions read no output); beyond that a warning says it was not checked.
+- Check also: a frame without states, frames that overlap without one inside the other, an arrow that ends on a frame, two frames of one name; a warning for a frame arrow without a condition.
+- Decision recorded in `docs/fsm-function-decisions.md`: a transition that is not taken because a frame wins gives no outputs (the sheet had listed the frame's outputs after the state's).
+- The AI reads frames (`state_machine.frames`).
+- Tests: `tests/test_v1140.py` (Icarus: priority of outer frame, inner frame and state, overlaps of states, frames and conditions that read outputs, the limit), browser test (frames drawn and read, the overlap shown by Check).
+
 ## v1.13.0: State machines
 - **A page drawn as a state diagram is one module.** Palette 状態 (an ellipse: the first line is the state's name, the other lines its outputs while in it), 初期状態 (a black dot with an arrow to the state reset enters), 既定値（default） (outputs before anything else). An arrow from state to state carries `condition / outputs`; the outputs hold only while the condition does (Mealy). Expressions are Verilog, as in expression boxes; the page's functions may be called.
 - Outputs are worked out in the order written: 0, the default box, the state, the transition that holds; a later one wins, and an output may read another one (a warning if it is read before it is written).

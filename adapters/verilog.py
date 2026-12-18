@@ -101,12 +101,75 @@ def box_errors(d):
    if e:bad.add(t)
   if x.get('fsm') and not bad and not fsm.plan(x)['errors']:
    # The whole machine is one module; Icarus finds what the plan cannot (syntax, unknown widths of functions).
-   out+=[f'{owner}state machine: {e}' for e in compile_errors(fsm.module_text('__fsm',x),None,'__fsm')]
+   e=compile_errors(fsm.module_text('__fsm',x),None,'__fsm');out+=[f'{owner}state machine: {e}' for e in e]
+   if not e:out+=[owner+e for e in overlaps(x)[0]]
   for i in ir.resolve(x,lib)[0]['instances']:
    m=lib.get(i['module'])
    if not m or m.get('symbol')!='expr' or m['errors'] or bad&set(m['functions']):continue  # a broken function is reported once
    ps={k:v for k,v in i['parameters'].items() if type(v)==int}
    out+=[f'{owner}{i["name"]}: {e}' for e in compile_errors(exprs.module_text(m),ps,m['module'])]
+ return out
+
+OVERLAP_CASES=1<<17  # cases tried for each group of arrows: states x input combinations (about 0.6 s on Icarus 12)
+_overlaps={}
+def overlaps(d):
+ """Arrows of a state machine page d that leave the same state, or the same frame, and can be taken at once:
+ (errors, warnings). Every combination of the inputs the conditions depend on is tried on Icarus, in each state
+ the arrows leave (one state is enough if they read no outputs); the other inputs are 0. More than OVERLAP_CASES
+ cases: a warning that it was not checked."""
+ if not shutil.which('iverilog') or not shutil.which('vvp'):return [],[]
+ p=fsm.plan(d)
+ if p['errors']:return [],[]
+ gs=fsm.groups(p);ins={x['name']:x for x in d['ports'] if x['direction']=='input'};paths=fsm.comb_paths(d)
+ if not gs:return [],[]
+ text=fsm.module_text('__fsm',d,probe=True);plans=[];warnings=[]
+ for k,(where,states,arrows) in enumerate(gs):
+  read=set();outs=False
+  for c,_ in arrows:
+   for n in fsm.names_in(c)[0]:read|={n} if n in ins else paths.get(n,set());outs|=n not in ins
+  if not outs:states=states[:1]  # what the conditions see is the same in every state
+  use=[x for x in d['ports'] if x['name'] in read and x.get('role') not in ('clock','reset')];bits=sum(x['width'] for x in use)
+  if len(states)<<bits>OVERLAP_CASES:warnings.append(f'{where}: not checked whether its arrows can be taken at once: their conditions depend on {bits} input bits'+(f' in {len(states)} states' if len(states)>1 else '')+f' (at most {OVERLAP_CASES} cases are tried)')
+  else:plans.append((k,where,states,arrows,use,bits))
+ if not plans:return [],warnings
+ key=(text,tuple((k,tuple(st),tuple(x['name'] for x in use)) for k,_,st,_,use,_ in plans))
+ with _lock:
+  if key in _overlaps:return _overlaps[key][0],warnings
+ rng=lambda w:f'[{w-1}:0] ' if w>1 else ''
+ tb=['module __tb;',*(f'  reg {rng(x["width"])}{x["name"]} = 0;' for x in d['ports'] if x['direction']=='input'),
+     *(f'  wire {rng(x["width"])}{x["name"]};' for x in d['ports'] if x['direction']=='output'),
+     '  __fsm dut('+', '.join(f'.{x["name"]}({x["name"]})' for x in d['ports'])+');','  integer i, found;','  initial begin']
+ for k,where,states,arrows,use,bits in plans:
+  for n in states:
+   tb+=[f'    found = 0;' if n==states[0] else '',f'    for (i = 0; i < {1<<bits} && !found; i = i + 1) begin',
+        f'      {{{", ".join(x["name"] for x in use)}}} = i; dut.{fsm.STATE} = {p["codes"][n]}; #1;' if use else f'      dut.{fsm.STATE} = {p["codes"][n]}; #1;',
+        f'      if ((dut.__g{k} & (dut.__g{k} - 1)) != 0) begin found = 1; $display("OVERLAP {k} {n} %0d %b", i, dut.__g{k}); end','    end']
+ tb+=['    $finish;','  end','endmodule','']
+ out=[]
+ with tempfile.TemporaryDirectory() as tmp:
+  (Path(tmp)/'fsm.sv').write_text(text);(Path(tmp)/'tb.sv').write_text('\n'.join(tb))
+  try:
+   for cmd in (['iverilog','-g2012','-s','__tb','-o','sim','fsm.sv','tb.sv'],['vvp','-n','sim']):
+    r=subprocess.run(cmd,cwd=tmp,capture_output=True,text=True,errors='replace',timeout=30)
+    if r.returncode:out=[f'state machine: the check of overlapping arrows did not run: {(r.stderr or r.stdout).strip()}'];break
+   else:
+    by={k:(where,arrows,use) for k,where,_,arrows,use,_ in plans};seen=set()
+    for m in re.finditer(r'^OVERLAP (\d+) (\w+) (\d+) ([01]+)$',r.stdout,re.M):
+     k,state,v,hits=int(m.group(1)),m.group(2),int(m.group(3)),m.group(4)
+     if k in seen:continue
+     seen.add(k);where,arrows,use=by[k];on=[arrows[j] for j in range(len(arrows)) if hits[::-1][j]=='1'][:2];vals=[];shift=sum(x['width'] for x in use)
+     for x in use:shift-=x['width'];vals.append(f'{x["name"]} = {(v>>shift)&((1<<x["width"])-1)}')
+     src=where.split(' ',1)[1]
+     out.append(f'{where}: the arrows {src} -> {on[0][1]} ({on[0][0]}) and {src} -> {on[1][1]} ({on[1][0]}) can be taken at once'+(f' in state {state}' if where.startswith('frame') else '')+(f', e.g. with {", ".join(vals)}' if vals else '')+'; make their conditions exclusive')
+  except subprocess.TimeoutExpired:out=['state machine: the check of overlapping arrows did not finish in 30 s']
+ with _lock:_overlaps[key]=(out,)
+ return out,warnings
+
+def part_warnings(d):
+ """What Icarus could not check in design d and its modules (warnings, not errors)."""
+ mods=d.get('modules',{});out=[]
+ for owner,x in [('',d)]+[(n+': ',mods[n]) for n in ir.module_order(d)]:
+  if x.get('fsm'):out+=[owner+w for w in overlaps(x)[1]]
  return out
 
 def part_errors(d):

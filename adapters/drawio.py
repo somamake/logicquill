@@ -23,7 +23,8 @@ STATE_STYLE='ellipse;whiteSpace=nowrap;html=0;fillColor=#ffffff;strokeColor=#000
 INITIAL_STYLE='ellipse;html=0;fillColor=#000000;strokeColor=#000000;resizable=0;perimeter=ellipsePerimeter;'
 DEFAULT_STYLE='rounded=0;whiteSpace=nowrap;html=0;fillColor=#ffffff;strokeColor=#000000;fontSize=11;fontFamily=Courier New;align=left;verticalAlign=top;spacingLeft=6;spacingTop=4;'
 TRANSITION_STYLE='endArrow=classic;html=0;curved=1;fontSize=11;fontFamily=Courier New;labelBackgroundColor=#ffffff;'
-FSM_KINDS=('state','initial','fsm_default')
+FRAME_STYLE='rounded=1;arcSize=6;whiteSpace=nowrap;html=0;fillColor=none;strokeColor=#000000;fontSize=11;fontFamily=Courier New;align=left;verticalAlign=top;spacingLeft=8;spacingTop=2;pointerEvents=0;'
+FSM_KINDS=('state','initial','fsm_default','fsm_frame')
 EXPR='expr'  # rtl_module of an expression box; its IR module name is exprs.name(page module, instance)
 JUNCTION_STYLE='ellipse;connectable=0;movable=0;resizable=0;rotatable=0;editable=0;html=0;'
 AUTO_NET=re.compile(r'net_\d+$')
@@ -107,12 +108,13 @@ def export_root(r,d,lib,page_ids):
    o,c=obj(r,'edge_'+n['name']+'_'+str(j),n['name'] if j==0 and not AUTO_NET.match(n['name']) else '',WIRE_STYLE,vertex=False,rtl_kind='net',rtl_name=n['name']);c.set('source',n['driver']);c.set('target',b);E.SubElement(c,'mxGeometry',relative='1',**{'as':'geometry'})
 
 def export_fsm(r,m):
- """Cells of a state diagram: the states in a row, the initial mark left of the first, the default box above."""
- ids={};box={}
+ """Cells of a state diagram: the states in a row, the initial mark left of the first, the default box above,
+ each frame around its states (behind them), its arrows bent below it."""
+ ids={};box={};rect={};first=len(r)
  for k,s in enumerate(m['states']):
   t=s['name']+('\n'+s['outputs'] if s.get('outputs') else '');lines=t.split('\n')
   o,c=obj(r,f'state_{s["name"]}',t,STATE_STYLE,rtl_kind='state');ids[s['name']]=o.get('id')
-  w,h=max(100,8*max(len(x) for x in lines)+30),max(60,16*len(lines)+30);box[s['name']]=(200+220*k+w/2,200+h/2,h);geometry(c,200+220*k,200,w,h)
+  w,h=max(100,8*max(len(x) for x in lines)+30),max(60,16*len(lines)+30);box[s['name']]=(200+220*k+w/2,200+h/2,h);rect[s['name']]=(200+220*k,200,w,h);geometry(c,200+220*k,200,w,h)
  if m.get('initial'):
   o,c=obj(r,'initial',' ',INITIAL_STYLE,rtl_kind='initial');geometry(c,120,225,20,20)
   o,c=obj(r,'initial_arrow','',TRANSITION_STYLE,vertex=False);c.set('source','initial');c.set('target',ids[m['initial']]);E.SubElement(c,'mxGeometry',relative='1',**{'as':'geometry'})
@@ -124,6 +126,15 @@ def export_fsm(r,m):
   else:pts=[((x1+x2)/2,(y1+y2)/2+(60 if x2>x1 else -60)*(1+abs(list(box).index(t['to'])-list(box).index(t['from']))//2))]
   a=E.SubElement(g,'Array',**{'as':'points'})
   for x,y in pts:E.SubElement(a,'mxPoint',x=str(round(x)),y=str(round(y)))
+ frames=m.get('frames',[]);deepest=max([f['depth'] for f in frames],default=0)
+ for k,f in enumerate(frames):
+  inside=[rect[n] for n in f['states'] if n in rect]
+  if not inside:continue
+  e=20+25*(deepest-f['depth']);x=min(a for a,_,_,_ in inside)-e;y=min(b for _,b,_,_ in inside)-e-16;x2=max(a+c for a,_,c,_ in inside)+e;y2=max(b+d for _,b,_,d in inside)+e
+  o,c=obj(r,f'frame_{k+1}',f['name'],FRAME_STYLE,rtl_kind='fsm_frame');geometry(c,x,y,x2-x,y2-y);r.remove(o);r.insert(first,o);first+=1
+  for j,t in enumerate(f['transitions']):
+   o,c=obj(r,f'frame_{k+1}_transition_{j+1}',t['label'],TRANSITION_STYLE,vertex=False);c.set('source',f'frame_{k+1}');c.set('target',ids[t['to']]);g=E.SubElement(c,'mxGeometry',relative='1',**{'as':'geometry'})
+   a=E.SubElement(g,'Array',**{'as':'points'});E.SubElement(a,'mxPoint',x=str(round(box[t['to']][0])),y=str(round(y2+40+30*j)))
  if m.get('default') is not None:
   t='default\n'+m['default'];lines=t.split('\n');o,c=obj(r,'fsm_default',t,DEFAULT_STYLE,rtl_kind='fsm_default')
   geometry(c,200,40,max(160,8*max(len(x) for x in lines)+20),16*len(lines)+16)
@@ -313,19 +324,47 @@ def named(d,owner):
   if 'expr' in i:i['module']=exprs.name(owner,i['name'])
  return d
 
+def absolute_rect(cells,k):
+ """x, y, width, height of a vertex on the page (inside groups and containers too)."""
+ x=y=0.0;w=h=0.0;first=True;seen=set()
+ while k in cells and k not in seen:
+  seen.add(k);c=cell_of(cells[k]);g=c.find('mxGeometry') if c is not None else None
+  if g is not None and c.get('vertex')=='1' and g.get('relative')!='1':
+   x+=float(g.get('x',0) or 0);y+=float(g.get('y',0) or 0)
+   if first:w,h=float(g.get('width',0) or 0),float(g.get('height',0) or 0)
+  first=False;k=c.get('parent') if c is not None else None
+ return x,y,w,h
+
 def state_machine(r):
  """The state diagram of a page (core/fsm.py), or None if it has no state, initial mark or default box."""
  kind={o.get('id'):o.get('rtl_kind') for o in r if o.get('rtl_kind') in FSM_KINDS}
  if not kind:return None
  text=lambda o:label_of(o).replace('\r\n','\n')
  states={o.get('id'):fsm.state_name(text(o)) for o in r if o.get('rtl_kind')=='state'}
- out={'states':[{'name':n,'outputs':rest} for n,rest in states.values()],'initial':None,'initials':0,'transitions':[],'default':None,'problems':[]}
+ out={'states':[{'name':n,'outputs':rest} for n,rest in states.values()],'initial':None,'initials':0,'transitions':[],'default':None,'problems':[],'frames':[]}
  defaults=[text(o) for o in r if o.get('rtl_kind')=='fsm_default']
  if len(defaults)>1:out['problems'].append('several default boxes: write all defaults into one')
  if defaults:
   first,_,rest=defaults[0].partition('\n')
   if first.strip()!='default':out['problems'].append('the default box must start with the line "default"')
   out['default']=rest
+ # Frames: a state is in a frame when its centre is; a frame inside another is nearer to the states.
+ cells={o.get('id'):o for o in r};box=lambda k:absolute_rect(cells,k);frames={}
+ for k,o in enumerate(x for x in r if x.get('rtl_kind')=='fsm_frame'):
+  name=text(o).split('\n')[0].strip() or f'frame{k+1}'
+  if any(f['name']==name for f in frames.values()):out['problems'].append(f'two frames are named {name}')
+  x,y,w,h=box(o.get('id'));inside=[]
+  for i,(n,_) in states.items():
+   a,b,c,e=box(i)
+   if x<=a+c/2<=x+w and y<=b+e/2<=y+h:inside.append(n)
+  frames[o.get('id')]={'name':name,'states':inside,'depth':0,'transitions':[]}
+ for i,f in frames.items():
+  x,y,w,h=box(i)
+  for j,g in frames.items():
+   a,b,c,e=box(j)
+   if i==j:continue
+   if a<=x and b<=y and a+c>=x+w and b+e>=y+h and (a,b,c,e)!=(x,y,w,h):f['depth']+=1
+   elif not (x<=a and y<=b and x+w>=a+c and y+h>=b+e) and set(f['states'])&set(g['states']) and i<j:out['problems'].append(f'frames {f["name"]} and {g["name"]} overlap: draw one inside the other')
  for o in r:
   c=cell_of(o)
   if c is None or c.get('edge')!='1':continue
@@ -336,7 +375,10 @@ def state_machine(r):
    if b in states:out['initial']=states[b][0]
    else:out['problems'].append('the arrow of the initial mark must end on a state')
   elif a in states and b in states:out['transitions'].append({'from':states[a][0],'to':states[b][0],'label':text(o)})
+  elif a in frames and b in states:frames[a]['transitions'].append({'to':states[b][0],'label':text(o)})
+  elif b in frames:out['problems'].append(f'an arrow ends on frame {frames[b]["name"]}: arrows leave a frame and end on a state')
   else:out['problems'].append(f'an arrow of {states[a][0] if a in states else states[b][0] if b in states else "the default box"} must go from a state to a state')
+ out['frames']=list(frames.values())
  marks=sum(1 for v in kind.values() if v=='initial')
  if marks>out['initials']:out['problems'].append('an initial mark has no arrow to a state')
  out['initials']=max(out['initials'],marks)
@@ -707,7 +749,7 @@ def arrowheads(r):
  transition without one cannot be read."""
  kind={o.get('id'):o.get('rtl_kind') for o in r if o.get('rtl_kind') in FSM_KINDS};out=[]
  if not kind:return out
- names={k:(label_of(o).split('\n')[0].strip() if kind[k]=='state' else '●') for o in r for k in [o.get('id')] if k in kind}
+ names={k:(label_of(o).split('\n')[0].strip() if kind[k] in ('state','fsm_frame') else '●') for o in r for k in [o.get('id')] if k in kind}
  for o in r:
   c=cell_of(o)
   if c is None or c.get('edge')!='1' or not (c.get('source') in kind or c.get('target') in kind):continue
@@ -918,7 +960,7 @@ def library_entries():
  lines=EXAMPLE_FUNCTION.split('\n');geometry(c,0,0,max(200,7*max(len(x) for x in lines)+20),14*len(lines)+12)
  entries.append(library_entry(E.tostring(f,encoding='unicode'),'関数'))
  # State machine (v1.13.0): a state, the initial mark, the default box. Transitions are drawn as lines between states.
- for kind,text,style,w,h,title in (('state','S0',STATE_STYLE,100,60,'状態'),('initial',' ',INITIAL_STYLE,20,20,'初期状態'),('fsm_default','default\nready = 1',DEFAULT_STYLE,160,48,'既定値（default）')):
+ for kind,text,style,w,h,title in (('state','S0',STATE_STYLE,100,60,'状態'),('initial',' ',INITIAL_STYLE,20,20,'初期状態'),('fsm_default','default\nready = 1',DEFAULT_STYLE,160,48,'既定値（default）'),('fsm_frame','frame',FRAME_STYLE,320,160,'枠')):
   f=E.Element('mxfile');r=new_page(f,'RTL','rtl');o,c=obj(r,kind,text,style,rtl_kind=kind);geometry(c,0,0,w,h)
   entries.append(library_entry(E.tostring(f,encoding='unicode'),title))
  return entries

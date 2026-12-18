@@ -12,7 +12,7 @@ def ports(ins=('start','done','valid'),outs=('busy','load','ack','ready')):
  return [port('clk',role='clock'),port('rst_n',role='reset',active='low')]+[port(n) for n in ins]+[port(n,'output') for n in outs]
 def machine(states,transitions,initial=None,default=None,initials=None,problems=()):
  return {'states':[{'name':n,'outputs':o} for n,o in states],'initial':initial or (states[0][0] if states else None),'initials':1 if initials is None else initials,
-         'transitions':[{'from':a,'to':b,'label':l} for a,b,l in transitions],'default':default,'problems':list(problems)}
+         'transitions':[{'from':a,'to':b,'label':l} for a,b,l in transitions],'default':default,'problems':list(problems),'frames':[]}
 def design(**k):
  d={'ports':k.pop('ports',None) or ports(),'instances':[],'nets':[],
     'fsm':machine(k.pop('states',[('IDLE',''),('RUN','busy = 1\nack = busy && valid')]),k.pop('transitions',[('IDLE','RUN','start / load = 1'),('RUN','IDLE','done')]),**k)}
@@ -115,7 +115,7 @@ class Drawing(unittest.TestCase):
  def test_check_warns(self):
   self.assertIn('状態機械: state LOST: no way leads to it from the initial state',D.check(D.export(design(states=[('IDLE',''),('RUN',''),('LOST','')])),0)['warnings'])
  def test_palette(self):
-  titles=[e['title'] for e in D.library_entries()];self.assertEqual(titles[-3:],['状態','初期状態','既定値（default）'])
+  titles=[e['title'] for e in D.library_entries()];k=titles.index('状態');self.assertEqual(titles[k:k+3],['状態','初期状態','既定値（default）'])
  def test_not_a_sketch(self):
   s=D.export(design(default='ready = 1'));self.assertIsNone(sketch.read(s,0));self.assertEqual(sketch.finished(s).count('transition_'),2)
  def test_ai_reads_it(self):

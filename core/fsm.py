@@ -2,11 +2,15 @@
 
 IR of such a page (design d): the ports as on any page, no parts, and
  d['fsm'] = {'states': [{'name', 'outputs': text}], 'initial': name or None, 'initials': n,
-             'transitions': [{'from', 'to', 'label'}], 'default': text or None, 'problems': [text]}
+             'transitions': [{'from', 'to', 'label'}], 'default': text or None, 'problems': [text],
+             'frames': [{'name', 'states': [names], 'depth': frames around it, 'transitions': [{'to', 'label'}]}]}  (v1.14.0)
 - a state: its first line is the name, the other lines are its outputs (`busy = 1`), as long as it is in it;
 - a transition: `condition / outputs` (both may be left out), outputs only while the condition holds;
 - the default box: outputs before anything else; an output written nowhere is 0;
-- outputs are worked out in the order written: default, state, transition (a later one wins).
+- a frame around states: its arrows leave from any state in it; they come before the arrows of the states,
+  the outer frame first (one if / else if chain: a transition that is not taken gives no outputs);
+- outputs are worked out in the order written: default, state, the transition taken (a later one wins);
+- arrows that leave the same state or the same frame must not hold at once (checked on Icarus, adapters/verilog.py).
 Expressions are Verilog, as in an expression box (core/exprs.py); the functions of the page may be called.
 The RTL is a case statement over named states, binary codes in the order the states were drawn.
 Knows nothing about draw.io."""
@@ -85,7 +89,7 @@ def plan(d):
    if n not in outs:errors.append(f'{where}: {n} is not an output port' if n not in ins else f'{where}: {n} is an input; only outputs are written')
    expr_ok(where,e,written);written.add(n)
  written=set();default,bad=assignments(f.get('default'));errors+=[f'default: {b}' for b in bad];out_ok('default',default,written);base=set(written)
- steps={};out_of={s['name']:[] for s in f['states']}
+ steps={};moore={};out_of={s['name']:[] for s in f['states']}
  for t in f['transitions']:
   if t['from'] in out_of:out_of[t['from']].append(t)
  for s in f['states']:
@@ -99,14 +103,29 @@ def plan(d):
    if not cond:free.append(t)
    st.append(('go',cond,t['to'],go))
   if free and len(out_of[n])>1:errors.append(f'state {n}: a transition without a condition leaves no room for the others')
-  steps[n]=st
+  steps[n]=st;moore[n]=w
+ frames=[]
+ for fr in sorted(f.get('frames',[]),key=lambda x:x['depth']):
+  where=f'frame {fr["name"]}';inside=[n for n in fr['states'] if n in steps]
+  if not inside:errors.append(f'{where}: no state in it')
+  w=set.intersection(*[moore[n] for n in inside]) if inside else set(base);go=[];free=0
+  for t in fr['transitions']:
+   cond,rest=label(t['label']);at=f'{where} -> {t["to"]}';outs_,bad=assignments(rest);errors+=[f'{at}: {b}' for b in bad]
+   if t['to'] not in steps:errors.append(f'{at}: no state {t["to"]}')
+   if single_equal(cond):errors.append(f'{at}: the condition has "=": write "==" to compare')
+   elif cond:expr_ok(at,cond,w)
+   out_ok(at,outs_,set(w));free+=not cond;go.append(('go',cond,t['to'],outs_))
+  if free and len(go)>1:errors.append(f'{where}: a transition without a condition leaves no room for the others')
+  elif free:warnings.append(f'{where}: its arrow has no condition, so every state in it is left at once')
+  frames.append({'name':fr['name'],'states':inside,'steps':go})
  reach={f['initial']} if f.get('initial') in steps else set();todo=list(reach)
  while todo:
-  for t in out_of.get(todo.pop(),[]):
-   if t['to'] not in reach:reach.add(t['to']);todo.append(t['to'])
+  n=todo.pop()
+  for t in [*out_of.get(n,[]),*(x for fr in f.get('frames',[]) if n in fr['states'] for x in fr['transitions'])]:
+   if t['to'] in steps and t['to'] not in reach:reach.add(t['to']);todo.append(t['to'])
  if reach:warnings+=[f'state {n}: no way leads to it from the initial state' for n in states if n not in reach]
  width=max(1,(len(states)-1).bit_length())
- return {'states':states,'codes':{n:k for k,n in enumerate(states)},'width':width,'steps':steps,'default':default,'errors':list(dict.fromkeys(errors)),'warnings':list(dict.fromkeys(warnings)),
+ return {'states':states,'codes':{n:k for k,n in enumerate(states)},'width':width,'steps':steps,'frames':frames,'default':default,'errors':list(dict.fromkeys(errors)),'warnings':list(dict.fromkeys(warnings)),
          'clock':clock[0]['name'] if clock else None,'reset':reset[0] if reset else None}
 
 def comb_paths(d):
@@ -118,7 +137,7 @@ def comb_paths(d):
   if o not in direct:return
   reads,_=names_in(e);direct[o]|={n for n in reads if n in ins}|set(extra);via[o]|={n for n in reads if n in direct}
  for o,e in p['default']:add(o,e)
- for st in p['steps'].values():
+ for st in [*p['steps'].values(),*(fr['steps'] for fr in p['frames'])]:
   for x in st:
    if x[0]=='out':add(x[1],x[2])
    else:
@@ -137,29 +156,62 @@ def comb_paths(d):
   out[o]=acc
  return out
 
-def module_text(name,d):
- """The Verilog module of a state machine page."""
+def groups(p):
+ """Arrows that must not hold at once: [(where, states it is checked in, [(condition, target)])], two or more each."""
+ out=[(f'state {n}',[n],[(x[1],x[2]) for x in st if x[0]=='go']) for n,st in p['steps'].items()]
+ out+=[(f'frame {fr["name"]}',fr['states'],[(x[1],x[2]) for x in fr['steps']]) for fr in p['frames']]
+ return [g for g in out if len(g[2])>1 and all(c for c,_ in g[2])]
+
+def module_text(name,d,probe=False):
+ """The Verilog module of a state machine page. probe: for the overlap check, the state is set from outside
+ (no clock) and each group of arrows (groups()) writes which conditions hold into __g<k>, one bit each."""
  p=plan(d);w=p['width'];rng=lambda n:f'[{n-1}:0] ' if n>1 else ''
  code=lambda n:f"{w}'d{p['codes'][n]}"
  ports=[f"  {'input wire' if x['direction']=='input' else 'output reg'} {rng(x['width'])}{x['name']}" for x in d['ports']]
  r=p['reset'];low=ir.active(r)=='low';first=p['states'][0] if p['states'] else None
- init=d['fsm'].get('initial') or first
+ init=d['fsm'].get('initial') or first;gs=groups(p) if probe else [];gk={g[0]:k for k,g in enumerate(gs)}
  lines=[f'module {name} (',',\n'.join(ports),');',f"  localparam {rng(w)}"+', '.join(f'{n} = {code(n)}' for n in p['states'])+';',f'  reg {rng(w)}{STATE}, {NEXT};']
+ lines+=[f'  reg [{len(g[2])-1}:0] __g{k};' for k,g in enumerate(gs)]
  for t in d.get('functions',[]):lines+=['  '+x for x in t.strip().splitlines()]
- lines+=[f"  always @(posedge {p['clock']} or {'negedge' if low else 'posedge'} {r['name']})",f"    if ({'!' if low else ''}{r['name']}) {STATE} <= {init};",f'    else {STATE} <= {NEXT};','  always @* begin',f'    {NEXT} = {STATE};']
+ if not probe:lines+=[f"  always @(posedge {p['clock']} or {'negedge' if low else 'posedge'} {r['name']})",f"    if ({'!' if low else ''}{r['name']}) {STATE} <= {init};",f'    else {STATE} <= {NEXT};']
+ lines+=['  always @* begin',f'    {NEXT} = {STATE};']
  outs=[x for x in d['ports'] if x['direction']=='output']
  if outs:lines.append('    '+' '.join(f"{x['name']} = {x['width']}'d0;" for x in outs)+'  // an output written nowhere is 0')
+ if gs:lines.append('    '+' '.join(f"__g{k} = 0;" for k in range(len(gs))))
  if p['default']:lines.append('    '+' '.join(f'{a} = {e};' for a,e in p['default'])+'  // default')
+ def probe_line(where,go,pad):
+  return [pad+f'__g{gk[where]} = {{'+', '.join(f'|({x[1]})' for x in reversed(go))+'};'] if where in gk else []
+ def chain(go,pad,first=True,cond_of=lambda c:c):
+  """Arrows of one state or frame as if / else if, in drawing order (they must not hold at once, so the order does not count)."""
+  out=[]
+  for j,x in enumerate(go):
+   body=' '.join([f'{NEXT} = {x[2]};',*(f'{a} = {e};' for a,e in x[3])]);c=cond_of(x[1])
+   out.append(pad+('' if first and not j else 'else ')+(f'if ({c}) begin {body} end' if c else f'begin {body} end'))
+  return out
+ go_of={n:[x for x in st if x[0]=='go'] for n,st in p['steps'].items()}
+ frames=[fr for fr in p['frames'] if fr['steps'] and fr['states']]
  lines.append(f'    case ({STATE})')
  for n in p['states']:
   lines.append(f'      {n}: begin')
-  for x in p['steps'][n]:
-   if x[0]=='out':lines.append(f'        {x[1]} = {x[2]};')
-   else:
-    body=' '.join([f'{NEXT} = {x[2]};',*(f'{a} = {e};' for a,e in x[3])])
-    lines.append(f'        if ({x[1]}) begin {body} end' if x[1] else f'        begin {body} end')
+  lines+=[f'        {x[1]} = {x[2]};' for x in p['steps'][n] if x[0]=='out']
+  lines+=probe_line(f'state {n}',go_of[n],'        ')  # also with frames: what the conditions see is the same here
+  if not frames:lines+=chain(go_of[n],'        ')
   lines.append('      end')
- lines+=[f'      default: {NEXT} = {init};','    endcase','  end','endmodule','']
+ lines+=[f'      default: {NEXT} = {init};','    endcase']
+ if frames:
+  # The arrows of the frames come first, the outer frame first; the arrows of the state only when no frame arrow is taken.
+  lines.append('    // arrows of the frames '+', '.join(fr['name'] for fr in frames)+' (the outer first), then those of the states')
+  for fr in frames:lines+=probe_line(f'frame {fr["name"]}',fr['steps'],'    ')
+  first=True
+  for fr in frames:
+   inside='('+' || '.join(f'{STATE} == {n}' for n in fr['states'])+')'
+   lines+=chain(fr['steps'],'    ',first,lambda c,i=inside:f'{i} && ({c})' if c else i);first=False
+  own=[n for n in p['states'] if go_of[n]]
+  if own:
+   lines.append(f'    else case ({STATE})')
+   for n in own:lines+=[f'      {n}: begin',*chain(go_of[n],'        '),'      end']
+   lines.append('      default: ;\n    endcase')
+ lines+=['  end','endmodule','']
  return '\n'.join(lines)
 
 def names_of_codes(d):

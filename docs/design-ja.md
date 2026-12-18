@@ -1,6 +1,6 @@
 # LogicQuill 設計仕様
 
-対象: v1.13.0。LogicQuill の中を理解したい人、手を入れる人のための文書です。
+対象: v1.14.0。LogicQuill の中を理解したい人、手を入れる人のための文書です。
 
 操作方法は [usage-ja.md](usage-ja.md)、AI 用コマンドの仕様は [ai-guide.md](ai-guide.md)、記号の描き方は [schematic-conventions.md](schematic-conventions.md) にあります。
 
@@ -132,7 +132,7 @@ flowchart TB
 
 - 端点は、ポートなら `top.名前`、部品なら `部品名.ピン名` と書きます。
 - `modules` には、使っている下位ページが入ります（あるときだけ）。
-- 状態遷移図のページには `fsm` が入ります: `{"states": [{"name", "outputs"}], "initial", "initials", "transitions": [{"from", "to", "label"}], "default", "problems"}`。部品は無く、ポートと `fsm` だけです。`problems` は図の側で見つけた誤り（矢印の端が状態でない、など）です。
+- 状態遷移図のページには `fsm` が入ります: `{"states": [{"name", "outputs"}], "initial", "initials", "transitions": [{"from", "to", "label"}], "default", "problems", "frames": [{"name", "states", "depth", "transitions": [{"to", "label"}]}]}`。枠に入る状態と入れ子の深さ（`depth`）は、読み込むときに図の位置から求めます。部品は無く、ポートと `fsm` だけです。`problems` は図の側で見つけた誤り（矢印の端が状態でない、など）です。
 - 座標 `x`、`y` は IR にも入りますが、回路の意味には使いません。
 
 ### 3.3 部品とシナリオ
@@ -163,7 +163,7 @@ flowchart LR
 1. `drawio.load` が、対象ページとそこから使われる下位ページを IR にします。
 2. `resolve` が、線のないクロックとリセットのピンを、その役割のポートにつなぎます。条件に合うポートが 1 つに決まらないときはエラーにします。`slice` の入力幅など、接続から決まるパラメータもここで求めます。
 3. `validate` が、未接続、幅の違い、複数の駆動元、再帰、組み合わせのループ（`core/loops.py`）などを調べます。ループは、線と、部品の中の「入力からすぐ出力に伝わる道」をたどって探します。この道は、`component.json` の `comb`、無ければ「クロックがあれば無し、無ければ全部」とし、下位のページは自分の図から求めます。
-   ステートマシンのページは `fsm.plan` が調べ、ループの道は `fsm.comb_paths` から求めます（ミーリの出力だけが入力に続きます）。
+   ステートマシンのページは `fsm.plan` が調べ、ループの道は `fsm.comb_paths` から求めます（ミーリの出力だけが入力に続きます）。同じ状態・同じ枠から出る矢印の条件の重なりは `verilog.overlaps` が、`fsm.module_text(probe=True)`（条件ごとに 1 ビットを書き出す形）と小さなテストベンチを Icarus で動かして調べます。
 4. `drawio.check` は、これに図面の側の警告（「要整理」「読みにくい線」「外観更新で反映」）を加えます。
 
 エラーがあると RTL は生成しません。

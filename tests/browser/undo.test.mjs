@@ -95,7 +95,7 @@ try {
   NPARTS = mods.length; NENTRIES = titles.length;
   const PRESETS = await page.evaluate(async () => Object.values(await api('library')).reduce((s, m) => s + (m.palette ? m.palette.length - 1 : 0), 0));  // extra palette entries (constant 0/1, counter/10 進)
   DFF = titles.indexOf('DFF'); EQ = titles.indexOf('EQ'); INPORT = titles.indexOf('入力ポート'); ZERO = titles.indexOf('定数 0'); ONE = titles.indexOf('定数 1'); SLICE = titles.indexOf('ビット取り出し');
-  check('palette: every component (incl. gates), constants 0/1 and input/output ports', await paletteItems(frame) === NENTRIES && NENTRIES === NPARTS + PRESETS + 7 && titles.slice(-5).join() === '式,関数,状態,初期状態,既定値（default）' && mods.includes('nand2') && mods.includes('constant') && Math.min(DFF, EQ, INPORT, ZERO, ONE, SLICE) >= 0, JSON.stringify([await paletteItems(frame), titles]));
+  check('palette: every component (incl. gates), constants 0/1 and input/output ports', await paletteItems(frame) === NENTRIES && NENTRIES === NPARTS + PRESETS + 8 && titles.slice(-6).join() === '式,関数,状態,初期状態,既定値（default）,枠' && mods.includes('nand2') && mods.includes('constant') && Math.min(DFF, EQ, INPORT, ZERO, ONE, SLICE) >= 0, JSON.stringify([await paletteItems(frame), titles]));
   check('outer add-part UI removed', await page.evaluate(n => !document.getElementById('insert') && !document.getElementById('module') && document.querySelectorAll('#parts li').length === n, NPARTS));
   const s0 = await state(frame), ir0 = await ir(page, false);
 
@@ -835,6 +835,21 @@ open(sys.argv[1],'w').write(D.export(design(default='ready = 1')).replace('endAr
     const n0 = await f.evaluate(() => Object.values(__ui.editor.graph.model.cells).filter(c => c.value?.getAttribute?.('rtl_kind') === 'state').length);
     await clickPalette(f, pg, (await pg.evaluate(async () => (await api('library-entries')).map(e => e.title))).indexOf('状態')); await pg.waitForTimeout(600);
     check('state machine: a state from the palette', await f.evaluate(() => Object.values(__ui.editor.graph.model.cells).filter(c => c.value?.getAttribute?.('rtl_kind') === 'state').length) === n0 + 1);
+    // Frames (v1.14.0): drawn behind the states, read by the AI; arrows of one frame that can hold at once are an error of Check.
+    const path2 = join(PROJECTS, 'fsm', 'frames.drawio');
+    const made2 = spawnSync('python3', ['-c', `import sys;sys.path.insert(0,'tests');from test_v1140 import nested;from adapters import drawio as D
+open(sys.argv[1],'w').write(D.export(nested()))`, path2], { cwd: work, encoding: 'utf8' });
+    await pg.evaluate(p => openDrawing(p), path2); await waits(() => document.getElementById('status').textContent.startsWith('開きました: frames')); await pg.waitForTimeout(800);
+    const fr = await f.evaluate(() => { const g = __ui.editor.graph, m = g.model, cells = Object.values(m.cells), st = c => g.view.getState(c);
+      const frames = cells.filter(c => c.value?.getAttribute?.('rtl_kind') === 'fsm_frame'), first = cells.findIndex(c => c.value?.getAttribute?.('rtl_kind') === 'state');
+      const idle = m.getCell('state_IDLE'), s = st(idle), hit = g.getCellAt(s.getCenterX(), s.getCenterY());
+      return { names: frames.map(c => st(c)?.text?.value), fill: frames.map(c => st(c)?.style?.fillColor), behind: frames.every(c => cells.indexOf(c) < first), hit: hit?.id }; });
+    check('frames: drawn with their names, unfilled, behind the states; a click inside hits the state', made2.status === 0 && eq(fr.names, ['all', 'work']) && fr.fill.every(x => !x || x === 'none') && fr.behind && fr.hit === 'state_IDLE', JSON.stringify([fr, made2.stderr]));
+    check('frames: no errors, the AI reads them', eq(cli(['check']).errors, []) && eq(cli(['read']).state_machine?.frames?.map(x => x.name), ['all', 'work']), JSON.stringify(cli(['read']).state_machine));
+    await f.evaluate(() => { const g = __ui.editor.graph, m = g.model; m.setTerminal(m.getCell('frame_2_transition_1'), m.getCell('frame_1'), true); });  // abort now leaves frame all, beside halt
+    await pg.click('#check'); await waits(() => document.getElementById('checkView').textContent.includes('can be taken at once'));
+    check('frames: Check shows arrows of one frame that hold at once', (await pg.textContent('#checkView')).includes('frame all: the arrows all -> OFF (halt) and all -> ERR (abort) can be taken at once in state IDLE'), await pg.textContent('#checkView'));
+    if (process.env.SHOT6) await (await f.$('.geDiagramContainer')).screenshot({ path: process.env.SHOT6 });
     await pg.close();
   }
 

@@ -15,7 +15,7 @@ NO_SCENARIO='{"cycles":16,"period":10,"patterns":{}}'
 
 def check(text,page,routes=None):
  r=drawio.check(text,page,routes)
- try:r['errors']+=verilog.part_errors(drawio.load(text,page))
+ try:d=drawio.load(text,page);r['errors']+=verilog.part_errors(d);r['warnings']+=verilog.part_warnings(d)
  except ValueError as e:r['errors'].append(str(e))
  return r
 
@@ -68,9 +68,11 @@ def circuit(text,page):
  return {'ports':ports,'parts':made,'nets':[{'name':x['name'],'from':x['driver'],'to':x['sinks']} for x in d['nets']],**({'functions':d['functions']} if d.get('functions') else {}),**({'state_machine':machine(d['fsm'])} if d.get('fsm') else {})}
 
 def machine(m):
- """A state diagram in words: states with their Moore outputs, the initial state, the arrows with their labels, the default box."""
+ """A state diagram in words: states with their Moore outputs, the initial state, the arrows with their labels, the default box,
+ the frames (the states in each, and the arrows that leave it)."""
  return {'states':[{'name':s['name'],**({'outputs':s['outputs']} if s.get('outputs') else {})} for s in m['states']],'initial':m.get('initial'),
-  'transitions':[{'from':t['from'],'to':t['to'],**({'label':t['label']} if t.get('label') else {})} for t in m['transitions']],**({'default':m['default']} if m.get('default') else {})}
+  'transitions':[{'from':t['from'],'to':t['to'],**({'label':t['label']} if t.get('label') else {})} for t in m['transitions']],**({'default':m['default']} if m.get('default') else {}),
+  **({'frames':[{'name':f['name'],'states':f['states'],'transitions':[{'to':t['to'],**({'label':t['label']} if t.get('label') else {})} for t in f['transitions']]} for f in m['frames']]} if m.get('frames') else {})}
 
 def drawn(text,page):
  """Everything on a page that can be told, also of an unfinished drawing or a mere sketch: the circuit without loose wires,
