@@ -2,6 +2,13 @@
 
 Development notes of each version, newest first. A section describes the state at that version; later ones may supersede it. For current usage see the [user guide](docs/usage-ja.md) (Japanese).
 
+## v1.10.0: The AI can work in the folder of the drawing
+- **`logicquill.py guide`** prints the guide for an AI, headed by how to call the command from another folder (its full path, or `logicquill`). It needs no server.
+- **`./install.sh --command`** makes the command `logicquill` (a link `~/.local/bin/logicquill` to `logicquill.py`) and says if that folder is not on `PATH`. It replaces only a link to a `logicquill.py`, never another file. Without the option nothing is put outside the LogicQuill folder.
+- The guide says how to call the command from another folder and to give proposals on stdin there, so no files are left in the person's folders.
+- One line in the drawing folder's `AGENTS.md` or `CLAUDE.md` leads an AI there to the guide (`docs/usage-ja.md`, section 9). LogicQuill does not write that file.
+- Tests: `tests/test_v1100.py`.
+
 ## v1.9.0: Two commands to start, the AI finds its guide
 - **`./install.sh`** puts draw.io into `drawio/` in this folder: `draw.war` v32.8.3 is downloaded from GitHub and checked against the checksum of its release, then unpacked (no `unzip` needed); a broken download leaves an existing `drawio/` as it was. `--war FILE` uses a file obtained elsewhere. It checks Python (3.9 or later) and says how to install Icarus Verilog if it is missing (apt, dnf, brew). Nothing is installed outside the folder and sudo is never used.
 - **`./start.sh`** starts the server and opens the browser (under WSL the Windows browser, through `wslview` or `explorer.exe`). `server.py` finds `drawio/` by itself (`--drawio` is only needed for another folder), has `--open`/`--no-open`, says so when the port is taken, and stops on Ctrl+C without a traceback.

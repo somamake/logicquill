@@ -1,6 +1,6 @@
 #!/bin/sh
 # Prepares LogicQuill: checks Python, puts draw.io into drawio/, says whether Icarus Verilog is missing.
-# Installs nothing outside this folder and never uses sudo. Options: see ./install.sh --help
+# Installs nothing outside this folder (except the link of --command) and never uses sudo. Options: ./install.sh --help
 here=$(cd "$(dirname "$0")" && pwd) || exit 1
 if ! command -v python3 >/dev/null 2>&1; then
   echo "Python 3.9 or later is needed. Install it with:" >&2

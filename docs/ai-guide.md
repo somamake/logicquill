@@ -2,9 +2,10 @@
 
 The person has a circuit drawing open in the browser. You work on the same drawing in turns: you read it, propose a small change with a message, and the person looks at it in the drawing and accepts or rejects it. Then you read the drawing again, because the person may have edited it.
 
-Everything goes through one command (Python 3.9, no packages), run in the LogicQuill folder:
+Everything goes through one command (Python 3.9, no packages), run in the LogicQuill folder. From another folder, such as the folder of the drawing, call it with its full path, or as `logicquill` if the person installed it with `./install.sh --command`; `guide` prints this guide headed by the call that works:
 
 ```sh
+python3 logicquill.py guide             # this guide
 python3 logicquill.py status            # is a drawing open, its file and parts folder, page, selection, state of the last proposal
 python3 logicquill.py read              # ports, parts, nets, sketch, scenario
 python3 logicquill.py parts             # parts you can place: pins, parameters
@@ -17,7 +18,7 @@ python3 logicquill.py wait ID           # wait (again) for a decision
 python3 logicquill.py cancel            # withdraw a proposal that the person has not opened yet
 ```
 
-`-` instead of a file name reads stdin. `--port N` (before the command) if the server does not use 8765. Exit code 0: done; 1: refused, reason on stderr; 2: wrong usage; 3: the proposal was not accepted.
+`-` instead of a file name reads stdin; use it in the person's folders, so that no proposal files are left there. `--port N` (before the command) if the server does not use 8765. Exit code 0: done; 1: refused, reason on stderr; 2: wrong usage; 3: the proposal was not accepted.
 
 **Never edit the `.drawio` file or a scenario `.json` yourself.** The browser holds unsaved edits of the person that the files do not have, and the person decides where things are saved. Do not write top-level Verilog either: the drawing is the source.
 

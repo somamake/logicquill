@@ -343,6 +343,20 @@ cpu/parts/my_add/
 
    AI は、このフォルダの `AGENTS.md` から AI 向けの説明（docs/ai-guide.md）を見つけます。`AGENTS.md` を読まない AI には、「docs/ai-guide.md を読んで」と一言添えてください。
 
+### 図面のフォルダで AI を動かす
+AI を図面のあるフォルダ（例: `~/rtl-projects/design`）で起動することもできます。自作部品の `parts/` や設計のメモが AI の作業フォルダの中になるので、こちらが便利なこともあります。
+
+1. 初めの 1 回だけ、LogicQuill のフォルダで `./install.sh --command` を実行します。どのフォルダからでも `logicquill` というコマンドで呼べるようになります（`~/.local/bin/logicquill` に LogicQuill へのリンクを作ります。消すときはこのリンクを消します）。
+2. 図面のフォルダの `AGENTS.md`（Claude Code なら `CLAUDE.md`）に、次の 1 行を書きます。ファイルが無ければ作ります。
+
+   ```
+   回路図は LogicQuill で描いている。作業の前に `logicquill guide` を読む。
+   ```
+
+3. そのフォルダで AI を起動して頼みます。
+
+LogicQuill がこのファイルを自動で作ることはありません。`--command` を使わないときは、1 行の `logicquill` を `python3 <LogicQuill のフォルダ>/logicquill.py` に置き換えてください。
+
 3. 提案が届くと、画面の上に説明、変更の一覧、Check とシミュレーションの結果が出ます。**この時点では図面は変わりません。**
 
 | ボタン | 動作 |

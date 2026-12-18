@@ -2,7 +2,7 @@
 """Puts the draw.io web app into drawio/ next to this file (run through install.sh), and says what else is missing.
 draw.io is not part of this repository: its release file draw.war is downloaded from GitHub and checked against
 the checksum below, so the version is the one LogicQuill is tested with. Python packages are not needed."""
-import argparse,hashlib,platform,shutil,sys,tempfile,urllib.request,zipfile
+import argparse,hashlib,os,platform,shutil,sys,tempfile,urllib.request,zipfile
 from pathlib import Path
 
 ROOT=Path(__file__).resolve().parent
@@ -56,10 +56,24 @@ def unpack(war,dest,version):
   else:new.rename(dest)
  finally:shutil.rmtree(new,ignore_errors=True)
 
-def main(argv=None,url=URL,sha=SHA256,version=VERSION,dest=None):
+def link(bin_dir,path=None):
+ """bin_dir/logicquill -> logicquill.py of this folder, so an AI can call it from any folder. Replaces only a link
+ to logicquill.py (e.g. of another copy of LogicQuill), nothing else. Returns what to tell the person."""
+ bin_dir=Path(bin_dir);to=bin_dir/'logicquill';me=ROOT/'logicquill.py'
+ if to.is_symlink() and Path(os.readlink(to)).name!='logicquill.py' or to.exists() and not to.is_symlink():raise SystemExit(f'{to} exists and is not a link to logicquill.py: remove it yourself first, or skip --command')
+ bin_dir.mkdir(parents=True,exist_ok=True)
+ if to.is_symlink():to.unlink()
+ to.symlink_to(me)
+ dirs=[Path(p).expanduser().resolve() for p in (path if path is not None else os.environ.get('PATH','')).split(os.pathsep) if p]
+ out=f'The command logicquill is {to} -> {me}'
+ if bin_dir.resolve() not in dirs:out+=f'\n{bin_dir} is not on PATH: add it (e.g. in ~/.profile: export PATH="{bin_dir}:$PATH") and open a new terminal'
+ return out
+
+def main(argv=None,url=URL,sha=SHA256,version=VERSION,dest=None,bin_dir=None):
  a=argparse.ArgumentParser(description=f'Put draw.io {VERSION} into drawio/ and check what else LogicQuill needs.')
  a.add_argument('--war',metavar='FILE',help='use this draw.war instead of downloading it (it must be the same version)')
  a.add_argument('--force',action='store_true',help='install draw.io again even if it is there')
+ a.add_argument('--command',action='store_true',help='also make the command logicquill (a link in ~/.local/bin), for an AI that works in the folder of a drawing')
  o=a.parse_args(argv);dest=Path(dest or ROOT/'drawio')
  if not o.force and installed(dest)==version:say(f'draw.io {version} is already in {dest}')
  else:
@@ -73,6 +87,7 @@ def main(argv=None,url=URL,sha=SHA256,version=VERSION,dest=None):
   say(f'draw.io {version} is in {dest}')
  if shutil.which('iverilog') and shutil.which('vvp'):say('Icarus Verilog: found')
  else:say(f'Icarus Verilog is missing: drawing works, simulation does not. Install it with:\n  {icarus_hint(system())}')
+ if o.command:say(link(bin_dir or Path.home()/'.local'/'bin'))
  say('Start LogicQuill with: ./start.sh')
  return 0
 

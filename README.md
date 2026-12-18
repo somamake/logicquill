@@ -37,7 +37,7 @@ cd logicquill
 
 `install.sh` downloads the draw.io web app (v32.8.3, checked against the checksum of its release) into `drawio/` in this folder, checks Python and tells you whether Icarus Verilog is missing. It installs nothing else and never uses sudo. Choose a sample (サンプルを開く) and press シミュレーション実行 to see its waveforms.
 
-**With an AI:** open your coding agent (Claude Code, Codex, ...) in this folder and ask, for example, "make a 4-bit counter in the open drawing". It finds its guide through `AGENTS.md`.
+**With an AI:** open your coding agent (Claude Code, Codex, ...) in this folder and ask, for example, "make a 4-bit counter in the open drawing". It finds its guide through `AGENTS.md`. To let it work in the folder of your drawing instead, run `./install.sh --command` once (a link `~/.local/bin/logicquill`) and put this line into that folder's `AGENTS.md` or `CLAUDE.md`: ``The circuit is drawn in LogicQuill: read `logicquill guide` before working.``
 
 Without the scripts: `python3 server.py --drawio DIR` with the unpacked `draw.war` of https://github.com/jgraph/drawio/releases, then open http://127.0.0.1:8765.
 
