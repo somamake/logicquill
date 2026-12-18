@@ -52,6 +52,8 @@ def describe(folder):
   except Exception:ok=None
   need(ok is not None,f'constraints の式が読めません: {c}');need(ok,f'既定値が制約を満たしません: {c}')
  need(isinstance(m.get('derived',{}),dict) and all(k in ps and v in inputs for k,v in m.get('derived',{}).items()),'derived は {"パラメータ": "入力ポート"} です')
+ outputs={p['name'] for p in ports if p['direction']=='output'};data={p['name'] for p in ports if p['direction']=='input' and p['role'] not in ('clock','reset')}
+ need(isinstance(m.get('comb',{}),dict) and all(k in outputs and isinstance(v,list) and all(x in data for x in v) for k,v in m.get('comb',{}).items()),'comb は {"出力ポート": ["入力ポート", …]} です（クロックとリセットは書きません）')
  for k in ('pin_labels','pin_sides'):need(isinstance(m.get(k,{}),dict) and all(x in seen and isinstance(v,str) for x,v in m.get(k,{}).items()),f'{k} は {{"ポート": "文字列"}} です')
  for k in ('display_parameters','label_parameters'):need(isinstance(m.get(k,[]),list) and all(x in ps for x in m.get(k,[])),f'{k} はパラメータ名の配列です')
  need(isinstance(m.get('palette',[0]),list) and m.get('palette',[0]) and all(isinstance(i,dict) and isinstance(i.get('title'),str) and isinstance(i.get('parameters'),dict) and all(k in ps and type(v)==int for k,v in i['parameters'].items()) for i in m.get('palette',[])),'palette は [{"title": "…", "parameters": {…}}] です')

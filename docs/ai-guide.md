@@ -138,7 +138,7 @@ You give no coordinates. New parts are placed to the right of what drives them a
 - An input has one driver: `disconnect` it before connecting another one.
 - **Clock and reset pins connect themselves** to the port with role `clock` / `reset` when they have no wire (`implicit` in `read`). Wire them only for something else.
 - Widths of connected pins must agree. Take bits out of a bus with `slice`, join them with `concat`. Their input widths follow the wire.
-- Every input needs a driver; use `constant` for a fixed value. A loop must pass through a flip-flop.
+- Every input needs a driver; use `constant` for a fixed value. A loop must pass through a flip-flop: `check` reports one that does not as `Combinational loop: …`, with the pins along it. A new part with a clock whose output follows an input at once declares it in `component.json` as `"comb": {"output": ["input"]}`.
 - A function that no part has is first a circuit of several parts. A new part in Verilog (`parts/<name>/` , see section 7.2 of `usage-ja.md`) is the exception; agree on it with the person first. These are the only files you may write, and only into the folder that `status` gives as `parts`. If it is `null`, the drawing has not been saved yet: ask the person to save it, do not guess a folder.
 - Parts are unit-tested, not verified IP. Report what you checked: Check, the expected values, the cycles simulated. Not more.
 

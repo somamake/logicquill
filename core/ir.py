@@ -1,6 +1,7 @@
 import json,re,copy
 from contextvars import ContextVar
 from pathlib import Path
+from core import loops
 ROOT=Path(__file__).resolve().parents[1]
 def components():
  """The standard parts (components/)."""
@@ -176,7 +177,11 @@ def validate(d):
  errors+=[f'Recursive module: {c}' for c in cycles(d)]
  lib=lib_for(d,comps);errs,endpoints=validate_flat(d,lib);errors+=errs
  if not any(e.startswith('Recursive') for e in errors):
-  for n in module_order(d):errors+=[f'{n}: {e}' for e in validate_flat(mods[n],lib)[0]]
+  for n in module_order(d):  # callees first: a module's comb paths are known before it is used
+   errors+=[f'{n}: {e}' for e in validate_flat(mods[n],lib)[0]]
+   sd=resolve(mods[n],lib)[0];errors+=[f'{n}: Combinational loop: {c}' for c in loops.find(sd,lib)]
+   lib[n]={**lib[n],'comb':{k:sorted(v) for k,v in loops.summary(sd,lib).items()}}
+  errors+=[f'Combinational loop: {c}' for c in loops.find(resolve(d,lib)[0],lib)]
  return errors,endpoints
 
 def validate_flat(d,lib):

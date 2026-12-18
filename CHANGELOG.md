@@ -2,6 +2,14 @@
 
 Development notes of each version, newest first. A section describes the state at that version; later ones may supersede it. For current usage see the [user guide](docs/usage-ja.md) (Japanese).
 
+## v1.11.0: Combinational loops are found
+- **Check reports a path from an output back to itself that passes no flip-flop** (`Combinational loop: u1.y -> u2.a -> u2.y -> u1.b -> u1.y`), also through pages and inside a page (prefixed with its name). RTL is not written for such a design, so it is not simulated either. Before, nothing found it.
+- What passes through a part at once: `comb` in `component.json` (`{"output": ["input", ...]}`), else nothing for a part with a clock input and everything for a part without one; a page module from its own drawing (`core/loops.py`, no draw.io in it).
+- Every standard part with a clock was checked on Icarus: its outputs do not move while the clock stands still, whatever its inputs do. No loop in the samples or in the drawings saved so far.
+- Limit: latches built from gates (two NANDs) are refused as loops.
+- First step of the state machine and function plan (`docs/fsm-function-decisions.md`, section 9).
+- Tests: `tests/test_v1110.py`.
+
 ## v1.10.0: The AI can work in the folder of the drawing
 - **`logicquill.py guide`** prints the guide for an AI, headed by how to call the command from another folder (its full path, or `logicquill`). It needs no server.
 - **`./install.sh --command`** makes the command `logicquill` (a link `~/.local/bin/logicquill` to `logicquill.py`) and says if that folder is not on `PATH`. It replaces only a link to a `logicquill.py`, never another file. Without the option nothing is put outside the LogicQuill folder.
