@@ -70,7 +70,18 @@ class Mixed(unittest.TestCase):
   self.assertIn('is_three',r['problem']);self.assertEqual([b['name'] for b in r['sketch']['boxes']],['memo'])
  def test_memo_beside_a_part(self):
   x,y,w,h=sketch.Page(D.root(COUNTER,0)).rect(part(COUNTER,'u_cnt'))
-  for dy,near in ((-40,'u_cnt'),(-900,None)):self.assertEqual(ask(more(COUNTER,box('m','3 ビットにする',x,y+dy,80,20,'text;html=1;')))['sketch']['boxes'][0].get('near'),near)
+  for dy,near in ((-40,['u_cnt']),(-900,None)):self.assertEqual(ask(more(COUNTER,box('m','3 ビットにする',x,y+dy,80,20,'text;html=1;')))['sketch']['boxes'][0].get('near'),near)
+ def test_note_between_boxes(self):
+  # v1.7.1: a note between two boxes is beside both, nearest first; a box much farther away is not named
+  n=lambda x,y:by(page(box('a','RX Buffer'),box('b','Serializer',200),box('c','遠い箱',200,300),box('n','転送中の更新を禁止する？',x,y,40,20,'text;html=1;')))[0]['転送中の更新を禁止する？'].get('near')
+  self.assertEqual(n(135,20),['RX Buffer','Serializer'])     # 15 from RX Buffer, 25 from Serializer
+  self.assertEqual(n(145,20),['Serializer','RX Buffer'])     # 25 and 15: nearer first
+  self.assertEqual(n(122,20),['RX Buffer'])                  # 2 and 38: Serializer is much farther
+  self.assertEqual(n(0,75),['RX Buffer'])                    # just below RX Buffer only
+  self.assertIsNone(n(800,800))
+ def test_note_beside_many(self):
+  boxes=[box(f'b{j}',f'B{j}',j*70,0,60,60) for j in range(6)]
+  r=by(page(*boxes,box('n','全部？',0,70,410,20,'text;html=1;')))[0]['全部？']['near'];self.assertEqual(len(r),sketch.MANY)
  def test_frame_around_parts(self):
   x,y,w,h=sketch.Page(D.root(COUNTER,0)).rect(part(COUNTER,'u_cnt'));b=ask(more(COUNTER,box('f','数える側',x-10,y-10,w+20,h+20)))['sketch']['boxes'][0];self.assertEqual(b['contains'],['u_cnt'])
  def test_reading_changes_nothing(self):

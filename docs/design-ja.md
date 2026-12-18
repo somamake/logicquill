@@ -1,6 +1,6 @@
 # LogicInk 設計仕様
 
-対象: v1.7.0。LogicInk の中を理解したい人、手を入れる人のための文書です。
+対象: v1.7.1。LogicInk の中を理解したい人、手を入れる人のための文書です。
 
 操作方法は [usage-ja.md](usage-ja.md)、AI 用コマンドの仕様は [ai-guide.md](ai-guide.md)、記号の描き方は [schematic-conventions.md](schematic-conventions.md) にあります。
 

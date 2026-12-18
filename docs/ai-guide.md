@@ -44,12 +44,12 @@ python3 logicink.py cancel            # withdraw a proposal that the person has 
 **Sketches.** The person may start with an idea instead of a circuit: plain draw.io boxes, arrows and texts, also next to a circuit that exists already. `read` returns them as `sketch`, or `null`:
 
 ```
-{"boxes": [{"name": "FIFO", "at": [200, 40, 120, 60]}, {"name": "input side", "at": [0, 0, 180, 200], "contains": ["UART", "u_cnt"]}],
+{"boxes": [{"name": "FIFO", "at": [200, 40, 120, 60]}, {"name": "full when?", "shape": "text", "at": [190, 110, 80, 20], "near": ["FIFO", "UART"]}, {"name": "input side", "at": [0, 0, 180, 200], "contains": ["UART", "u_cnt"]}],
  "arrows": [{"from": "UART", "to": "FIFO", "text": "8bit"}, {"from": "u_cnt.q", "to": null, "to_near": "FIFO"}]}
 ```
 
 - `from` and `to` are names of boxes, or parts, pins and ports of the circuit. `heads`: `none` for a line without an arrowhead (then do not rely on the direction; it is LogicInk's default style), `both` for two. `text` of a box is given if it differs from `name`, `shape` if it is not a rectangle, `on` if it is a text on a wire of that driver. `at`: x, y, width, height.
-- `from_near`, `to_near` (an arrow end that only touches) and `near` (a text beside something) are **guesses** from the position: ask before you act on one. `null` is an end that is not connected.
+- `from_near`, `to_near` (an arrow end that only touches) and `near` (what a text stands beside: a list, nearest first; a note between two things names both) are **guesses** from the position: ask before you act on one. `null` is an end that is not connected.
 - Nothing here is checked: `check` is about the circuit only, and "no errors" says nothing about a sketch. A wire that does not connect two pins is listed in `arrows`; the rest of the circuit is still read, but RTL, simulation and proposals for this page need it connected or removed. `problem` tells why a circuit could not be read at all.
 - **At this stage, talk.** Say in your own words how you understand the idea, name what is open (widths, depth, what happens when it is full, clocks, reset) and give alternatives with their price. Do not send a proposal before the person asks for a circuit: you cannot draw boxes, and a circuit would end the discussion about the structure too early.
 

@@ -6,6 +6,8 @@ from html.parser import HTMLParser
 from adapters import drawio as D
 NEAR=10      # an arrow end this close to something probably belongs to it (draw.io units)
 BESIDE=60    # the same for a text beside something
+SAME=20      # a text is beside each thing at most this much farther than the nearest one
+MANY=3       # and beside at most this many things
 
 class _Text(HTMLParser):
  def __init__(s):super().__init__();s.out=[]
@@ -105,14 +107,17 @@ class Page:
    if k in s.wires:return s.ends[s.end(k,'source')]
    seen.add(k);k=s.parent(k)
   return None
- def closest(s,x,y,w,h,limit,own=None,texts=True):
-  """Name of the nearest box, part, port or pin within `limit`, the smallest one if several are as near."""
-  best=None
+ def around(s,x,y,w,h,limit,own=None,texts=True):
+  """(gap, area, name) of each box, part, port or pin within `limit`, nearest first, the smaller first if as near."""
+  out=[]
   for k in [*s.names,*s.owners,*s.ends]:
    if k==own or not texts and s.boxes.get(k,{}).get('shape')=='text':continue
    a,b,c,d=s.rect(k);gap=math.hypot(max(a-x-w,x-a-c,0),max(b-y-h,y-b-d,0))
-   if gap<=limit and (best is None or (gap,c*d)<best[0]):best=((gap,c*d),s.name(k))
-  return best and best[1]
+   if gap<=limit:out.append((gap,c*d,s.name(k)))
+  return sorted(out)
+ def closest(s,x,y,w,h,limit,own=None,texts=True):
+  """Name of the nearest box, part, port or pin within `limit`, the smallest one if several are as near."""
+  out=s.around(x,y,w,h,limit,own,texts);return out[0][2] if out else None
  def arrow(s,k,notes):
   c=D.cell_of(s.cells[k]);g=c.find('mxGeometry');up=s.parent(k);px,py=s.rect(up)[:2] if up in s.cells else (0.0,0.0);e={}
   for side,which in (('from','source'),('to','target')):
@@ -140,12 +145,15 @@ class Page:
    if best:s.inside[k]=best[1]
   for k,f in s.inside.items():s.boxes[f].setdefault('contains',[]).append(s.name(k))
  def beside(s):
-  """A text that nothing connects: what it stands next to. Only a guess."""
+  """A text that nothing connects: what it stands next to, nearest first (a note between two boxes names both). Only a guess."""
   tied={n for a in s.arrows.values() for n in (a.get('from'),a.get('to'),a.get('from_near'),a.get('to_near'))}
   for k,e in s.boxes.items():
    if e.get('shape')=='text' and k not in s.inside and 'on' not in e and e['name'] not in tied:
-    n=s.closest(*s.rect(k),BESIDE,k,False)
-    if n:e['near']=n.split('.')[0] if '.' in n and not n.startswith('top.') and n in s.ends.values() else n
+    near=[];found=s.around(*s.rect(k),BESIDE,k,False)
+    for gap,_,n in found:
+     n=n.split('.')[0] if '.' in n and not n.startswith('top.') and n in s.ends.values() else n  # a pin: its part
+     if gap<=found[0][0]+SAME and n not in near:near.append(n)
+    if near:e['near']=near[:MANY]
 
 def read(s,page):
  """{'boxes': [{name, text?, shape?, at, contains?, near?, on?}], 'arrows': [{from, to, text?, heads?, from_near?, to_near?}]}

@@ -1,4 +1,4 @@
-// LogicInk v1.7.0 front end. draw.io (iframe) is the editor; this page only adds the RTL commands
+// LogicInk v1.7.1 front end. draw.io (iframe) is the editor; this page only adds the RTL commands
 // around it. Parts are placed from draw.io's own "RTL 部品" palette, registered with the embed "configure" action.
 const $=id=>document.getElementById(id), frame=$('editor');
 let drawing=null,xml='',ready=false,symbolModule=null,circuitXML='',lastVcd=null,lastRTL=null,paletteEntries=[],lib={};

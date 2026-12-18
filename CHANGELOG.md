@@ -2,6 +2,10 @@
 
 Development notes of each version, newest first. A section describes the state at that version; later ones may supersede it. For current usage see the [user guide](docs/usage-ja.md) (Japanese).
 
+## v1.7.1: A note between two things names both
+- **`near` of a text is a list**, nearest first: everything it stands beside within 60 draw.io units and at most 20 farther than the nearest one, at most three. Before, a note between two boxes was tied to one of them only.
+- Tests: `tests/test_v170.py` (a note between two boxes, a note beside many).
+
 ## v1.7.0: An AI reads a drawing from the first sketch on
 - **Boxes, arrows and texts that are not circuit are told to the AI** (`sketch` in `logicink.py read`): what is written in them, what points to what, what is drawn around what. Plain draw.io shapes, no notation of our own; also beside and around parts of a circuit. So an idea can be discussed before there is a circuit.
 - **An unfinished wire no longer hides the rest from the AI.** A wire that does not connect two pins is listed as an arrow and the circuit is read without it. RTL generation, simulation, Check and proposals are as strict as before.
