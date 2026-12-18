@@ -1,6 +1,6 @@
-# LogicInk 設計仕様
+# LogicQuill 設計仕様
 
-対象: v1.7.1。LogicInk の中を理解したい人、手を入れる人のための文書です。
+対象: v1.8.0。LogicQuill の中を理解したい人、手を入れる人のための文書です。
 
 操作方法は [usage-ja.md](usage-ja.md)、AI 用コマンドの仕様は [ai-guide.md](ai-guide.md)、記号の描き方は [schematic-conventions.md](schematic-conventions.md) にあります。
 
@@ -12,7 +12,7 @@
 
 ## 1. 全体像
 
-LogicInk は、draw.io で描いた回路図を読み取り、Verilog を生成して Icarus Verilog でシミュレーションするツールです。人間と AI は、ブラウザで開いている**同じ 1 つの図面**を扱います。
+LogicQuill は、draw.io で描いた回路図を読み取り、Verilog を生成して Icarus Verilog でシミュレーションするツールです。人間と AI は、ブラウザで開いている**同じ 1 つの図面**を扱います。
 
 ```mermaid
 flowchart TB
@@ -25,7 +25,7 @@ flowchart TB
       plugin["drawio-plugin.js"]
     end
   end
-  cli["logicink.py<br>AI 用コマンド"]
+  cli["logicquill.py<br>AI 用コマンド"]
   subgraph server["Python サーバー（127.0.0.1）"]
     http["server.py<br>HTTP の受付"]
     assist["assist.py と core/live.py<br>AI の窓口、提案の状態"]
@@ -67,7 +67,7 @@ flowchart TB
 | **drawio-plugin.js** | draw.io の内部機能の呼び出し。図面の差分適用と取り消し、線の経路の読み取り、枠の表示、パレットの追加 | 回路の判断、サーバーとの通信 |
 | **app.js** | 画面、操作の順番、未保存の管理、提案の表示。draw.io とサーバーの仲立ち | 図面の XML の組み立て、回路の検査 |
 | **Python サーバー** | 図面の読み取りと書き換え、検査、RTL 生成、シミュレーション、ファイルの読み書き | 開いている図面の編集。新しい XML を返すだけ |
-| **logicink.py** | AI の要求を HTTP でサーバーに送り、結果を JSON で表示 | 図面ファイルの読み書き |
+| **logicquill.py** | AI の要求を HTTP でサーバーに送り、結果を JSON で表示 | 図面ファイルの読み書き |
 
 **編集中の図面の本体は、ブラウザの draw.io の中にあります。** サーバーは、渡された XML から結果を作って返します。サーバーが状態として覚えるのは、AI のための「開いている図面の写し」と提案だけです（[6 章](#6-ai-の経路)）。
 
@@ -244,7 +244,7 @@ draw.io のパレットから部品を置くときは、サーバーを通りま
 
 ### 6.1 AI が見ているもの
 
-AI は図面のファイルを読みません。ブラウザが図面の写しをサーバーに送り（5.1 の `live`）、AI は `logicink.py` でその写しを読みます。**保存していない編集も AI に見えます。**
+AI は図面のファイルを読みません。ブラウザが図面の写しをサーバーに送り（5.1 の `live`）、AI は `logicquill.py` でその写しを読みます。**保存していない編集も AI に見えます。**
 
 写しには、人間が draw.io で選択しているものも入ります。プラグインが図形の ID を知らせ（`selection`）、`sketch.selected` が部品、ポート、ピン、配線、箱の名前に直します。画面に出る「選択」も同じ結果なので、人間は AI に何が伝わるかを確かめられます。選択は図面のファイルには残りません。
 
@@ -268,7 +268,7 @@ AI は座標や XML ではなく、`add`、`connect` などの**操作の列**�
 
 ```mermaid
 sequenceDiagram
-  participant I as AI（logicink.py）
+  participant I as AI（logicquill.py）
   participant S as Python サーバー
   participant A as app.js
   participant P as drawio-plugin.js
@@ -326,15 +326,15 @@ stateDiagram-v2
 - 1 つの提案で、今あるページを 2 枚以上変えること
 - ページの削除、名前の変更、並べ替え
 
-最初の 2 つのうち、`logicink.py` に手段がないことと、ガイドで禁じていることを区別してください。AI が自分のファイル操作の機能で図面を書き換えることまでは、LogicInk では防げません。
+最初の 2 つのうち、`logicquill.py` に手段がないことと、ガイドで禁じていることを区別してください。AI が自分のファイル操作の機能で図面を書き換えることまでは、LogicQuill では防げません。
 
-LogicInk 自身は AI のサービスと通信しません。AI を動かすのは利用者です。
+LogicQuill 自身は AI のサービスと通信しません。AI を動かすのは利用者です。
 
 ## 7. 2 つの経路の比較
 
 | | 人間 | AI |
 |---|---|---|
-| 入口 | draw.io と画面のボタン | `logicink.py` |
+| 入口 | draw.io と画面のボタン | `logicquill.py` |
 | 見るもの | ブラウザの図面 | サーバーにある図面の写し（JSON に直したもの） |
 | 変更の書き方 | 図形を直接動かす | 操作の列 |
 | 部品の位置 | 自分で決める | `edit.py` が決める |

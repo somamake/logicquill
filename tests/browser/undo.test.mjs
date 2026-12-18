@@ -603,7 +603,7 @@ try {
     const pg = await newPage(); pg.on('pageerror', e => { failures++; console.log('FAIL pageerror', e.message); }); pg.on('dialog', d => d.accept());
     await pg.goto(`http://127.0.0.1:${PORT}/`); await pg.waitForFunction(() => document.getElementById('status').textContent.includes('準備完了'), null, { timeout: 90000 });
     const f = pg.frames().find(x => x.url().includes('/drawio/')); await f.waitForFunction(() => window.Draw && (window.Draw.loadPlugin(ui => { window.__ui = ui; }), window.__ui), null, { timeout: 30000 });
-    const cli = (args, proposal) => { const r = spawnSync('python3', ['logicink.py', '--port', String(PORT), ...args], { cwd: work, input: proposal ? JSON.stringify(proposal) : '', encoding: 'utf8' }); let out = null; try { out = JSON.parse(r.stdout); } catch { out = r.stdout; } return { code: r.status, out, err: r.stderr }; };
+    const cli = (args, proposal) => { const r = spawnSync('python3', ['logicquill.py', '--port', String(PORT), ...args], { cwd: work, input: proposal ? JSON.stringify(proposal) : '', encoding: 'utf8' }); let out = null; try { out = JSON.parse(r.stdout); } catch { out = r.stdout; } return { code: r.status, out, err: r.stderr }; };
     const waits = (fn, arg) => pg.waitForFunction(fn, arg, { timeout: 20000 }).then(() => true, () => false);
     const hist = () => f.evaluate(() => __ui.editor.undoManager.indexOfNextAdd);
     const shownState = () => waits(() => !document.getElementById('proposalAccept').hidden && !document.getElementById('proposalAccept').disabled);
@@ -672,7 +672,7 @@ try {
     let asked = [], say = true; pg.on('dialog', d => { asked.push(d.message()); return say ? d.accept() : d.dismiss(); });
     await pg.goto(`http://127.0.0.1:${PORT}/`); await pg.waitForFunction(() => document.getElementById('status').textContent.includes('準備完了'), null, { timeout: 90000 });
     const f = pg.frames().find(x => x.url().includes('/drawio/')); await f.waitForFunction(() => window.Draw && (window.Draw.loadPlugin(ui => { window.__ui = ui; }), window.__ui), null, { timeout: 30000 });
-    const cli = (args, proposal) => { const r = spawnSync('python3', ['logicink.py', '--port', String(PORT), ...args], { cwd: work, input: proposal ? JSON.stringify(proposal) : '', encoding: 'utf8' }); let out = null; try { out = JSON.parse(r.stdout); } catch { out = r.stdout; } return { code: r.status, out, err: r.stderr }; };
+    const cli = (args, proposal) => { const r = spawnSync('python3', ['logicquill.py', '--port', String(PORT), ...args], { cwd: work, input: proposal ? JSON.stringify(proposal) : '', encoding: 'utf8' }); let out = null; try { out = JSON.parse(r.stdout); } catch { out = r.stdout; } return { code: r.status, out, err: r.stderr }; };
     const waits = (fn, arg) => pg.waitForFunction(fn, arg, { timeout: 20000 }).then(() => true, () => false);
     const hist = () => f.evaluate(() => __ui.editor.undoManager.indexOfNextAdd), canon = () => pg.evaluate(async () => canonical((await call('getXml')).xml));
     const tabs = () => f.evaluate(() => __ui.pages.map(p => p.getName())), options = () => pg.evaluate(() => [...document.getElementById('page').options].map(o => o.textContent)), selected = () => pg.evaluate(() => document.getElementById('page').selectedOptions[0].textContent);

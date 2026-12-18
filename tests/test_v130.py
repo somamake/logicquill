@@ -1,4 +1,4 @@
-"""v1.3.0: proposals of an AI: operations applied to a drawing, the live session, the command logicink.py."""
+"""v1.3.0: proposals of an AI: operations applied to a drawing, the live session, the command logicquill.py."""
 import json,random,shutil,subprocess,sys,tempfile,threading,unittest,urllib.error,urllib.request,xml.etree.ElementTree as E
 from http.server import ThreadingHTTPServer
 from pathlib import Path
@@ -89,7 +89,7 @@ class Session(unittest.TestCase):
 
 @unittest.skipUnless(shutil.which('iverilog'),'Icarus Verilog required')
 class Command(unittest.TestCase):
- """logicink.py against a running server; the test plays the browser."""
+ """logicquill.py against a running server; the test plays the browser."""
  def setUp(self):
   old=assist.LIVE;assist.LIVE=Live();self.addCleanup(setattr,assist,'LIVE',old);self.tmp=tempfile.TemporaryDirectory();self.addCleanup(self.tmp.cleanup)
   h=type('H',(server.Handler,),{'projects_dir':Path(self.tmp.name)/'projects','log_message':lambda *a:None});s=ThreadingHTTPServer(('127.0.0.1',0),h);threading.Thread(target=s.serve_forever,daemon=True).start();self.addCleanup(s.server_close);self.addCleanup(s.shutdown);self.port=s.server_address[1]
@@ -98,7 +98,7 @@ class Command(unittest.TestCase):
  def publish(self,text,scenario='{"cycles":6,"patterns":{}}',file=None):self.post('live',session='s',text=text,page=0,scenario=scenario,file=file)
  def cli(self,*args,proposal=None):
   if proposal is not None:f=Path(self.tmp.name)/'p.json';f.write_text(json.dumps(proposal));args=(args[0],str(f),*args[1:])
-  r=subprocess.run([sys.executable,str(ROOT/'logicink.py'),'--port',str(self.port),*args],capture_output=True,text=True,timeout=60);return r.returncode,json.loads(r.stdout) if r.stdout.startswith(('{','[')) and args[-1]!='--wait' else r.stdout,r.stderr
+  r=subprocess.run([sys.executable,str(ROOT/'logicquill.py'),'--port',str(self.port),*args],capture_output=True,text=True,timeout=60);return r.returncode,json.loads(r.stdout) if r.stdout.startswith(('{','[')) and args[-1]!='--wait' else r.stdout,r.stderr
  def test_nothing_open(self):self.assertEqual(self.cli('status')[1],{'open':False});c,_,e=self.cli('read');self.assertEqual(c,1);self.assertIn('no drawing is open',e)
  def test_read_and_parts(self):
   self.publish(demo(),'{"cycles":4}');r=self.cli('read')[1];self.assertIn({'name':'en','direction':'input','width':1},r['ports']);self.assertTrue(any('u_ff.clk' in x for x in r['implicit']+[str(r['nets'])]));self.assertNotIn('"x"',json.dumps(r));self.assertEqual(r['scenario'],{'cycles':4})

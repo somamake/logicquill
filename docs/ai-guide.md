@@ -1,20 +1,20 @@
-# Guide for an AI that designs with a person in LogicInk
+# Guide for an AI that designs with a person in LogicQuill
 
 The person has a circuit drawing open in the browser. You work on the same drawing in turns: you read it, propose a small change with a message, and the person looks at it in the drawing and accepts or rejects it. Then you read the drawing again, because the person may have edited it.
 
-Everything goes through one command (Python 3.9, no packages), run in the LogicInk folder:
+Everything goes through one command (Python 3.9, no packages), run in the LogicQuill folder:
 
 ```sh
-python3 logicink.py status            # is a drawing open, its file and parts folder, page, selection, state of the last proposal
-python3 logicink.py read              # ports, parts, nets, sketch, scenario
-python3 logicink.py parts             # parts you can place: pins, parameters
-python3 logicink.py parts mux counter # the same for these, with their Verilog
-python3 logicink.py check             # errors and warnings
-python3 logicink.py sim               # simulate with the scenario: expected values and values per cycle
-python3 logicink.py try step.json     # carry out a proposal on a copy: changes, check, simulation, resulting circuit
-python3 logicink.py propose step.json --wait   # send it to the person and wait for the decision
-python3 logicink.py wait ID           # wait (again) for a decision
-python3 logicink.py cancel            # withdraw a proposal that the person has not opened yet
+python3 logicquill.py status            # is a drawing open, its file and parts folder, page, selection, state of the last proposal
+python3 logicquill.py read              # ports, parts, nets, sketch, scenario
+python3 logicquill.py parts             # parts you can place: pins, parameters
+python3 logicquill.py parts mux counter # the same for these, with their Verilog
+python3 logicquill.py check             # errors and warnings
+python3 logicquill.py sim               # simulate with the scenario: expected values and values per cycle
+python3 logicquill.py try step.json     # carry out a proposal on a copy: changes, check, simulation, resulting circuit
+python3 logicquill.py propose step.json --wait   # send it to the person and wait for the decision
+python3 logicquill.py wait ID           # wait (again) for a decision
+python3 logicquill.py cancel            # withdraw a proposal that the person has not opened yet
 ```
 
 `-` instead of a file name reads stdin. `--port N` (before the command) if the server does not use 8765. Exit code 0: done; 1: refused, reason on stderr; 2: wrong usage; 3: the proposal was not accepted.
@@ -48,7 +48,7 @@ python3 logicink.py cancel            # withdraw a proposal that the person has 
  "arrows": [{"from": "UART", "to": "FIFO", "text": "8bit"}, {"from": "u_cnt.q", "to": null, "to_near": "FIFO"}]}
 ```
 
-- `from` and `to` are names of boxes, or parts, pins and ports of the circuit. `heads`: `none` for a line without an arrowhead (then do not rely on the direction; it is LogicInk's default style), `both` for two. `text` of a box is given if it differs from `name`, `shape` if it is not a rectangle, `on` if it is a text on a wire of that driver. `at`: x, y, width, height.
+- `from` and `to` are names of boxes, or parts, pins and ports of the circuit. `heads`: `none` for a line without an arrowhead (then do not rely on the direction; it is LogicQuill's default style), `both` for two. `text` of a box is given if it differs from `name`, `shape` if it is not a rectangle, `on` if it is a text on a wire of that driver. `at`: x, y, width, height.
 - `from_near`, `to_near` (an arrow end that only touches) and `near` (what a text stands beside: a list, nearest first; a note between two things names both) are **guesses** from the position: ask before you act on one. `null` is an end that is not connected.
 - Nothing here is checked: `check` is about the circuit only, and "no errors" says nothing about a sketch. A wire that does not connect two pins is listed in `arrows`; the rest of the circuit is still read, but RTL, simulation and proposals for this page need it connected or removed. `problem` tells why a circuit could not be read at all.
 - **At this stage, talk.** Say in your own words how you understand the idea, name what is open (widths, depth, what happens when it is full, clocks, reset) and give alternatives with their price. Do not send a proposal before the person asks for a circuit: you cannot draw boxes, and a circuit would end the discussion about the structure too early.

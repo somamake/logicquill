@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""LogicInk from the command line, for an AI (or a script) that works on the drawing open in the browser.
+"""LogicQuill from the command line, for an AI (or a script) that works on the drawing open in the browser.
 Guide: docs/ai-guide.md. The output is JSON; exit code 0: done, 1: refused (reason on stderr), 2: wrong usage,
 3: the proposal was not accepted."""
 import argparse,json,os,sys,time,urllib.error,urllib.request
@@ -12,7 +12,7 @@ def call(port,body,timeout=90):
   try:text=json.loads(e.read())['error']
   except Exception:text=str(e)
   raise SystemExit(refuse(text))
- except OSError as e:raise SystemExit(refuse(f'LogicInk does not answer on port {port} ({e}): start server.py, or give --port'))
+ except OSError as e:raise SystemExit(refuse(f'LogicQuill does not answer on port {port} ({e}): start server.py, or give --port'))
 def refuse(text):print(text,file=sys.stderr);return 1
 
 def rows(v,depth=0):
@@ -23,8 +23,8 @@ def rows(v,depth=0):
  return json.dumps(v,ensure_ascii=False)
 
 def main(argv=None):
- a=argparse.ArgumentParser(description='Read the drawing open in LogicInk and propose changes to it (guide: docs/ai-guide.md)')
- a.add_argument('--port',type=int,default=int(os.environ.get('LOGICINK_PORT',8765)))
+ a=argparse.ArgumentParser(description='Read the drawing open in LogicQuill and propose changes to it (guide: docs/ai-guide.md)')
+ a.add_argument('--port',type=int,default=int(os.environ.get('LOGICQUILL_PORT',8765)))
  c=a.add_subparsers(dest='do',required=True)
  c.add_parser('status',help='is a drawing open, which one, state of the last proposal')
  for n,h in (('read','circuit and scenario of the open drawing'),('check','errors and warnings'),('sim','simulate with the scenario: expected values, values per cycle')):c.add_parser(n,help=h).add_argument('--page',help='name of a page (default: the selected one)')

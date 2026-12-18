@@ -1,4 +1,4 @@
-// LogicInk v1.7.1 front end. draw.io (iframe) is the editor; this page only adds the RTL commands
+// LogicQuill v1.8.0 front end. draw.io (iframe) is the editor; this page only adds the RTL commands
 // around it. Parts are placed from draw.io's own "RTL 部品" palette, registered with the embed "configure" action.
 const $=id=>document.getElementById(id), frame=$('editor');
 let drawing=null,xml='',ready=false,symbolModule=null,circuitXML='',lastVcd=null,lastRTL=null,paletteEntries=[],lib={};
@@ -17,7 +17,7 @@ function el(tag,attrs={},...kids){const n=document.createElement(tag);for(const 
 const url=new URL('/drawio/?'+new URLSearchParams({embed:'1',proto:'json',spin:'1',libraries:'1',configure:'1',saveAndExit:'0',noExitBtn:'1',stealth:'1'}),location.href);
 function post(o){frame.contentWindow.postMessage(JSON.stringify(o),location.origin)}
 // Answer to draw.io's "configure" event: the RTL parts become a normal draw.io palette.
-function paletteConfig(){return {libraries:[{title:{main:'RTL'},entries:[{id:'rtl',title:{main:'RTL 部品'},desc:{main:'LogicInk の部品'},libs:[{title:{main:'RTL 部品'},expand:1,data:paletteEntries}]}]}],defaultLibraries:'general;rtl',
+function paletteConfig(){return {libraries:[{title:{main:'RTL'},entries:[{id:'rtl',title:{main:'RTL 部品'},desc:{main:'LogicQuill の部品'},libs:[{title:{main:'RTL 部品'},expand:1,data:paletteEntries}]}]}],defaultLibraries:'general;rtl',
  // Schematic wires: orthogonal, no arrowheads (ANSI); applies to wires the user draws.
  defaultEdgeStyle:{edgeStyle:'orthogonalEdgeStyle',rounded:'0',endArrow:'none',html:'0'}}}
 
@@ -131,7 +131,7 @@ function canonical(text){const walk=n=>{if(n.nodeType!==1)return n.nodeValue.tri
   return [n.tagName,Object.entries(a).sort((x,y)=>x[0]<y[0]?-1:1),kids.map(walk).filter(c=>c!=='')]};
  return JSON.stringify(walk(new DOMParser().parseFromString(text,'text/xml').documentElement))}
 function dirty(){keepScenario();return !!saved&&(inDrawing().some(([,s])=>unsavedScenario(s))||JSON.stringify(usedPaths())!==saved.paths||topId()!==saved.top||canonical(symbolModule?circuitXML:xml)!==saved.doc)}
-function showDirty(){if(symbolModule)return;publishSoon();nameScenario();const d=dirty(),name=drawing?base(drawing.path):'（無題）';$('project').textContent=name;$('project').classList.toggle('dirty',d);$('project').title=(drawing?.path||'まだ保存されていません')+(d?'\n未保存の変更があります':'');document.title=(d?'● ':'')+name+' - LogicInk'}
+function showDirty(){if(symbolModule)return;publishSoon();nameScenario();const d=dirty(),name=drawing?base(drawing.path):'（無題）';$('project').textContent=name;$('project').classList.toggle('dirty',d);$('project').title=(drawing?.path||'まだ保存されていません')+(d?'\n未保存の変更があります':'');document.title=(d?'● ':'')+name+' - LogicQuill'}
 async function markLoaded(){const r=await call('getXml');xml=r.xml;await refreshPages();saved={doc:canonical(r.xml),top:topId(),paths:JSON.stringify(usedPaths())};showDirty()}
 function setDrawing(p){const moved=p?.path!==drawing?.path;drawing=p;if(moved)loadParts();const u=new URL(location.href);u.searchParams.delete('project');p?u.searchParams.set('file',p.path):u.searchParams.delete('file');history.replaceState(null,'',u)}
 function discardOk(){return !dirty()||confirm('保存していない変更があります。破棄してよいですか？')}
@@ -288,14 +288,14 @@ bind('saveSymbol',async()=>{if(!symbolModule)return;const own=!lib[symbolModule]
 bind('back',()=>{if(!symbolModule)return;symbolModule=null;symbolMode(false);load(circuitXML);loadParts();status('回路編集に復帰')});
 
 // --- proposals of an AI ------------------------------------------------------------------
-// The server keeps a copy of the open drawing (nothing is saved by that) for logicink.py, and tells this page when a
+// The server keeps a copy of the open drawing (nothing is saved by that) for logicquill.py, and tells this page when a
 // proposal arrives (assist.py). The drawing changes only with 図面で見る, as one undo step; 採用 keeps it, 戻す takes
 // it back and leaves what was edited meanwhile.
 const session=crypto.randomUUID?.()||String(Math.random()).slice(2);
 let selection=null,published='',publishTimer=null,listening=false,proposal=null,shown=null,busyProposal=false;
 async function publish(){if(!ready||!xml||symbolModule||!$('page').options.length)return;keepScenario();const at=id=>[...$('page').options].find(o=>(o.dataset.id||'')===id).value,b={text:xml,page:page(),scenario:$('scenario').value,scenarios:Object.fromEntries(inDrawing().map(([id,s])=>[at(id),s.text])),selection},key=JSON.stringify([b,drawing?.path]);if(key===published)return;
  const r=await api('live',{session,...b});published=key;showSelection(r.selected);if(!listening){listening=true;listen()}}
-// What an AI is told when the person says "this one": the names come from the server, as logicink.py gives them.
+// What an AI is told when the person says "this one": the names come from the server, as logicquill.py gives them.
 function showSelection(s){const names=s?[...s.parts,...s.ports,...s.pins,...s.nets.map(n=>(n.name||'配線')+(n.from&&n.to.length?`（${n.from} → ${n.to.join(', ')}）`:'')),...s.boxes,...s.arrows.map(a=>(a.text||'矢印').split('\n')[0]+`（${a.from||a.from_near||'?'} → ${a.to||a.to_near||'?'}）`)]:[],t=names.join('、');
  $('selection').hidden=!t;$('selectionNames').textContent=t;$('selection').title=t&&`AI に「ここ」「これ」と言うと、この選択が伝わります（ページ ${s.page}）\n${names.join('\n')}`}
 function publishSoon(){clearTimeout(publishTimer);publishTimer=setTimeout(()=>publish().catch(()=>{}),300)}

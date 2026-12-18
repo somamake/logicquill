@@ -98,14 +98,14 @@ class Handler(SimpleHTTPRequestHandler):
    actions={'/api/symbol':lambda:{'text':symbols.editable(drawio.symbol_design(b['module']))},'/api/register-symbol':lambda:symbols.register(b['module'],b['text']),'/api/validate':lambda:{'errors':validate(d)[0]},'/api/parts':lambda:project_parts(folder),'/api/part-draft':lambda:draft(folder,b['name']),'/api/rtl':lambda:generate(d),'/api/export':lambda:{'text':drawio.export(d)},'/api/files':lambda:files.listing(self.roots,self.projects_dir if b.get('dir') is None else b['dir'],EXT[b['kind']]),'/api/file-path':lambda:{'path':files.join(self.roots,b['dir'],b['name'],EXT[b['kind']])},
     '/api/open-drawing':lambda:open_drawing(self.roots,b['path']),'/api/save-drawing':lambda:save_drawing(self.roots,b),'/api/open-scenario':lambda:files.load(self.roots,b['path'],files.SCENARIO),'/api/save-scenario':lambda:files.save(self.roots,b['path'],b['text'],files.SCENARIO,b.get('revision'),b.get('force',False)),
     '/api/set-top':lambda:{'text':drawio.set_top(b['text'],b.get('top'))},'/api/pages':lambda:drawio.pages(b['text']),'/api/file-modules':lambda:drawio.file_modules(b['text'],b['page']),'/api/insert':lambda:{'text':drawio.insert(b['text'],b['page'],b['module'])},'/api/clock-colors':lambda:drawio.color_clocks(b['text'],b['page']),'/api/tidy':lambda:drawio.tidy(b['text'],b['page'],b.get('routes')),'/api/check':lambda:assist.check(b['text'],b['page'],b.get('routes')),'/api/sync':lambda:drawio.sync(b['text'],b['page'],b.get('auto',False)),'/api/import':lambda:drawio.load(b['text'],b.get('page')),'/api/simulate':lambda:run(d,b["scenario"]),
-    # The drawing open in the browser and proposals of an AI (assist.py; the command is logicink.py).
+    # The drawing open in the browser and proposals of an AI (assist.py; the command is logicquill.py).
     '/api/live':lambda:assist.publish(b),'/api/live-wait':lambda:assist.LIVE.listen(b['session'],b.get('known')),
     '/api/proposal-view':lambda:assist.view(b),'/api/proposal-dots':lambda:edit.dots(b['text'],b['page'],b['routes'],b['nets']),'/api/proposal-state':lambda:assist.LIVE.move(b['id'],b['state'],b.get('comment')),'/api/assist':lambda:assist.ask(b,self.roots)}
    with parts.use(folder):out=actions[self.path]()
    self.send_json(out)
   except Exception as e:self.send_json({'error':str(e)},400)
 def main(argv=None):
- a=argparse.ArgumentParser(description='LogicInk server')
+ a=argparse.ArgumentParser(description='LogicQuill server')
  a.add_argument('--port',type=int,default=8765)
  a.add_argument('--drawio',metavar='DIR',default=os.environ.get('RTL_DRAWIO_DIR'),help='unpacked draw.io webapp (draw.war of https://github.com/jgraph/drawio/releases), served at /drawio/; required (or set RTL_DRAWIO_DIR)')
  a.add_argument('--projects',metavar='DIR',default=os.environ.get('RTL_PROJECTS_DIR') or '~/rtl-projects',help='folder where the file dialog starts (default: ~/rtl-projects, or RTL_PROJECTS_DIR)')

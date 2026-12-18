@@ -1,4 +1,4 @@
-# LogicInk
+# LogicQuill
 
 **Draw your RTL.** 回路図が RTL になる。
 
@@ -18,7 +18,7 @@ draw.io で回路図を描き、そのまま Verilog を生成してシミュレ
 - **Your own parts:** put `<name>.sv` and a `component.json` in `parts/<name>/` next to the drawing, the same format as `components/`.
 - **Hierarchy:** one page is one module; place a page on another page to use it.
 - **Checks:** unconnected pins, width mismatches, multiple drivers, clock domains, recursion.
-- **Design with an AI:** it reads the open drawing, from a first sketch of boxes and arrows on, and proposes changes with a command (`logicink.py`, [guide](docs/ai-guide.md)); you see each one in the drawing and accept it or take it back. LogicInk itself calls no AI service.
+- **Design with an AI:** it reads the open drawing, from a first sketch of boxes and arrows on, and proposes changes with a command (`logicquill.py`, [guide](docs/ai-guide.md)); you see each one in the drawing and accept it or take it back. LogicQuill itself calls no AI service.
 - **Undo:** the tool's own edits (tidy, symbol update) are undone with draw.io's Ctrl+Z.
 
 The user interface is in Japanese.
@@ -33,8 +33,8 @@ sudo apt install iverilog unzip
 # draw.io web app: download draw.war from https://github.com/jgraph/drawio/releases (tested with v32.8.3)
 unzip draw.war -d ~/drawio
 
-git clone https://github.com/somamake/logicink.git
-cd logicink
+git clone https://github.com/somamake/logicquill.git
+cd logicquill
 python3 server.py --drawio ~/drawio
 ```
 

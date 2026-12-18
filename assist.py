@@ -1,4 +1,4 @@
-"""What an AI can ask of the running tool (command: logicink.py, guide: docs/ai-guide.md): read the open drawing, try
+"""What an AI can ask of the running tool (command: logicquill.py, guide: docs/ai-guide.md): read the open drawing, try
 operations on a copy, propose them. A proposal only reaches the person; the browser shows it (view) and the person
 accepts or rejects it there. Nothing here writes a file or calls an AI."""
 import hashlib,json
@@ -152,13 +152,13 @@ def view(b):
  return {**done,'scenario':None if p['scenario'] is None or not new and p['scenario']==scenario_of(b['scenario'])[0] else json.dumps(p['scenario'],ensure_ascii=False),'brief':brief(f)}
 
 def ask(b,roots):
- """One request of logicink.py: {'do': ..., ...}."""
+ """One request of logicquill.py: {'do': ..., ...}."""
  do=b.get('do')
  if do=='wait':return LIVE.decided(b['id'],max(0,min(20,float(b.get('seconds',20)))))
  now=LIVE.current()
  if now is None:
   if do=='status':return {'open':False}
-  raise ValueError('no drawing is open: ask the person to open LogicInk in the browser')
+  raise ValueError('no drawing is open: ask the person to open LogicQuill in the browser')
  d,q=now['doc'],now['proposal'];text,name=d['text'],d.get('file')
  folder=files.parts_dir(roots,name) if name else None
  with parts.use(folder):

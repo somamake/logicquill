@@ -2,6 +2,12 @@
 
 Development notes of each version, newest first. A section describes the state at that version; later ones may supersede it. For current usage see the [user guide](docs/usage-ja.md) (Japanese).
 
+## v1.8.0: New name, LogicQuill
+- The tool is now called **LogicQuill** (before: LogicInk, which another project uses). The GitHub repository is `somamake/logicquill`.
+- **The command for an AI is `logicquill.py`** (before: `logicink.py`; no alias is kept), its port variable `LOGICQUILL_PORT` (before: `LOGICINK_PORT`). An AI that was told the old command must be told the new one.
+- Drawings, scenarios, parts, the `RTL_...` environment variables and the folder `~/rtl-projects` are the same: they never contained the tool's name.
+- Tests: `tests/test_v180.py` (the old name is left only in this history).
+
 ## v1.7.1: A note between two things names both
 - **`near` of a text is a list**, nearest first: everything it stands beside within 60 draw.io units and at most 20 farther than the nearest one, at most three. Before, a note between two boxes was tied to one of them only.
 - Tests: `tests/test_v170.py` (a note between two boxes, a note beside many).

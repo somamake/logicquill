@@ -1,5 +1,5 @@
 /*
- * LogicInk bridge plugin. Runs inside the draw.io frame; injected by app.js (draw.io is served
+ * LogicQuill bridge plugin. Runs inside the draw.io frame; injected by app.js (draw.io is served
  * from the same origin, server.py --drawio DIR). The tool does not work without it.
  *
  * Purpose: apply a server-side XML transform (insert component, update symbols) as ONE
