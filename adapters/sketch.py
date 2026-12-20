@@ -16,6 +16,7 @@ class _Text(HTMLParser):
   if t in ('br','div','p','li','tr','hr'):s.out.append('\n')
  def handle_endtag(s,t):
   if t in ('div','p','li','tr'):s.out.append('\n')
+  if t in ('td','th'):s.out.append(' ')
 def plain(v):
  """Text of a label (draw.io stores formatted labels as HTML)."""
  if '<' in v:p=_Text();p.feed(v);p.close();v=''.join(p.out)

@@ -2,6 +2,12 @@
 
 Development notes of each version, newest first. A section describes the state at that version; later ones may supersede it. For current usage see the [user guide](docs/usage-ja.md) (Japanese).
 
+## Unreleased
+- **Sample `uart_tx`: a whole design specification in one file.** Specification, block diagram with links to the pages, the circuit of a UART transmitter in five modules (parts, buses, an expression and a function box, a state machine with a frame and a default box, a synchroniser), three timing charts and a page on what is checked. Each circuit page has its own scenario with expected values.
+- A sample can bring a scenario for each page: `examples/scenarios/<name>/<page id>.json`.
+- Cells of a table in a label are told to the AI with a space between them.
+- Tests: `tests/test_sample_uart.py` compares the circuit (scenarios, random input), the port table and the charts with the specification written down independently; browser test runs every page's scenario.
+
 ## v1.17.0: The AI draws timing charts
 - **New operations for proposals on a chart page**: `set_wave` (a value, or a clock of a given period, over an interval of one signal; adds the row if there is none) and `add_arrow` (from signal and position to signal and position, with a text; `both` for a span). `rename` and `remove` take a signal, `remove` and `set_text` an arrow (`"req@2 -> busy@3"`), also one that the person has drawn. A new chart is a new page with `grid`; its name need not be an identifier.
 - Only the parts in the interval change: they are cut, lengthened or replaced, everything else in the file stays as it was (compared cell by cell). An arrow fixed to a change of level goes along when the change moves. A clock is drawn as High and Low; its period is not kept anywhere.

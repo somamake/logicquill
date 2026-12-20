@@ -87,7 +87,8 @@ class Handler(SimpleHTTPRequestHandler):
    elif self.path.split('?')[0]=='/api/example':self.send_json(example_design(f))
    else:
     sc=ROOT/'examples'/'scenarios'/(name+'.json')
-    self.send_json({'text':drawio.list_all_params(drawio.export(example_design(f)) if f.suffix=='.json' else f.read_text()),'scenario':json.loads(sc.read_text()) if sc.is_file() else None})
+    # scenarios: of the other pages, <name>/<page id>.json
+    self.send_json({'scenarios':{q.stem:json.loads(q.read_text()) for q in sorted((ROOT/'examples'/'scenarios'/name).glob('*.json'))},'text':drawio.list_all_params(drawio.export(example_design(f)) if f.suffix=='.json' else f.read_text()),'scenario':json.loads(sc.read_text()) if sc.is_file() else None})
   else:super().do_GET()
  def do_POST(self):
   if not self.allowed():return

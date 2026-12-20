@@ -51,7 +51,7 @@ class Samples(unittest.TestCase):
     d=server.example_design(f);self.assertEqual(validate(d)[0],[])
     x=f.read_text() if f.suffix=='.drawio' else drawio.export(d)
     self.assertEqual(drawio.load(x),d);self.assertEqual(drawio.load(drawio.export(d)),d)
-    self.assertEqual(drawio.check(x,0)['errors'],[])
+    self.assertEqual(drawio.check(x,next((p['index'] for p in drawio.pages(x) if p['top']),0))['errors'],[])
     self.assertIsInstance(scenario(n),dict)
  def test_feedback_waypoints_survive_tidy(self):
   for n in ('lfsr','accumulator'):
@@ -61,6 +61,7 @@ class Samples(unittest.TestCase):
  @unittest.skipUnless(ICARUS,'Icarus Verilog not installed')
  def test_samples_on_icarus(self):
   for n,f in server.examples().items():
+   if n=='uart_tx':continue  # tests/test_sample_uart.py
    with self.subTest(n):
     self.assertIn(n,MODELS,'sample without a model: '+n)
     sc=scenario(n);r=run(server.example_design(f),sc);s={v['name']:v['events'] for v in r['signals']}

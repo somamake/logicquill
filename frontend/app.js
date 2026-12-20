@@ -24,8 +24,9 @@ function paletteConfig(){return {libraries:[{title:{main:'RTL'},entries:[{id:'rt
 // fresh: another document (its recorded target page is selected, and it counts as saved); else the page is kept.
 // scenarios: {byId: {page id: scenario}, top: scenario of the page that will be selected}.
 function load(s,fresh=false,scenarios={}){xml=s;selection=null;if(fresh){freshPages=true;saved=null;dropProposal();scen=new Map(Object.entries(scenarios.byId||{}));topScenario=scenarios.top||null;onScreen=null}refreshPages();if(ready){awaitLoad=fresh;post({action:'load',xml,autosave:1})}}
-// A sample brings its own simulation scenario (examples/scenarios/<name>.json) into the シナリオ tab.
-async function sample(){const r=await api('example-file?name='+encodeURIComponent($('example').value||'demo'));suggested=$('example').value||'design';setDrawing(null);load(r.text,true,{top:r.scenario&&newScenario(JSON.stringify(r.scenario))})}
+// A sample brings its own simulation scenario (examples/scenarios/<name>.json) into the シナリオ tab, and
+// those of its other pages (<name>/<page id>.json).
+async function sample(){const r=await api('example-file?name='+encodeURIComponent($('example').value||'demo'));suggested=$('example').value||'design';setDrawing(null);load(r.text,true,{byId:Object.fromEntries(Object.entries(r.scenarios||{}).map(([id,s])=>[id,newScenario(JSON.stringify(s))])),top:r.scenario&&newScenario(JSON.stringify(r.scenario))})}
 api('examples').then(names=>{for(const n of names)$('example').append(el('option',{value:n,text:n}));$('example').value='demo'}).catch(()=>{});
 
 // --- draw.io bridge -----------------------------------------------------------------------

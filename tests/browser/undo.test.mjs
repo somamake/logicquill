@@ -938,6 +938,24 @@ open(sys.argv[1],'w').write(D.export(nested()))`, path2], { cwd: work, encoding:
     await pt.close();
   }
 
+  // ---------------------------------------------------------------- the sample specification
+  console.log('# sample uart_tx');
+  {
+    const ps = await newPage(); await ps.goto(`http://127.0.0.1:${PORT}/`); await ps.waitForFunction(() => document.getElementById('status').textContent.includes('準備完了'), null, { timeout: 90000 });
+    await ps.selectOption('#example', 'uart_tx'); await ps.click('#sample'); await ps.waitForFunction(() => document.getElementById('page').selectedOptions[0]?.textContent === 'uart_tx', null, { timeout: 30000 }); await ps.waitForTimeout(800);
+    const fs = ps.frames().find(f => f.url().includes('/drawio/')); await fs.waitForFunction(() => window.Draw && (window.Draw.loadPlugin(ui => { window.__ui = ui; }), window.__ui) && __ui.pages.length === 11, null, { timeout: 30000 });
+    for (const n of hasIcarus ? ['uart_tx', 'tx_ctrl', 'bit_timer', 'bit_count', 'tx_data'] : []) {
+      await ps.selectOption('#page', { label: n }); await ps.waitForTimeout(400); await ps.evaluate(() => document.getElementById('status').textContent = ''); await ps.click('#run');
+      await ps.waitForFunction(() => /シミュレーション|期待値|エラー/.test(document.getElementById('status').textContent) && !document.getElementById('status').textContent.includes('中'), null, { timeout: 30000 }).catch(() => { });
+      const st = await ps.textContent('#status'), want = Object.values(JSON.parse(await ps.inputValue('#scenario')).expect || {}).flat().filter(v => v !== null).length;
+      check(`sample uart_tx: ${n} agrees with its scenario`, want > 0 && st.includes('期待値') && st.includes('一致') && !st.includes('不一致'), `${want} ${st}`);
+    }
+    await ps.selectOption('#page', { label: '波形 1 フレーム' }); await ps.waitForTimeout(400); await ps.click('#check'); const read = await ps.waitForFunction(() => document.getElementById('checkView').textContent.includes('1 マス = 1 bit'), null, { timeout: 8000 }).then(() => true, () => false);
+    check('sample uart_tx: the chart is read', read, await ps.textContent('#checkView'));
+    if (process.env.SHOT10) { await ps.setViewportSize({ width: 1500, height: 950 }); await ps.selectOption('#page', { label: 'uart_tx' }); await ps.click('#run').catch(() => { }); await ps.waitForTimeout(2500); await ps.screenshot({ path: process.env.SHOT10 }); }
+    await ps.close();
+  }
+
   // ---------------------------------------------------------------- files of another version (v1.6.0)
   {
     const po = await newPage(); await po.route('**/drawio-plugin.js*', r => r.fulfill({ contentType: 'text/javascript', body: readFileSync(join(work, 'frontend/drawio-plugin.js'), 'utf8').replace(/var VERSION = \d+/, 'var VERSION = 6') }));
