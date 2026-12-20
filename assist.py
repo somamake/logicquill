@@ -3,7 +3,7 @@ operations on a copy, propose them. A proposal only reaches the person; the brow
 accepts or rejects it there. Nothing here writes a file or calls an AI."""
 import hashlib,json
 from pathlib import Path
-from adapters import drawio,edit,sketch,verilog
+from adapters import drawio,edit,sketch,timing,verilog
 from core import files,parts
 from core.ir import library,part_dir
 from core.live import Live
@@ -14,7 +14,9 @@ MAX_OPS=200;MAX_PAGES=10
 NO_SCENARIO='{"cycles":16,"period":10,"patterns":{}}'
 
 def check(text,page,routes=None):
- r=drawio.check(text,page,routes)
+ chart=timing.check(text,page)
+ if chart:return chart
+ r=drawio.check(text,page,routes);r['warnings']+=timing.stray(text,page)
  try:d=drawio.load(text,page);r['errors']+=verilog.part_errors(d);r['warnings']+=verilog.part_warnings(d)
  except ValueError as e:r['errors'].append(str(e))
  return r
@@ -76,7 +78,9 @@ def machine(m):
 
 def drawn(text,page):
  """Everything on a page that can be told, also of an unfinished drawing or a mere sketch: the circuit without loose wires,
- and the boxes and arrows that are not circuit. 'problem': why the circuit could not be read."""
+ and the boxes and arrows that are not circuit. 'problem': why the circuit could not be read. A timing chart page: the chart instead."""
+ chart=timing.read(text,page)
+ if chart:return {'timing':chart,'sketch':sketch.read(text,page)}
  try:rest=sketch.finished(text);out={**circuit(rest,page),'implicit':check(rest,page)['implicit']}
  except (ValueError,KeyError,TypeError,AttributeError) as e:out={'ports':[],'parts':[],'nets':[],'implicit':[],'problem':str(e)}
  return {**out,'sketch':sketch.read(text,page)}
@@ -191,7 +195,7 @@ def ask(b,roots):
    if do=='check':
     try:c=check(text,page)
     except ValueError as e:return {'errors':[str(e)],'warnings':[],'clock_domains':{},'implicit':[]}
-    return {'errors':c['errors'],'warnings':c['warnings'],'clock_domains':{k:v['pins'] for k,v in c['clock_domains'].items()},'implicit':c['implicit']}
+    return {'errors':c['errors'],'warnings':c['warnings'],'clock_domains':{k:v['pins'] for k,v in c['clock_domains'].items()},'implicit':c['implicit'],**({'timing':c['timing']} if 'timing' in c else {})}
    if do=='sim':return simulate(text,page,scenario_for(d,page))
    sc,bad=scenario_of(scenario_for(d,page))
    return {'file':name,'page':ps[page]['name'],'selected':pointed(d),**drawn(text,page),'scenario':sc if bad is None else {'error':bad},'proposal':state}

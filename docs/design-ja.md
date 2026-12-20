@@ -1,6 +1,6 @@
 # LogicQuill 設計仕様
 
-対象: v1.15.0。LogicQuill の中を理解したい人、手を入れる人のための文書です。
+対象: v1.16.0。LogicQuill の中を理解したい人、手を入れる人のための文書です。
 
 操作方法は [usage-ja.md](usage-ja.md)、AI 用コマンドの仕様は [ai-guide.md](ai-guide.md)、記号の描き方は [schematic-conventions.md](schematic-conventions.md) にあります。
 
@@ -83,12 +83,14 @@ flowchart TB
 | `core/clocks.py` | クロック系統の解析 |
 | `core/exprs.py` | 式の箱と関数の箱の読み取り。式から入力と出力の名前と幅を求め、箱ごとの小さなモジュールの Verilog を作る |
 | `core/fsm.py` | ステートマシンのページ。状態・遷移・default の箱を検査し（`plan`）、出力ごとの組み合わせの道（ループの Check 用）と、`case` 文のモジュールの Verilog を作る。draw.io を知らない |
+| `core/timing.py` | タイミングチャートの行を、位置と値の並びに直す。重なり、抜け、右端の不ぞろいを調べる。draw.io を知らない |
 | `core/loops.py` | 組み合わせのループの検出。下位のページの入力から出力への道も求める |
 | `core/parts.py` | 図面の隣にある `parts/`（自作部品）の読み込み |
 | `core/files.py` | 図面とシナリオの読み書き、使ってよい場所の制限 |
 | `core/live.py` | 開いている図面の写しと提案の状態（メモリ上だけ） |
 | `adapters/drawio.py` | draw.io の XML と IR の変換、図面を整える、外観更新、Check |
 | `adapters/sketch.py` | 回路ではない箱、矢印、文字を読む。選択中の図形を名前に直す。読むだけ |
+| `adapters/timing.py` | タイミングチャートのページの読み取りと Check。行は信号名の高さで決める |
 | `adapters/edit.py` | AI の操作の列を図面に適用。部品の配置も決める。ステートマシン、式の箱、関数の箱の操作もここ（状態は右へ並べ、枠は名前の状態のまわりに描く） |
 | `adapters/routing.py` | 部品や他の線に重なる線の引き回し |
 | `adapters/symbols.py` | 部品の記号の形 |
@@ -109,6 +111,7 @@ flowchart TB
 |---|---|
 | ポート | `rtl_kind="port"`、`rtl_name`、`rtl_direction`、`rtl_width`、`rtl_role`（クロック / リセット） |
 | 部品 | `rtl_kind="instance"`、`rtl_module`、`rtl_instance`、`param_WIDTH` など |
+| タイミングチャート | `rtl_kind="timing"`（見出しの箱。このページは回路として読まない）、`wave_name`、`wave_high`、`wave_low`、`wave_value`、`wave_any` |
 | 部品のピン | `rtl_kind="pin"`、`rtl_pin`。部品の子の図形 |
 | 線 | draw.io の `source` と `target`。線の両端の図形が接続を決める |
 | ページ（`<diagram>`） | `rtl_top`（対象ページ）、`rtl_scenario`（シナリオの相対パス） |
@@ -407,4 +410,4 @@ LogicQuill 自身は AI のサービスと通信しません。AI を動かす�
 | 提案の流れを変える | `assist.py`、`core/live.py`、`app.js` | `tests/test_v130.py`、`tests/test_v150.py`、`tests/test_v160.py`、ブラウザテスト |
 | draw.io との連携を変える | `frontend/drawio-plugin.js` | `tests/browser/undo.test.mjs` |
 
-過去の設計判断とその理由は、[v0.9](v0.9-decisions.md)、[v1.0（階層）](v1.0-hierarchy-decisions.md)、[v1.1（自作部品）](v1.1-parts-decisions.md) の決定シートと [CHANGELOG.md](../CHANGELOG.md) にあります。
+過去の設計判断とその理由は、[v0.9](v0.9-decisions.md)、[v1.0（階層）](v1.0-hierarchy-decisions.md)、[v1.1（自作部品）](v1.1-parts-decisions.md)、[ステートマシン](fsm-function-decisions.md)、[タイミングチャート](timing-chart-decisions.md) の決定シートと [CHANGELOG.md](../CHANGELOG.md) にあります。

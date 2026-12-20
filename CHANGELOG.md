@@ -2,6 +2,14 @@
 
 Development notes of each version, newest first. A section describes the state at that version; later ones may supersede it. For current usage see the [user guide](docs/usage-ja.md) (Japanese).
 
+## v1.16.0: Timing charts are read
+- **A page can be a timing chart**: a design document, drawn before there is a circuit. The palette part タイミングチャート (a box: `timing`, `grid = 1 cycle`) makes the page one; 信号名 starts a row, High, Low, 値 and 未規定 (left open by the design) say what the signal does, as wide as they last (40 px = one grid unit). Arrows, spans, break marks and notes are plain draw.io shapes.
+- Check reads the chart and shows what it read, row by row, next to the drawing. Errors: parts that overlap, a gap in a row, a wave without a name, two rows of one name, an empty value, a box that cannot be read, circuit parts on the page. Warnings: rows that start later or end earlier than the others, a name without a wave.
+- The AI gets the chart as `timing` (`[position, value]` pairs per signal, `null` = left open) and the rest as `sketch`; arrows and notes name the parts they touch (`req@2`), and lines that touch nothing come with their points. Selected parts are told as `waves`.
+- A chart is not a module: it is not offered for placing, RTL and simulation say so. 図面を整える gives a High its vertical lines only where the level changes, so that a row can begin or end High (an active-low reset).
+- First step of `docs/timing-chart-decisions.md` (with the survey of drawing styles in `docs/timing-chart-survey.md`). Not yet: reading waves drawn as plain lines, and operations of the AI on charts.
+- Tests: `tests/test_v1160.py`, browser test (sample opened, read, selected, edited, undone, parts placed from the palette).
+
 ## v1.15.0: The AI draws state machines and boxes
 - **New operations for proposals**: `add_state` (name, outputs, initial), `add_transition` (from a state or a frame), `add_frame` (around the states named), `set_initial`, `set_text` (outputs of a state, the label of an arrow `"A -> B"` / `"A -> B #2"`, the default box, an expression box, a function box), `add_expr`, `add_function`; `remove` and `rename` take states, frames and arrows too. A state machine is proposed as a new page.
 - No coordinates: new states go right of the others, level with the first; an arrow beside one already there, or one that would cross a state, bows around; a loop goes over its state; a frame goes around exactly the states named, else the proposal fails and asks for the states to be moved. Nothing that is there moves.

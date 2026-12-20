@@ -123,8 +123,8 @@ class Drawing(unittest.TestCase):
  def test_arrowheads_and_palette(self):
   s=D.export(nested()).replace('endArrow=classic;','endArrow=none;')
   self.assertIn('要整理: arrow all -> OFF: arrowhead added',D.check(s,0)['warnings'])
-  e=D.library_entries();t=[x['title'] for x in e];self.assertEqual(t[t.index('状態'):],['状態','初期状態','既定値（default）','枠'])
-  self.assertIn('rtl_kind="fsm_frame"',e[-1]['xml'])
+  e=D.library_entries();t=[x['title'] for x in e];self.assertEqual(t[t.index('状態'):][:4],['状態','初期状態','既定値（default）','枠'])
+  self.assertIn('rtl_kind="fsm_frame"',e[t.index('枠')]['xml'])
  def test_ai_reads_frames(self):
   c=assist.circuit(D.export(nested()),0)['state_machine']['frames']
   self.assertEqual(c,[{'name':'all','states':['IDLE','RUN','ERR'],'transitions':[{'to':'OFF','label':'halt / off = 1'}]},{'name':'work','states':['IDLE','RUN'],'transitions':[{'to':'ERR','label':'abort / err = 1'}]}])

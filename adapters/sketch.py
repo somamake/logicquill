@@ -53,6 +53,8 @@ class Page:
  """The drawing on one page. names: cell id -> name of a box; boxes, arrows: cell id -> entry for the AI."""
  def __init__(s,r):
   s.cells={o.get('id'):o for o in r if D.cell_of(o) is not None};s.owners,s.ends,_=D.index(r);s.abs={};s.names={};s.boxes={};s.arrows={}
+  from adapters import timing
+  s.waves=timing.cells(r)  # parts of a timing chart: known by name, not things of the sketch
   s.kids={}
   for k,o in s.cells.items():s.kids.setdefault(D.cell_of(o).get('parent'),[]).append(k)
   s.edges={k for k,o in s.cells.items() if D.cell_of(o).get('edge')=='1'}
@@ -104,6 +106,7 @@ class Page:
   seen=set()
   while k in s.cells and k not in seen:
    if k in s.names:return s.names[k]
+   if k in s.waves:return s.waves[k]
    if k in s.ends:return s.ends[k]
    if k in s.owners:return s.owners[k]
    if k in s.wires:return s.ends[s.end(k,'source')]
@@ -112,7 +115,7 @@ class Page:
  def around(s,x,y,w,h,limit,own=None,texts=True):
   """(gap, area, name) of each box, part, port or pin within `limit`, nearest first, the smaller first if as near."""
   out=[]
-  for k in [*s.names,*s.owners,*s.ends]:
+  for k in [*s.names,*s.owners,*s.ends,*s.waves]:
    if k==own or not texts and s.boxes.get(k,{}).get('shape')=='text':continue
    a,b,c,d=s.rect(k);gap=math.hypot(max(a-x-w,x-a-c,0),max(b-y-h,y-b-d,0))
    if gap<=limit:out.append((gap,c*d,s.name(k)))
@@ -134,11 +137,15 @@ class Page:
   if a and not b:e={{'from':'to','to':'from','from_near':'to_near','to_near':'from_near'}.get(x,x):v for x,v in e.items()}
   elif a:e['heads']='both'
   elif not b:e['heads']='none'
-  return {x:e[x] for x in ('from','from_near','to','to_near','text','heads') if x in e}
+  # On a timing chart the position of a loose line is its meaning (a span of time, a wave drawn by hand).
+  if s.waves and g is not None and None in (e['from'],e['to']):
+   ends={q.get('as'):q for q in g.findall('mxPoint')};pts=[ends.get('sourcePoint'),*(q for a in g.findall('Array') if a.get('as')=='points' for q in a),ends.get('targetPoint')]
+   e['points']=[[round(px+number(q,'x')),round(py+number(q,'y'))] for q in pts if q is not None]
+  return {x:e[x] for x in ('from','from_near','to','to_near','text','heads','points') if x in e}
  def contents(s):
   """Which box is drawn around what: draw.io's own containers, else the smallest box that encloses the thing."""
   frames=[k for k in s.names if s.boxes[k].get('shape')!='text' and 'on' not in s.boxes[k]];order={k:j for j,k in enumerate(s.cells)};s.inside={}
-  for k in [*s.names,*s.owners,*[k for k,v in s.ends.items() if v.startswith('top.')]]:
+  for k in [*s.names,*s.owners,*[k for k,v in s.ends.items() if v.startswith('top.')],*s.waves]:
    if s.parent(k) in s.names:s.inside[k]=s.parent(k);continue
    x,y,w,h=s.rect(k);best=None
    for f in frames:
@@ -158,7 +165,7 @@ class Page:
     if near:e['near']=near[:MANY]
 
 def read(s,page):
- """{'boxes': [{name, text?, shape?, at, contains?, near?, on?}], 'arrows': [{from, to, text?, heads?, from_near?, to_near?}]}
+ """{'boxes': [{name, text?, shape?, at, contains?, near?, on?}], 'arrows': [{from, to, text?, heads?, from_near?, to_near?, points?}]}
  of a page; None if there is nothing but circuit on it."""
  t=D.page_table(E.fromstring(s))[page]
  if t['root'] is None:return None
@@ -180,6 +187,7 @@ def selected(s,page_id,ids,at=None):
  def known(k,whole=False):
   o=cells[k]
   if k in p.owners:put('parts',p.owners[k])
+  elif k in p.waves:out.setdefault('waves',[]);put('waves',p.waves[k])
   elif k in p.ends:ep=p.ends[k];put('ports',ep[4:]) if o.get('rtl_kind')=='port' else put('pins',ep)
   elif o.get('rtl_kind')=='junction' and o.get('rtl_net') in nets:wire(o.get('rtl_net'),nets[o.get('rtl_net')]['sinks'])
   elif k in p.wires:
@@ -198,4 +206,4 @@ def selected(s,page_id,ids,at=None):
    name=cells[up].get('rtl_kind')=='net_label';up=p.parent(up);seen.add(up);hit=known(up,name)
   if not hit:inside(k)
  if not found and not any(out.values()):return None
- return {'page':t['name'],'parts':out['parts'],'ports':out['ports'],'pins':out['pins'],'nets':[{'name':nets[d]['name'] if d in nets else None,'from':d,'to':list(dict.fromkeys(to))} for d,to in found.items()],'boxes':out['boxes'],'arrows':out['arrows']}
+ return {'page':t['name'],'parts':out['parts'],'ports':out['ports'],'pins':out['pins'],'nets':[{'name':nets[d]['name'] if d in nets else None,'from':d,'to':list(dict.fromkeys(to))} for d,to in found.items()],'boxes':out['boxes'],'arrows':out['arrows'],**({'waves':out['waves']} if 'waves' in out else {})}

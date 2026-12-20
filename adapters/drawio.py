@@ -25,6 +25,14 @@ DEFAULT_STYLE='rounded=0;whiteSpace=nowrap;html=0;fillColor=#ffffff;strokeColor=
 TRANSITION_STYLE='endArrow=classic;html=0;curved=1;fontSize=11;fontFamily=Courier New;labelBackgroundColor=#ffffff;'
 FRAME_STYLE='rounded=1;arcSize=6;whiteSpace=nowrap;html=0;fillColor=none;strokeColor=#000000;fontSize=11;fontFamily=Courier New;align=left;verticalAlign=top;spacingLeft=8;spacingTop=2;pointerEvents=0;'
 FSM_KINDS=('state','initial','fsm_default','fsm_frame')
+# Timing chart (v1.16.0, adapters/timing.py): the box with the first line "timing" makes a page a chart; a signal name per row; the
+# parts of a row are as wide as they last. Plain draw.io shapes: High has a line on top, Low one at the bottom.
+TIMING_STYLE=DEFAULT_STYLE
+WAVE_TEXT='whiteSpace=nowrap;html=0;strokeColor=#000000;fontSize=11;fontFamily=Courier New;'
+WAVE_NAME_STYLE='text;html=0;fontSize=11;fontFamily=Courier New;align=right;verticalAlign=middle;spacingRight=8;'
+WAVE_STYLES={'wave_high':'shape=partialRectangle;top=1;bottom=0;left=1;right=1;fillColor=none;pointerEvents=1;'+WAVE_TEXT,'wave_low':'shape=partialRectangle;top=0;bottom=1;left=0;right=0;fillColor=none;pointerEvents=1;'+WAVE_TEXT,
+ 'wave_value':'shape=hexagon;perimeter=hexagonPerimeter2;fixedSize=1;size=4;fillColor=#ffffff;'+WAVE_TEXT,'wave_any':'rounded=0;fillColor=#d9d9d9;'+WAVE_TEXT}
+TIMING_KINDS=('timing','wave_name',*WAVE_STYLES)
 EXPR='expr'  # rtl_module of an expression box; its IR module name is exprs.name(page module, instance)
 JUNCTION_STYLE='ellipse;connectable=0;movable=0;resizable=0;rotatable=0;editable=0;html=0;'
 AUTO_NET=re.compile(r'net_\d+$')
@@ -197,6 +205,10 @@ def page_root(p):
  if r is None:raise ValueError('Invalid diagram')
  return r
 
+def is_chart(r):
+ """The page is a timing chart (adapters/timing.py), not a circuit."""
+ return any(o.get('rtl_kind')=='timing' for o in r)
+
 def page_table(f):
  """Pages of a parsed file: [{index, id, name, root, rtl}]; rtl: the page has RTL ports or parts, so it can
  be used as a module (named after the page). Pages without them (notes, drawings) are ignored."""
@@ -205,7 +217,7 @@ def page_table(f):
  for i,p in enumerate(f.findall('diagram')):
   try:r=page_root(p)
   except Exception:r=None
-  out.append({'index':i,'id':p.get('id'),'name':p.get('name','Page '+str(i+1)),'root':r,'rtl':r is not None and any(o.get('rtl_kind') in ('port','instance') for o in r)})
+  out.append({'index':i,'id':p.get('id'),'name':p.get('name','Page '+str(i+1)),'root':r,'rtl':r is not None and not is_chart(r) and any(o.get('rtl_kind') in ('port','instance') for o in r)})
  return out
 
 def module_status(name):
@@ -303,7 +315,9 @@ def load(s,page=None):
  found through the instances' rtl_page, else by name) are loaded too, into d['modules']."""
  f=E.fromstring(s);table=page_table(f)
  if f.tag=='mxGraphModel':return named(load_root(f.find('root'),table)[0],'top')
- k=page_index(f,page);d,refs=load_root(table[k]['root'],table);mods={};comps=library();named(d,'top')
+ k=page_index(f,page)
+ if table[k]['root'] is not None and is_chart(table[k]['root']):raise ValueError(f'ページ {table[k]["name"]} はタイミングチャートです。回路の操作は、回路のページを対象にしてください')
+ d,refs=load_root(table[k]['root'],table);mods={};comps=library();named(d,'top')
  def find(name,ids):
   cands={t['index']:t for t in table if t['rtl'] and (t['name']==name or t['id'] in ids)}
   if len(cands)>1:raise ValueError(f'ページ名 {name} が重複しています。どちらかの名前を変えてください')
@@ -765,6 +779,9 @@ def tidy(s,page,routes=None):
  unclear: wires that are still hard to read (bent by a person, or no way around)."""
  from adapters import routing
  routes=None if routes is None else dict(routes);unclear=[]
+ if is_chart(root(s,page)):
+  from adapters import timing
+  return timing.tidy(s,page)
  fp=follow_pages(s,page);s=fp['text']
  a=rename_duplicates(s,page);s=a['text'];a['changes']=fp['changes']+a['changes']
  f=E.fromstring(s);r=root(s,page);d=load(s,page)
@@ -912,6 +929,7 @@ def sync(s,page,auto=False):
  ends are re-attached to the new pin tips); the logical IR must not change, except that the wires of
  pins whose module port was removed are gone. Parameters missing in Edit Data are listed with their
  defaults (params: number of such parts)."""
+ if is_chart(root(s,page)):return {'text':s,'count':0,'params':0,'removed':[]}
  f=E.fromstring(s);r=root(s,page);before=load(s,page);count=params=0;owners=index(r)[0];updated=set();moved=set();lib=lib_for(before)
  mod_of={i['name']:i['module'] for i in before['instances']};removed=[]
  for o in list(r):
@@ -960,7 +978,10 @@ def library_entries():
  lines=EXAMPLE_FUNCTION.split('\n');geometry(c,0,0,max(200,7*max(len(x) for x in lines)+20),14*len(lines)+12)
  entries.append(library_entry(E.tostring(f,encoding='unicode'),'関数'))
  # State machine (v1.13.0): a state, the initial mark, the default box. Transitions are drawn as lines between states.
- for kind,text,style,w,h,title in (('state','S0',STATE_STYLE,100,60,'状態'),('initial',' ',INITIAL_STYLE,20,20,'初期状態'),('fsm_default','default\nready = 1',DEFAULT_STYLE,160,48,'既定値（default）'),('fsm_frame','frame',FRAME_STYLE,320,160,'枠')):
+ for kind,text,style,w,h,title in (('state','S0',STATE_STYLE,100,60,'状態'),('initial',' ',INITIAL_STYLE,20,20,'初期状態'),('fsm_default','default\nready = 1',DEFAULT_STYLE,160,48,'既定値（default）'),('fsm_frame','frame',FRAME_STYLE,320,160,'枠'),
+  # Timing chart (v1.16.0): the box that makes the page a chart, a signal name, what a signal does for one or two grid units.
+  ('timing','timing\ngrid = 1 cycle',TIMING_STYLE,160,40,'タイミングチャート'),('wave_name','signal',WAVE_NAME_STYLE,120,24,'信号名'),('wave_high','',WAVE_STYLES['wave_high'],40,24,'High'),('wave_low','',WAVE_STYLES['wave_low'],40,24,'Low'),
+  ('wave_value','DATA',WAVE_STYLES['wave_value'],80,24,'値'),('wave_any','',WAVE_STYLES['wave_any'],80,24,'未規定')):
   f=E.Element('mxfile');r=new_page(f,'RTL','rtl');o,c=obj(r,kind,text,style,rtl_kind=kind);geometry(c,0,0,w,h)
   entries.append(library_entry(E.tostring(f,encoding='unicode'),title))
  return entries

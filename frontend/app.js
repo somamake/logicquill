@@ -1,4 +1,4 @@
-// LogicQuill v1.15.0 front end. draw.io (iframe) is the editor; this page only adds the RTL commands
+// LogicQuill v1.16.0 front end. draw.io (iframe) is the editor; this page only adds the RTL commands
 // around it. Parts are placed from draw.io's own "RTL 部品" palette, registered with the embed "configure" action.
 const $=id=>document.getElementById(id), frame=$('editor');
 let drawing=null,xml='',ready=false,symbolModule=null,circuitXML='',lastVcd=null,lastRTL=null,paletteEntries=[],lib={};
@@ -237,7 +237,10 @@ function renderCheck(c){
  const left=el('div',{},el('h3',{text:'検証結果'}),...c.errors.map(t=>el('div',{class:'item err',text:t})),...c.warnings.map(t=>el('div',{class:'item warn',text:t})));
  if(!n)left.append(el('div',{class:'item ok',text:'問題はありません'}));
  if(c.warnings.some(t=>t.startsWith('要整理: ')))left.append(el('p',{class:'small muted',text:'「要整理」は「図面を整える」で解消できます（1 回の Undo で戻せます）。'}));
- const right=el('div',{},el('h3',{text:'クロック系統'}));
+ const right=el('div',{},el('h3',{text:c.timing?'読み取った波形':'クロック系統'}));
+ // A timing chart: what was read, so that the person can compare it with the drawing. Each value with the position it starts at.
+ if(c.timing){right.append(el('div',{class:'item muted',text:`1 マス = ${c.timing.grid||'（指定なし）'}、長さ ${c.timing.end} マス`}));
+  for(const [name,v] of Object.entries(c.timing.signals))right.append(el('div',{class:'item'},el('strong',{class:'mono',text:name+'  '}),el('span',{class:'mono muted',text:v.map(([at,x,t])=>`${at}:${x===null?'未規定':x}${t?`（${t}）`:''}`).join('  ')})))}
  for(const [name,v] of Object.entries(c.clock_domains))right.append(el('div',{class:'item'},swatch(v.color),el('strong',{class:'mono',text:' '+name}),el('span',{class:'muted',text:(v.derived?'（派生）':'')+'  '+v.pins.join(', ')})));
  for(const [name,pins] of Object.entries(c.resets))right.append(el('div',{class:'item'},el('strong',{class:'mono',text:'リセット '+name}),el('span',{class:'muted',text:'  '+pins.join(', ')})));
  if(c.implicit.length)right.append(el('p',{class:'small muted',text:'暗黙接続: '+c.implicit.join(', ')}));
@@ -296,7 +299,7 @@ let selection=null,published='',publishTimer=null,listening=false,proposal=null,
 async function publish(){if(!ready||!xml||symbolModule||!$('page').options.length)return;keepScenario();const at=id=>[...$('page').options].find(o=>(o.dataset.id||'')===id).value,b={text:xml,page:page(),scenario:$('scenario').value,scenarios:Object.fromEntries(inDrawing().map(([id,s])=>[at(id),s.text])),selection},key=JSON.stringify([b,drawing?.path]);if(key===published)return;
  const r=await api('live',{session,...b});published=key;showSelection(r.selected);if(!listening){listening=true;listen()}}
 // What an AI is told when the person says "this one": the names come from the server, as logicquill.py gives them.
-function showSelection(s){const names=s?[...s.parts,...s.ports,...s.pins,...s.nets.map(n=>(n.name||'配線')+(n.from&&n.to.length?`（${n.from} → ${n.to.join(', ')}）`:'')),...s.boxes,...s.arrows.map(a=>(a.text||'矢印').split('\n')[0]+`（${a.from||a.from_near||'?'} → ${a.to||a.to_near||'?'}）`)]:[],t=names.join('、');
+function showSelection(s){const names=s?[...s.parts,...s.ports,...s.pins,...s.nets.map(n=>(n.name||'配線')+(n.from&&n.to.length?`（${n.from} → ${n.to.join(', ')}）`:'')),...(s.waves||[]),...s.boxes,...s.arrows.map(a=>(a.text||'矢印').split('\n')[0]+`（${a.from||a.from_near||'?'} → ${a.to||a.to_near||'?'}）`)]:[],t=names.join('、');
  $('selection').hidden=!t;$('selectionNames').textContent=t;$('selection').title=t&&`AI に「ここ」「これ」と言うと、この選択が伝わります（ページ ${s.page}）\n${names.join('\n')}`}
 function publishSoon(){clearTimeout(publishTimer);publishTimer=setTimeout(()=>publish().catch(()=>{}),300)}
 async function listen(){let known=0;for(;;)try{const r=await api('live-wait',{session,known});

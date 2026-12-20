@@ -95,7 +95,7 @@ try {
   NPARTS = mods.length; NENTRIES = titles.length;
   const PRESETS = await page.evaluate(async () => Object.values(await api('library')).reduce((s, m) => s + (m.palette ? m.palette.length - 1 : 0), 0));  // extra palette entries (constant 0/1, counter/10 進)
   DFF = titles.indexOf('DFF'); EQ = titles.indexOf('EQ'); INPORT = titles.indexOf('入力ポート'); ZERO = titles.indexOf('定数 0'); ONE = titles.indexOf('定数 1'); SLICE = titles.indexOf('ビット取り出し');
-  check('palette: every component (incl. gates), constants 0/1 and input/output ports', await paletteItems(frame) === NENTRIES && NENTRIES === NPARTS + PRESETS + 8 && titles.slice(-6).join() === '式,関数,状態,初期状態,既定値（default）,枠' && mods.includes('nand2') && mods.includes('constant') && Math.min(DFF, EQ, INPORT, ZERO, ONE, SLICE) >= 0, JSON.stringify([await paletteItems(frame), titles]));
+  check('palette: every component (incl. gates), constants 0/1 and input/output ports', await paletteItems(frame) === NENTRIES && NENTRIES === NPARTS + PRESETS + 14 && titles.slice(-12).join() === '式,関数,状態,初期状態,既定値（default）,枠,タイミングチャート,信号名,High,Low,値,未規定' && mods.includes('nand2') && mods.includes('constant') && Math.min(DFF, EQ, INPORT, ZERO, ONE, SLICE) >= 0, JSON.stringify([await paletteItems(frame), titles]));
   check('outer add-part UI removed', await page.evaluate(n => !document.getElementById('insert') && !document.getElementById('module') && document.querySelectorAll('#parts li').length === n, NPARTS));
   const s0 = await state(frame), ir0 = await ir(page, false);
 
@@ -871,6 +871,46 @@ open(sys.argv[1],'w').write(D.export(nested()))`, path2], { cwd: work, encoding:
     const doc1 = await pg.evaluate(async () => canonical((await call('getXml')).xml));
     check('AI state machine: Undo (page switch, then the proposal) takes it back', doc1 === doc0, `${doc1.length} ${doc0.length} ${await f.evaluate(() => __ui.pages.map(p => p.getName()).join())} ${await f.evaluate(() => __ui.editor.undoManager.indexOfNextAdd)}`);
     await pg.close();
+  }
+
+  // ---------------------------------------------------------------- timing chart (v1.16.0)
+  {
+    const { page: pt, frame: f } = await open();
+    const cli = args => { const r = spawnSync('python3', ['logicquill.py', '--port', String(PORT), ...args], { cwd: work, encoding: 'utf8' }); try { return JSON.parse(r.stdout); } catch { return { failed: r.stdout + r.stderr }; } };
+    const path = join(PROJECTS, 'chart', 'spec.drawio'); mkdirSync(dirname(path), { recursive: true }); cpSync(join(work, 'docs/timing-chart-sample.drawio'), path);
+    await pt.evaluate(p => openDrawing(p), path); await pt.waitForFunction(() => document.getElementById('status').textContent.startsWith('開きました: spec')); await f.waitForFunction(() => __ui.editor.graph.model.cells.chart_1 || __ui.editor.graph.model.cells.cycle_1); await pt.waitForTimeout(800);
+    await pt.click('#check'); await pt.waitForFunction(() => document.getElementById('checkView').textContent.includes('読み取った波形'));
+    const shown = await pt.textContent('#checkView');
+    check('timing chart: Check shows what was read, without errors', shown.includes('問題はありません') && shown.includes('req  0:0  2:1  3:0') && shown.includes('data  0:未規定  3:DATA_A  8:未規定') && shown.includes('1 マス = 1 cycle、長さ 10 マス'), shown);
+    const busy = (await f.evaluate(() => Object.values(__ui.editor.graph.model.cells).filter(c => c.value?.getAttribute?.('rtl_kind') === 'wave_high' && c.geometry.x === 280 && c.geometry.width === 200).map(c => c.id)))[0];
+    const hit = await f.evaluate(id => { const g = __ui.editor.graph, s = g.view.getState(g.model.getCell(id)); return g.getCellAt(s.x + 30, s.getCenterY())?.id; }, busy);
+    check('timing chart: a click inside High hits it', busy && hit === busy, `${busy} ${hit}`);
+    await f.evaluate(id => __ui.editor.graph.setSelectionCell(__ui.editor.graph.model.getCell(id)), busy);
+    const named = await pt.waitForFunction(() => document.getElementById('selectionNames').textContent === 'busy@3', null, { timeout: 8000 }).then(() => true, () => false);
+    check('timing chart: the selection is told as signal and position', named, await pt.textContent('#selectionNames'));
+    const told = cli(['read']); check('timing chart: the AI reads it', eq(told.timing?.signals?.busy, [[0, 0], [3, 1], [8, 0]]) && eq(told.selected?.waves, ['busy@3']) && told.sketch.arrows.some(a => a.from === 'req@2' && a.to === 'state@3'), JSON.stringify(told).slice(0, 600));
+    const before = await pt.evaluate(async () => canonical((await call('getXml')).xml)), h0 = await f.evaluate(() => __ui.editor.undoManager.indexOfNextAdd);
+    await f.evaluate(id => { const g = __ui.editor.graph, c = g.model.getCell(id), r = c.geometry.clone(); r.width -= 40; g.resizeCell(c, r); }, busy);
+    const gap = await pt.waitForFunction(() => document.getElementById('checkView').textContent.includes('busy: 位置 7〜8 に何も描かれていません'), null, { timeout: 8000 }).then(() => true, () => false);
+    check('timing chart: an edit is checked again, the gap is told', gap, await pt.textContent('#checkView'));
+    await pt.click('#tidy'); await pt.waitForTimeout(800);
+    check('timing chart: 図面を整える changes nothing', (await pt.textContent('#status')).includes('変更なし') && await f.evaluate(() => __ui.editor.undoManager.indexOfNextAdd) === h0 + 1, await pt.textContent('#status'));
+    await pt.click('#rtl'); await pt.waitForFunction(() => document.getElementById('message').textContent.includes('タイミングチャートです'), null, { timeout: 8000 }).catch(() => { });
+    check('timing chart: RTL says that the page is a chart', (await pt.textContent('#message')).includes('タイミングチャートです'), await pt.textContent('#message'));
+    await f.evaluate(() => __ui.undo()); await pt.waitForTimeout(500);
+    check('timing chart: Undo restores it', await pt.evaluate(async () => canonical((await call('getXml')).xml)) === before);
+    // A row that begins High (XRST): no line at its start once the chart is tidied.
+    const first = await f.evaluate(() => { const m = __ui.editor.graph.model, at = (k, x, y) => Object.values(m.cells).find(c => c.value?.getAttribute?.('rtl_kind') === k && c.geometry.x === x && (y === undefined || c.geometry.y === y)), h = at('wave_high', 240, 150); __ui.editor.graph.removeCells([at('wave_low', 160, 150)]); return h?.id; });
+    await pt.waitForTimeout(500); const h1 = await f.evaluate(() => __ui.editor.undoManager.indexOfNextAdd), left = () => f.evaluate(id => __ui.editor.graph.getCurrentCellStyle(__ui.editor.graph.model.getCell(id)).left, first), l0 = await left();
+    await pt.click('#tidy'); await pt.waitForFunction(() => document.getElementById('status').textContent.startsWith('図面を整える: 1 件'), null, { timeout: 8000 }).catch(() => { });
+    check('timing chart: High at the start of a row loses its left line, as one undo step', String(l0) === '1' && String(await left()) === '0' && await f.evaluate(() => __ui.editor.undoManager.indexOfNextAdd) === h1 + 1, `${first} ${l0} ${await left()} ${await pt.textContent('#status')}`);
+    await f.evaluate(() => { __ui.undo(); __ui.undo(); }); await pt.waitForTimeout(500);
+    const titles2 = await pt.evaluate(async () => (await api('library-entries')).map(e => e.title)), count = k => f.evaluate(k => Object.values(__ui.editor.graph.model.cells).filter(c => c.value?.getAttribute?.('rtl_kind') === k).length, k);
+    const kinds = { 'タイミングチャート': 'timing', '信号名': 'wave_name', High: 'wave_high', Low: 'wave_low', '値': 'wave_value', '未規定': 'wave_any' }, put = [];
+    for (const [t, k] of Object.entries(kinds)) { const n = await count(k); await clickPalette(f, pt, titles2.indexOf(t)); await pt.waitForTimeout(400); put.push(await count(k) === n + 1); }
+    check('timing chart: every part comes from the palette', put.every(Boolean), JSON.stringify(put));
+    if (process.env.SHOT8) { for (let i = 0; i < 6; i++) await f.evaluate(() => __ui.undo()); await pt.click('#check'); await pt.waitForTimeout(800); await pt.screenshot({ path: process.env.SHOT8 }); }
+    await pt.close();
   }
 
   // ---------------------------------------------------------------- files of another version (v1.6.0)

@@ -37,6 +37,8 @@ python3 logicquill.py cancel            # withdraw a proposal that the person ha
 {"page": "RTL", "parts": ["u_cnt"], "ports": ["en"], "pins": ["u_hit.a"], "nets": [{"name": "net_3", "from": "u_cnt.q", "to": ["u_hit.a"]}], "boxes": ["FIFO"], "arrows": [{"from": "FIFO", "to": "u_cnt"}]}
 ```
 
+On a timing chart (see below), `waves` lists the selected parts by signal and position, such as `"busy@3"`.
+
 - Read it when the request points at something without naming it. Say in your answer which parts or nets you took it for. If it is `null` or does not fit the request, ask; do not guess.
 - `page` is the page on screen. It may differ from the selected target page (`page` of `status`): give it as `page` of the proposal.
 - `to` of a net has only the branches that are selected; the whole net is in `nets` of `read`. `boxes` and `arrows` are things of the sketch (see below), boxes by their `name`.
@@ -47,6 +49,19 @@ python3 logicquill.py cancel            # withdraw a proposal that the person ha
 **State machines.** A page drawn as a state diagram is one module; `read` gives it as `state_machine`: `states` (`name`, and `outputs` while in that state), `initial`, `transitions` (`from`, `to`, `label` = `condition / outputs`) `default` (outputs before anything else) and `frames` (`name`, the `states` in it, its `transitions`: they leave from any of those states and come before the states' own, the outer frame first). Outputs are worked out in the order written: 0, default, the state, the transition that holds; a later one wins. Transition outputs follow the inputs at once (Mealy). Arrows leaving the same state or frame must not hold at once: Check tries every input combination on Icarus. In `sim`, the row `state` gives the state names, and a scenario may expect them: `"expect": {"state": ["IDLE", "RUN", null]}`.
 
 You can draw and change state machines with the operations below. A state machine is a page of its own, with ports (one clock, one reset), states and function boxes only: propose a new one in `new_pages`, and place it on another page like any module. You give no positions: new states go to the right of the others, a frame is drawn around the states you name. If it cannot be drawn around exactly them (another state is in between), the proposal fails: ask the person to move the states. To turn a sketch of circles and arrows into a state machine, propose the states and arrows on a new page; the sketch itself stays for the person to delete.
+
+**Timing charts.** A page can be a timing chart, a design document about what signals do over time. `read` then gives `timing` and `sketch` instead of a circuit:
+
+```
+{"timing": {"grid": "1 cycle", "end": 10, "signals": {"req": [[0, 0], [2, 1], [3, 0]], "data": [[0, null], [3, "DATA_A"], [8, null]]}, "scale": {"x0": 160, "px_per_grid": 40}, "errors": [], "warnings": []},
+ "sketch": {"boxes": [{"name": "several cycles", "at": [414, 100, 12, 284]}], "arrows": [{"from": "req@2", "to": "state@3", "text": "starts"}, {"from": null, "to": null, "heads": "both", "text": "data must not change", "points": [[280, 396], [480, 396]]}]}}
+```
+
+- A pair is `[position, value]`, the value holds until the next pair, the last one until `end` (or the row's entry in `ends`). `null`: **the design leaves it open**, which is not `"X"` (unknown) and not a mistake. A name such as `"DATA_A"` stands for some value; the same name is the same value. A third item is a text written on a High or Low.
+- `grid` is what one unit means. Positions are drawn by hand, in quarters: an exact time is what a text or span says, not the position.
+- Arrows, spans, break marks and notes are free drawing in `sketch`. `req@2` is the part of `req` that starts at 2. For `at` and `points`, position = (x - `x0`) / `px_per_grid`. What you take from them is your interpretation: say it and ask. Across a break mark the time is not to scale.
+- With `errors`, say what cannot be read before you build on the chart.
+- Help to find what is not decided yet (two events at once, what ends a state, reset). You cannot draw on a chart yet: describe the change in words. For a circuit from a chart, propose it on a circuit page, with a scenario whose expected values come from the chart: `null` in the chart is `null` in `expect`; name every value you had to choose.
 
 **Sketches.** The person may start with an idea instead of a circuit: plain draw.io boxes, arrows and texts, also next to a circuit that exists already. `read` returns them as `sketch`, or `null`:
 
