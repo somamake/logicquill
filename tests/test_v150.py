@@ -45,7 +45,7 @@ class NewPages(unittest.TestCase):
  def test_page_id_is_free(self):
   f=E.fromstring(COUNTER);f[0].set('id','mod_is_three');ids=[d.get('id') for d in E.fromstring(D.add_page(E.tostring(f,encoding='unicode'),'is_three'))];self.assertEqual(ids,['mod_is_three','mod_is_three_2'])
  def test_examples_of_the_guide(self):
-  found=[json.loads(x) for x in re.findall(r'```json\n(.*?)```',(ROOT/'docs'/'ai-guide.md').read_text(encoding='utf-8'),re.S)];new=[b for b in found if 'new_pages' in b];self.assertEqual(len(new),1)
+  found=[json.loads(x) for x in re.findall(r'```json\n(.*?)```',(ROOT/'docs'/'ai-guide.md').read_text(encoding='utf-8'),re.S)];new=[b for b in found if 'new_pages' in b and not any('grid' in q for q in b['new_pages'])];self.assertEqual(len(new),1)
   self.assertEqual(carry(EMPTY,new[0])[1]['errors'],[])
 
 class Session(unittest.TestCase):

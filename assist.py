@@ -3,7 +3,7 @@ operations on a copy, propose them. A proposal only reaches the person; the brow
 accepts or rejects it there. Nothing here writes a file or calls an AI."""
 import hashlib,json
 from pathlib import Path
-from adapters import drawio,edit,sketch,timing,verilog
+from adapters import chartedit,drawio,edit,sketch,timing,verilog
 from core import files,parts
 from core.ir import library,part_dir
 from core.live import Live
@@ -20,6 +20,10 @@ def check(text,page,routes=None):
  try:d=drawio.load(text,page);r['errors']+=verilog.part_errors(d);r['warnings']+=verilog.part_warnings(d)
  except ValueError as e:r['errors'].append(str(e))
  return r
+
+def logic(text,page):
+ """What a page means, to compare the drawing in the browser with the one calculated here: the circuit, or the chart."""
+ return timing.read(text,page) or drawio.load(text,page)
 
 def page_of(text,name,default):
  """Index of the page called name; default when no name is given."""
@@ -110,7 +114,7 @@ def given(b):
  bad=set(b)-set(known)
  if bad:raise ValueError('unknown field '+', '.join(sorted(bad))+f' (known: {", ".join(known)})')
  ops=b.get('ops',[]);new=b.get('new_pages',[])
- if not isinstance(new,list) or not all(isinstance(q,dict) and set(q)=={'name','ops'} and isinstance(q['name'],str) and isinstance(q['ops'],list) for q in new):raise ValueError('new_pages must be [{"name": "...", "ops": [...]}]')
+ if not isinstance(new,list) or not all(isinstance(q,dict) and {'name','ops'}<=set(q)<={'name','ops','grid'} and isinstance(q['name'],str) and isinstance(q.get('grid',''),str) and isinstance(q['ops'],list) for q in new):raise ValueError('new_pages must be [{"name": "...", "ops": [...]}], with "grid" for a timing chart')
  if len(new)>MAX_PAGES:raise ValueError(f'at most {MAX_PAGES} new pages in one proposal')
  if not isinstance(ops,list) or not ops and not new and 'scenario' not in b:raise ValueError('ops must be a list of operations')
  for name,o in [(None,ops),*((q['name'],q['ops']) for q in new)]:
@@ -130,12 +134,14 @@ def outcome(text,selected,scenario,p,routes=None):
  'changes': [{page, new, lines}] with only pages that change; 'page': index of the page of the proposal."""
  changes=[];made=[];before=len(drawio.pages(text));old=text
  for q in p['new_pages']:
-  text=drawio.add_page(text,q['name']);at=len(drawio.pages(text))-1
+  text=chartedit.new_page(text,q['name'],q['grid']) if 'grid' in q else drawio.add_page(text,q['name']);at=len(drawio.pages(text))-1
   try:x=edit.apply(text,q['ops'],at)
   except ValueError as e:raise ValueError(f'page {q["name"]}: {e}')
   text=x['text'];made.append((q['name'],at));changes.append({'page':q['name'],'new':True,'lines':x['lines']})
  page=page_of(text,p['page'],selected);name=drawio.pages(text)[page]['name']
  done=edit.apply(text,p['ops'],page,routes) if p['ops'] else {'text':text,'lines':[],'cells':[],'nets':[]};lines=done.pop('lines')
+ chart=drawio.is_chart(drawio.root(text,page))
+ if chart and p['scenario'] is not None:raise ValueError(f'page {name} is a timing chart: it has no scenario')
  now=scenario(page);sc=json.dumps(p['scenario'],ensure_ascii=False) if p['scenario'] is not None else now
  if p['scenario'] is not None and scenario_of(now)[0]!=p['scenario']:lines=[*lines,'新しい入力シナリオ（保存するときに場所と名前を選びます）']
  own=next((c for c in changes if c['page']==name),None)
@@ -144,13 +150,14 @@ def outcome(text,selected,scenario,p,routes=None):
  errors=[];warnings=[]
  for n,at in [(n,at) for n,at in made if at!=page]+[(None,page)]:
   c=check(done['text'],at);w='' if n is None else f'{n}: ';errors+=[w+e for e in c['errors']];warnings+=[w+x for x in c['warnings'] if not x.startswith('要整理')]
- sim=simulate(done['text'],page,sc) if not errors else {'error':'not simulated: Check has errors'}
+ sim=None if chart else simulate(done['text'],page,sc) if not errors else {'error':'not simulated: Check has errors'}
  if p['ops'] and page<before:
   e,w=above(old,done['text'],page);errors+=e;warnings+=w
  return {**done,'changes':changes,'page':page,'page_name':name},{'errors':errors,'warnings':warnings,'simulation':sim}
 
 def brief(f):
- """Findings for the person, one line."""
+ """Findings for the person, one line. A timing chart is not simulated."""
+ if f['simulation'] is None:return {'errors':f['errors'],'chart':True}
  e=f['simulation'].get('expect');sim=f['simulation'].get('error')
  return {'errors':f['errors'],'simulated':sim is None,'sim_error':None if sim is None or f['errors'] else sim,'expect':e and {'checked':e['checked'],'failed':len(e['failures']),'unknown':e['unknown']}}
 
@@ -201,7 +208,7 @@ def ask(b,roots):
    return {'file':name,'page':ps[page]['name'],'selected':pointed(d),**drawn(text,page),'scenario':sc if bad is None else {'error':bad},'proposal':state}
   if do in ('try','propose'):
    p=given(b.get('proposal'));done,f=outcome(text,d['page'],lambda page:scenario_for(d,page),p);out={'changes':{c['page']+(' (new page)' if c['new'] else ''):c['lines'] for c in done['changes']},**f}
-   if do=='try':return {**out,'page':done['page_name'],**circuit(done['text'],done['page'])}
+   if do=='try':return {**out,'page':done['page_name'],**(drawn if f['simulation'] is None else circuit)(done['text'],done['page'])}
    # The page is named, so that the person may look at another one when the proposal arrives.
    return {'id':LIVE.propose(now['session'],{**p,'page':done['page_name'],'changes':done['changes'],'brief':brief(f)}),**out}
  raise ValueError('unknown request '+repr(do))

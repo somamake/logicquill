@@ -54,14 +54,14 @@ You can draw and change state machines with the operations below. A state machin
 
 ```
 {"timing": {"grid": "1 cycle", "end": 10, "signals": {"req": [[0, 0], [2, 1], [3, 0]], "data": [[0, null], [3, "DATA_A"], [8, null]]}, "scale": {"x0": 160, "px_per_grid": 40}, "errors": [], "warnings": []},
- "sketch": {"boxes": [{"name": "several cycles", "at": [414, 100, 12, 284]}], "arrows": [{"from": "req@2", "to": "state@3", "text": "starts"}, {"from": null, "to": null, "heads": "both", "text": "data must not change", "points": [[280, 396], [480, 396]]}]}}
+ "sketch": {"boxes": [{"name": "several cycles", "at": [414, 100, 12, 284]}], "arrows": [{"from": "req@2.5", "to": "state@3", "text": "starts"}, {"from": null, "to": null, "heads": "both", "text": "data must not change", "points": [[280, 396], [480, 396]]}]}}
 ```
 
 - A pair is `[position, value]`, the value holds until the next pair, the last one until `end` (or the row's entry in `ends`). `null`: **the design leaves it open**, which is not `"X"` (unknown) and not a mistake. A name such as `"DATA_A"` stands for some value; the same name is the same value. A third item is a text written on a High or Low.
 - `grid` is what one unit means. Positions are drawn by hand, in quarters: an exact time is what a text or span says, not the position.
-- Arrows, spans, break marks and notes are free drawing in `sketch`. `req@2` is the part of `req` that starts at 2. For `at` and `points`, position = (x - `x0`) / `px_per_grid`. What you take from them is your interpretation: say it and ask. Across a break mark the time is not to scale.
+- Arrows, spans, break marks and notes are free drawing in `sketch`. `state@3` is position 3 of `state`: an arrow end that is fixed inside a part is named by its position (`req@2.5`), a note or a selected part by the start of the part. For `at` and `points`, position = (x - `x0`) / `px_per_grid`. What you take from them is your interpretation: say it and ask. Across a break mark the time is not to scale.
 - With `errors`, say what cannot be read before you build on the chart.
-- Help to find what is not decided yet (two events at once, what ends a state, reset). You cannot draw on a chart yet: describe the change in words. For a circuit from a chart, propose it on a circuit page, with a scenario whose expected values come from the chart: `null` in the chart is `null` in `expect`; name every value you had to choose.
+- Help to find what is not decided yet (two events at once, what ends a state, reset). Draw with `set_wave` and `add_arrow` (see "Timing charts" under "A proposal"). For a circuit from a chart, propose it on a circuit page, with a scenario whose expected values come from the chart: `null` in the chart is `null` in `expect`; name every value you had to choose.
 
 **Sketches.** The person may start with an idea instead of a circuit: plain draw.io boxes, arrows and texts, also next to a circuit that exists already. `read` returns them as `sketch`, or `null`:
 
@@ -102,6 +102,37 @@ You can draw and change state machines with the operations below. A state machin
 ```
 
 `ops` are carried out in order. `scenario` is optional. It is the whole scenario, not a change to the present one, and belongs to the page of the proposal; after the person has accepted it, it is a new scenario that is not saved yet, and the person chooses its file. You cannot name one; `page` is optional and names a page of the file or a new one (default: the selected one).
+
+### Timing charts
+
+A new chart is a new page with `grid` (its name may be any one line of text, Japanese too). A page that has a chart already takes the same operations in `ops`:
+
+```json
+{
+  "message": "clk を 12 サイクル動かし、4 サイクル止めて、再開します。",
+  "page": "クロック停止",
+  "new_pages": [
+    {"name": "クロック停止", "grid": "1 cycle", "ops": [
+      {"op": "set_wave", "name": "clk", "from": 0, "to": 24, "clock": 1},
+      {"op": "set_wave", "name": "clk", "from": 12, "to": 16, "value": 0},
+      {"op": "set_wave", "name": "req", "from": 0, "to": 24, "value": 0},
+      {"op": "set_wave", "name": "req", "from": 2, "to": 3, "value": 1},
+      {"op": "set_wave", "name": "busy", "from": 0, "to": 24, "value": 0},
+      {"op": "set_wave", "name": "busy", "from": 3, "to": 8, "value": 1},
+      {"op": "add_arrow", "from": ["req", 2], "to": ["busy", 3], "text": "req を受けて開始"},
+      {"op": "add_arrow", "from": ["busy", 3], "to": ["busy", 8], "both": true, "text": "5 サイクル"}
+    ]}
+  ]
+}
+```
+
+- `set_wave` changes only `[from, to)` of one signal and adds the row if there is none. So draw the resting level over the whole length first, then the pulses. Positions are multiples of 0.25, from 0. To move an edge, set the interval between the old and the new place.
+- `clock` is high in the first half of each period, beginning at `from`; it is drawn as High and Low, nothing of the period is kept. Let all rows end at the same position. To make a chart longer, lengthen every row.
+- Two equal bus values side by side are two values: to lengthen one, set it over its whole length. Write `"X"` or `"Z"` for unknown and high impedance, `null` for what the design leaves open.
+- An arrow stays with the change of level it is fixed to: if `busy` rises later, its arrow goes along, and `changes` says so. Free lines, notes and break marks do not move: say in the message if they no longer fit, and the person moves them.
+- `remove` and `set_text` name an arrow as `read` does: `"req@2 -> busy@3"` (`#2` for the second one). Lines that are not connected (`points`) can only be changed by the person.
+- `try` returns `timing` and `sketch`; compare them with what you wanted. A chart has no simulation and no scenario: `"simulation": null`. Check says that it can be read, not that the timing is right.
+- The time between events is a decision. Say which positions the person gave and which ones you chose.
 
 ### New pages
 
@@ -158,8 +189,10 @@ Pins are written `part.pin`, ports of the drawing `top.name`. A net is named by 
 | `set_text` | `name`, `text`: the outputs of a state; the label of an arrow `"A -> B"` (`"A -> B #2"` for the second arrow from A to B, in the order of `read`); `default` (an empty text removes the box); an expression box; a function box (by a function in it) |
 | `add_expr` | `name`, `text` (Verilog assignments; the pins follow from it) |
 | `add_function` | `text` (`function ... endfunction`) |
+| `set_wave` | `name` (a signal), `from`, `to`, and either `value` (`0`, `1`, a text, `null` = left open) or `clock` (the period); only on a timing chart |
+| `add_arrow` | `from`, `to` (each `[signal, position]`), `text`?, `both`? (`true`: two heads, for a span); only on a timing chart |
 
-`rename` also takes a state or a frame.
+`rename` also takes a state or a frame. On a timing chart `rename` takes a signal, `remove` a signal (with its arrows) or an arrow, `set_text` an arrow.
 
 You give no coordinates. New parts are placed to the right of what drives them and new wires are led around parts; what is already there does not move.
 

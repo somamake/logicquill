@@ -888,7 +888,7 @@ open(sys.argv[1],'w').write(D.export(nested()))`, path2], { cwd: work, encoding:
     await f.evaluate(id => __ui.editor.graph.setSelectionCell(__ui.editor.graph.model.getCell(id)), busy);
     const named = await pt.waitForFunction(() => document.getElementById('selectionNames').textContent === 'busy@3', null, { timeout: 8000 }).then(() => true, () => false);
     check('timing chart: the selection is told as signal and position', named, await pt.textContent('#selectionNames'));
-    const told = cli(['read']); check('timing chart: the AI reads it', eq(told.timing?.signals?.busy, [[0, 0], [3, 1], [8, 0]]) && eq(told.selected?.waves, ['busy@3']) && told.sketch.arrows.some(a => a.from === 'req@2' && a.to === 'state@3'), JSON.stringify(told).slice(0, 600));
+    const told = cli(['read']); check('timing chart: the AI reads it', eq(told.timing?.signals?.busy, [[0, 0], [3, 1], [8, 0]]) && eq(told.selected?.waves, ['busy@3']) && told.sketch.arrows.some(a => a.from === 'req@2.5' && a.to === 'state@3'), JSON.stringify(told).slice(0, 600));
     const before = await pt.evaluate(async () => canonical((await call('getXml')).xml)), h0 = await f.evaluate(() => __ui.editor.undoManager.indexOfNextAdd);
     await f.evaluate(id => { const g = __ui.editor.graph, c = g.model.getCell(id), r = c.geometry.clone(); r.width -= 40; g.resizeCell(c, r); }, busy);
     const gap = await pt.waitForFunction(() => document.getElementById('checkView').textContent.includes('busy: 位置 7〜8 に何も描かれていません'), null, { timeout: 8000 }).then(() => true, () => false);
@@ -903,8 +903,33 @@ open(sys.argv[1],'w').write(D.export(nested()))`, path2], { cwd: work, encoding:
     const first = await f.evaluate(() => { const m = __ui.editor.graph.model, at = (k, x, y) => Object.values(m.cells).find(c => c.value?.getAttribute?.('rtl_kind') === k && c.geometry.x === x && (y === undefined || c.geometry.y === y)), h = at('wave_high', 240, 150); __ui.editor.graph.removeCells([at('wave_low', 160, 150)]); return h?.id; });
     await pt.waitForTimeout(500); const h1 = await f.evaluate(() => __ui.editor.undoManager.indexOfNextAdd), left = () => f.evaluate(id => __ui.editor.graph.getCurrentCellStyle(__ui.editor.graph.model.getCell(id)).left, first), l0 = await left();
     await pt.click('#tidy'); await pt.waitForFunction(() => document.getElementById('status').textContent.startsWith('図面を整える: 1 件'), null, { timeout: 8000 }).catch(() => { });
-    check('timing chart: High at the start of a row loses its left line, as one undo step', String(l0) === '1' && String(await left()) === '0' && await f.evaluate(() => __ui.editor.undoManager.indexOfNextAdd) === h1 + 1, `${first} ${l0} ${await left()} ${await pt.textContent('#status')}`);
+    check('timing chart: High at the start of a row loses its left line, as one undo step', (await pt.textContent('#status')).startsWith('図面を整える: 1 件') && String(l0) === '1' && String(await left()) === '0' && await f.evaluate(() => __ui.editor.undoManager.indexOfNextAdd) === h1 + 1, `${first} ${l0} ${await left()} ${await pt.textContent('#status')}`);
     await f.evaluate(() => { __ui.undo(); __ui.undo(); }); await pt.waitForTimeout(500);
+    // Proposals on a chart (v1.17.0): shown, declined, accepted, undone; then a new chart on a page of its own.
+    {
+      const ask = p => { const r = spawnSync('python3', ['logicquill.py', '--port', String(PORT), 'propose', '-'], { cwd: work, encoding: 'utf8', input: JSON.stringify(p) }); try { return JSON.parse(r.stdout); } catch { return { failed: r.stdout + r.stderr }; } };
+      const waits = (fn, a) => pt.waitForFunction(fn, a, { timeout: 15000 }).then(() => true, () => false), xmlNow = () => pt.evaluate(async () => canonical((await call('getXml')).xml)), hist = () => f.evaluate(() => __ui.editor.undoManager.indexOfNextAdd);
+      const view = async m => { await waits(t => !document.getElementById('proposal').hidden && document.getElementById('proposalMessage').textContent === t && !document.getElementById('proposalView').disabled, m); await pt.click('#proposalView'); const ok = await waits(() => !document.getElementById('proposalAccept').hidden && !document.getElementById('proposalAccept').disabled); await pt.waitForTimeout(500); return ok; };
+      const gone = () => waits(() => document.getElementById('proposal').hidden);
+      const edit = { message: 'busy を 1 サイクル遅らせます', ops: [{ op: 'set_wave', name: 'busy', from: 3, to: 4, value: 0 }, { op: 'set_wave', name: 'err', from: 0, to: 10, value: 0 }, { op: 'add_arrow', from: ['data', 3], to: ['data', 8], both: true, text: '保持' }, { op: 'add_arrow', from: ['req', 2], to: ['busy', 4], text: '受付' }] };
+      const same0 = await xmlNow(), n0 = await hist();
+      let sent = ask(edit); check('chart proposal: checked, not simulated', sent.errors?.length === 0 && sent.simulation === null, JSON.stringify(sent).slice(0, 500));
+      check('chart proposal: shown as one undo step', await view(edit.message) && await hist() === n0 + 1, `${await hist()} ${n0} ${await pt.textContent('#message')}`);
+      check('chart proposal: the bar says what Check found', (await pt.textContent('#proposalBrief')).includes('このチャートの Check: エラーなし'), await pt.textContent('#proposalBrief'));
+      let now = cli(['read']); check('chart proposal: the AI reads its change in the drawing', eq(now.timing.signals.busy, [[0, 0], [4, 1], [8, 0]]) && eq(now.timing.signals.err, [[0, 0]]) && now.sketch.arrows.some(a => a.from === 'data@3' && a.to === 'data@8' && a.heads === 'both') && now.sketch.arrows.some(a => a.from === 'req@2' && a.to === 'busy@4' && a.text === '受付'), JSON.stringify(now).slice(0, 900));
+      const span = await f.evaluate(() => { const g = __ui.editor.graph, c = Object.values(g.model.cells).find(c => c.edge && g.getLabel(c) === '保持'), s = g.view.getState(c), k = g.view.scale, t = g.view.translate; return s.absolutePoints.map(p => [Math.round(p.x / k - t.x), Math.round(p.y / k - t.y)]); });
+      check('chart proposal: a span on one part is one straight line from 3 to 8', span.length === 2 && span[0][0] === 280 && span[1][0] === 480 && span[0][1] === span[1][1], JSON.stringify(span));
+      await pt.click('#proposalReject'); await gone(); await pt.waitForTimeout(500); check('chart proposal: 戻す restores the chart', await xmlNow() === same0);
+      ask(edit); await view(edit.message); await pt.click('#proposalAccept'); await gone(); const kept = await xmlNow();
+      await f.evaluate(() => __ui.undo()); await pt.waitForTimeout(500); const back = await xmlNow(); await f.evaluate(() => __ui.redo()); await pt.waitForTimeout(500);
+      check('chart proposal: accepted, Undo and Redo as one step', back === same0 && kept !== same0 && await xmlNow() === kept);
+      await f.evaluate(() => __ui.undo()); await pt.waitForTimeout(500);
+      const chart = { message: '止まるクロック', page: 'クロック停止', new_pages: [{ name: 'クロック停止', grid: '1 cycle', ops: [{ op: 'set_wave', name: 'clk', from: 0, to: 24, clock: 1 }, { op: 'set_wave', name: 'clk', from: 12, to: 16, value: 0 }] }] };
+      const pages = () => pt.evaluate(() => [...document.getElementById('page').options].map(o => o.textContent)), pages0 = await pages();
+      sent = ask(chart); const ok = await view(chart.message); if (process.env.SHOT9) await pt.screenshot({ path: process.env.SHOT9 }); await pt.click('#proposalAccept'); await gone(); now = cli(['read']);
+      check('chart proposal: a new chart on its own page', ok && now.page === 'クロック停止' && now.timing?.signals?.clk?.filter(x => x[1] === 1).length === 20 && now.timing.errors.length === 0, JSON.stringify([sent, now]).slice(0, 900));
+      await f.evaluate(() => { __ui.undo(); __ui.undo(); }); await pt.waitForTimeout(800); check('chart proposal: Undo takes the page away', eq(await pages(), pages0) && await xmlNow() === same0, JSON.stringify(await pages()));
+    }
     const titles2 = await pt.evaluate(async () => (await api('library-entries')).map(e => e.title)), count = k => f.evaluate(k => Object.values(__ui.editor.graph.model.cells).filter(c => c.value?.getAttribute?.('rtl_kind') === k).length, k);
     const kinds = { 'タイミングチャート': 'timing', '信号名': 'wave_name', High: 'wave_high', Low: 'wave_low', '値': 'wave_value', '未規定': 'wave_any' }, put = [];
     for (const [t, k] of Object.entries(kinds)) { const n = await count(k); await clickPalette(f, pt, titles2.indexOf(t)); await pt.waitForTimeout(400); put.push(await count(k) === n + 1); }

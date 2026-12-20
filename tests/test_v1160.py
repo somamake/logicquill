@@ -41,13 +41,13 @@ class Read(unittest.TestCase):
   E.SubElement(r,'mxCell',id='grp',value='',style='group',vertex='1',parent='1').append(E.Element('mxGeometry',x='100',y='90',width='10',height='10',**{'as':'geometry'}))
   for k in ('n0','s0_0','s0_1'):
    o=c[k].find('mxCell');o.set('parent','grp');g=o.find('mxGeometry');g.set('x',str(float(g.get('x'))-100));g.set('y',str(float(g.get('y'))-90))
-  c['s0_1'].set('label','<b>V</b>&nbsp;1');c['box'].set('label','timing<br>grid = 5 ns')
+  D.set_style(c['s0_1'].find('mxCell'),{'html':'1'});D.set_style(c['box'].find('mxCell'),{'html':'1'});c['s0_1'].set('label','<b>V</b>&nbsp;1');c['box'].set('label','timing<br>grid = 5 ns')
   x=timing.read(E.tostring(f,encoding='unicode'),1);self.assertEqual(x['signals'],{'a':[[0,0],[1,'V 1']],'b':[[0,1]]});self.assertEqual((x['grid'],x['errors']),('5 ns',[]))
  def test_sample(self):
   # the chart of the decision sheet: values, the free arrows and the break mark
   c=assist.drawn(SAMPLE,0);t=c['timing'];self.assertEqual((t['errors'],t['warnings']),([],[]))
   self.assertEqual(t['signals']['busy'],[[0,0],[3,1],[8,0]]);self.assertEqual(t['signals']['state'],[[0,'IDLE'],[3,'RUN'],[8,'IDLE']])
-  a=c['sketch']['arrows'];self.assertIn({'from':'req@2','to':'state@3','text':'req を受けて開始'},a)
+  a=c['sketch']['arrows'];self.assertIn({'from':'req@2.5','to':'state@3','text':'req を受けて開始'},a);self.assertIn({'from':'done@7.5','to':'busy@8','text':'done で終了'},a)  # fixed inside a part, and at its end
   self.assertIn([[280,396],[480,396]],[x.get('points') for x in a])  # a span that touches nothing: from 3 to 8
   self.assertTrue(any(b['name']=='数サイクル' for b in c['sketch']['boxes']))
   self.assertEqual(timing.read(SAMPLE,1)['signals']['busy'],[[0,0],[2.5,1],[6,0]])
@@ -104,9 +104,11 @@ class Lines(unittest.TestCase):
 class NoCircuit(unittest.TestCase):
  def test_actions_for_circuits(self):
   s=page([('a',[(0,1,'L')])])
-  for f in (lambda:D.load(s,1),lambda:edit.apply(s,[{'op':'add','name':'u','module':'inv'}],1),lambda:D.insert(s,1,'inv')):
+  for f in (lambda:D.load(s,1),lambda:D.insert(s,1,'inv')):
    with self.assertRaises(ValueError) as e:f()
    self.assertIn('ページ chart はタイミングチャートです',str(e.exception))
+  with self.assertRaises(ValueError) as e:edit.apply(s,[{'op':'add','name':'u','module':'inv'}],1)
+  self.assertIn('a timing chart takes only',str(e.exception))
   self.assertEqual(D.tidy(s,1)['count'],0);self.assertEqual(D.tidy(s,1)['text'],s);self.assertEqual(D.sync(s,1)['text'],s)
   self.assertIn('タイミングチャート',assist.simulate(s,1,assist.NO_SCENARIO)['error'])
  def test_other_pages_are_untouched(self):

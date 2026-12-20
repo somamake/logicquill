@@ -2,6 +2,16 @@
 
 Development notes of each version, newest first. A section describes the state at that version; later ones may supersede it. For current usage see the [user guide](docs/usage-ja.md) (Japanese).
 
+## v1.17.0: The AI draws timing charts
+- **New operations for proposals on a chart page**: `set_wave` (a value, or a clock of a given period, over an interval of one signal; adds the row if there is none) and `add_arrow` (from signal and position to signal and position, with a text; `both` for a span). `rename` and `remove` take a signal, `remove` and `set_text` an arrow (`"req@2 -> busy@3"`), also one that the person has drawn. A new chart is a new page with `grid`; its name need not be an identifier.
+- Only the parts in the interval change: they are cut, lengthened or replaced, everything else in the file stays as it was (compared cell by cell). An arrow fixed to a change of level goes along when the change moves. A clock is drawn as High and Low; its period is not kept anywhere.
+- Arrows are plain draw.io arrows. A span lies in the gap below its row, or below the chart if the gap is taken; texts go beside the line where there is room.
+- As for circuits, the operations are carried out on the rows as well and compared with the drawing read back. No simulation and no scenario for a chart; the bar says what Check found.
+- Arrow ends fixed to a wave are told by position: an arrow to the end of `busy` is now `busy@8`, not `busy@3` (the start of that part). Labels that draw.io shows as plain characters (`html=0`) are read as such (`a<b`).
+- Fix (v1.16.0): after 図面を整える on a chart the page showed an error although the chart had been tidied, because the applied edit was compared as a circuit.
+- Not yet: reading waves drawn as plain lines. Lines that are not connected cannot be changed by operations.
+- Tests: `tests/test_v1170.py` (with random changes against the plain meaning of the intervals), browser test (a proposal on the sample shown, declined, accepted, undone, redone; a new chart with a clock that stops).
+
 ## v1.16.0: Timing charts are read
 - **A page can be a timing chart**: a design document, drawn before there is a circuit. The palette part タイミングチャート (a box: `timing`, `grid = 1 cycle`) makes the page one; 信号名 starts a row, High, Low, 値 and 未規定 (left open by the design) say what the signal does, as wide as they last (40 px = one grid unit). Arrows, spans, break marks and notes are plain draw.io shapes.
 - Check reads the chart and shows what it read, row by row, next to the drawing. Errors: parts that overlap, a gap in a row, a wave without a name, two rows of one name, an empty value, a box that cannot be read, circuit parts on the page. Warnings: rows that start later or end earlier than the others, a name without a wave.

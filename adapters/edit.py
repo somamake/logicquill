@@ -21,11 +21,15 @@ State machines (v1.15.0; the page then holds only ports, states and function box
  add_expr        name, text (an expression box; its pins come from the text)
  add_function    text (a function box)
 remove and rename also take a state, a frame or an arrow ("A -> B"); remove also "default" and a function.
+
+Timing charts (v1.17.0; carried out by adapters/chartedit.py, on a page that is a chart):
+ set_wave   name, from, to, value (0, 1, text, null) or clock (period)     add_arrow  from [signal, position], to, text?, both?
+ rename and remove take a signal, set_text and remove an arrow ("req@2 -> busy@3").
 No coordinates: LogicQuill places new things where there is room; the person moves them afterwards.
 """
 import xml.etree.ElementTree as E
 import copy,re
-from adapters import drawio as D,routing,symbols
+from adapters import chartedit,drawio as D,routing,symbols
 from core import exprs,fsm
 from core.ir import library,module_meta,ident,KEYWORDS,lib_for
 G=symbols.GRID
@@ -34,7 +38,8 @@ FIELDS={'add':({'name','module'},{'parameters','clock','reset'}),'add_port':({'n
  'set':({'name','parameters'},set()),'set_port':({'name'},{'width','role','active'}),'replace':({'name','module'},{'pins'}),
  'rename':({'name','to'},set()),'connect':({'from','to'},set()),'disconnect':({'to'},set()),'name_net':({'from','name'},set()),'remove':({'name'},set()),
  'add_state':({'name'},{'outputs','initial'}),'add_transition':({'from','to'},{'label'}),'add_frame':({'name','states'},set()),'set_initial':({'name'},set()),
- 'set_text':({'name','text'},set()),'add_expr':({'name','text'},set()),'add_function':({'text'},set())}
+ 'set_text':({'name','text'},set()),'add_expr':({'name','text'},set()),'add_function':({'text'},set()),
+ 'set_wave':({'name','from','to'},{'value','clock'}),'add_arrow':({'from','to'},{'text','both'})}
 ARROW=re.compile(r'^\s*(.+?)\s*->\s*(.+?)\s*(?:#(\d+))?\s*$')
 
 class OpError(ValueError):pass
@@ -50,6 +55,10 @@ def checked(ops):
   w=f'operation {k} ({o["op"]}): ';need,may=FIELDS[o['op']];have=set(o)-{'op'}
   if need-have:raise OpError(w+'missing '+', '.join(sorted(need-have)))
   if have-need-may:raise OpError(w+'unknown field '+', '.join(sorted(have-need-may)))
+  if o['op'] in chartedit.OPS:
+   bad=chartedit.form(o)
+   if bad:raise OpError(w+bad)
+   continue
   texts=[o[f] for f in ('name','module','from','direction','clock','reset') if f in o]+(many(o['to']) if 'to' in o else [])
   if not all(isinstance(t,str) for t in texts) or o['op']=='rename' and not isinstance(o['to'],str):raise OpError(w+'names and pins must be text')
   if not isinstance(o.get('parameters',{}),dict) or any(type(v)!=int for v in o.get('parameters',{}).values()):raise OpError(w+'parameters must be {"NAME": integer}')
@@ -585,7 +594,11 @@ def _arranged(r):
 def apply(s,ops,page=None,routes=None):
  """Returns {'text', 'lines': what changes (Japanese), 'cells': ids to highlight, 'nets': drivers of the nets touched}. routes: wire paths as draw.io draws
  them now ({id: points}); without them new wires are led around parts but not around existing wires."""
- checked(ops);f=E.fromstring(s);page=page if f.tag=='mxGraphModel' else D.page_index(f,page);lib,ids=parts_for(s,page);before=D.load(s,page);r=D.root(s,page);want=netlist(before,lib)
+ checked(ops);f=E.fromstring(s);page=page if f.tag=='mxGraphModel' else D.page_index(f,page)
+ if D.is_chart(D.root(s,page)):return chartedit.apply(s,ops,page)
+ wave=next((k for k,o in enumerate(ops) if o['op'] in chartedit.OPS),None)
+ if wave is not None:raise OpError(f'operation {wave} ({ops[wave]["op"]}): the page is not a timing chart; a new chart is a new page with "grid" (new_pages)')
+ lib,ids=parts_for(s,page);before=D.load(s,page);r=D.root(s,page);want=netlist(before,lib)
  names={ea:n[0] for ea,n in D.net_names(r).items() if n};old=_arranged(r);was_ours={}
  sides=[];lines=on_netlist(want,ops,lib,sides);sheet=Sheet(r,lib,ids)
  for o,side in zip(ops,sides):

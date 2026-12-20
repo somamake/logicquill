@@ -21,7 +21,10 @@ def plain(v):
  if '<' in v:p=_Text();p.feed(v);p.close();v=''.join(p.out)
  else:v=html.unescape(v)
  return '\n'.join(x for x in (' '.join(l.split()) for l in v.split('\n')) if x)
-def label(o):return plain((D.cell_of(o).get('value') if o.tag=='mxCell' else o.get('label')) or '')
+def label(o):
+ v=(D.cell_of(o).get('value') if o.tag=='mxCell' else o.get('label')) or ''
+ # html=0: draw.io shows the characters as they are ("a<b").
+ return '\n'.join(x for x in (' '.join(l.split()) for l in v.split('\n')) if x) if D.style_value(D.cell_of(o),'html')=='0' else plain(v)
 def shape(style):
  m=re.search(r'(?:^|;)shape=([^;(]+)',style);first=style.split(';',1)[0]
  return m[1] if m else first if first and '=' not in first else None
@@ -55,6 +58,7 @@ class Page:
   s.cells={o.get('id'):o for o in r if D.cell_of(o) is not None};s.owners,s.ends,_=D.index(r);s.abs={};s.names={};s.boxes={};s.arrows={}
   from adapters import timing
   s.waves=timing.cells(r)  # parts of a timing chart: known by name, not things of the sketch
+  s.spans=timing.spans(r);s.at=timing.at
   s.kids={}
   for k,o in s.cells.items():s.kids.setdefault(D.cell_of(o).get('parent'),[]).append(k)
   s.edges={k for k,o in s.cells.items() if D.cell_of(o).get('edge')=='1'}
@@ -126,7 +130,11 @@ class Page:
  def arrow(s,k,notes):
   c=D.cell_of(s.cells[k]);g=c.find('mxGeometry');up=s.parent(k);px,py=s.rect(up)[:2] if up in s.cells else (0.0,0.0);e={}
   for side,which in (('from','source'),('to','target')):
-   e[side]=s.name(c.get(which));q=None if g is None else next((q for q in g.findall('mxPoint') if q.get('as')==which+'Point'),None)
+   e[side]=s.name(c.get(which));x=D.style_value(c,('exit' if which=='source' else 'entry')+'X')
+   if c.get(which) in s.spans and x:  # fixed on a part of a timing chart: the position is what is meant
+    try:e[side]=s.at(s.spans[c.get(which)],x)
+    except ValueError:pass
+   q=None if g is None else next((q for q in g.findall('mxPoint') if q.get('as')==which+'Point'),None)
    if e[side] is None and q is not None:
     n=s.closest(px+number(q,'x'),py+number(q,'y'),0,0,NEAR)
     if n:e[side+'_near']=n

@@ -156,14 +156,15 @@ def new_page(f,name,pid):
  diagram=E.SubElement(f,'diagram',name=name,id=pid);model=E.SubElement(diagram,'mxGraphModel',grid='1',gridSize=str(symbols.GRID));r=E.SubElement(model,'root')
  E.SubElement(r,'mxCell',id='0');E.SubElement(r,'mxCell',id='1',parent='0');return r
 
-def add_page(s,name):
- """Document s with an empty page for the module name after the other pages."""
+def add_page(s,name,chart=False):
+ """Document s with an empty page for the module name after the other pages. chart: for a timing chart, which is no module
+ and may have any name of one line."""
  f=E.fromstring(s)
  if f.tag!='mxfile':raise ValueError('pages cannot be added to this file')
- ps=f.findall('diagram');bad=module_status(name)
+ ps=f.findall('diagram');bad=(None if name.strip()==name!='' and '\n' not in name and len(name)<=80 else 'ページ名は 1 行の文字（80 文字まで）にしてください') if chart else module_status(name)
  if bad:raise ValueError(f'page {name!r}: {bad}')
  if name in [p.get('name') for p in ps]:raise ValueError(f'there is already a page {name}')
- used={p.get('id') for p in ps};i=base='mod_'+name;k=2
+ used={p.get('id') for p in ps};i=base='chart' if chart else 'mod_'+name;k=2
  while i in used:i=f'{base}_{k}';k+=1
  new_page(f,name,i);return E.tostring(f,encoding='unicode')
 

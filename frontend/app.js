@@ -1,4 +1,4 @@
-// LogicQuill v1.16.0 front end. draw.io (iframe) is the editor; this page only adds the RTL commands
+// LogicQuill v1.17.0 front end. draw.io (iframe) is the editor; this page only adds the RTL commands
 // around it. Parts are placed from draw.io's own "RTL 部品" palette, registered with the embed "configure" action.
 const $=id=>document.getElementById(id), frame=$('editor');
 let drawing=null,xml='',ready=false,symbolModule=null,circuitXML='',lastVcd=null,lastRTL=null,paletteEntries=[],lib={};
@@ -50,8 +50,8 @@ window.addEventListener('message',e=>{
  if(m.event==='load'&&awaitLoad){awaitLoad=false;markLoaded()}
  if(['save','autosave'].includes(m.event)&&typeof m.xml==='string'){xml=m.xml;refreshPages();status('編集内容同期済み');scheduleCheck();showDirty();if(m.event==='save')saveAll().catch(saveFailed)}});
 
-// Connectivity view of the IR (layout coordinates excluded) used to confirm an applied edit.
-async function logicalIR(text){const d=await api('import',{text,page:page()});for(const o of [...d.ports,...d.instances]){delete o.x;delete o.y}return JSON.stringify(d)}
+// Connectivity view of the IR (layout coordinates excluded), or the waves of a timing chart, used to confirm an applied edit.
+async function logicalIR(text){const d=await api('logic',{text,page:page()});for(const o of [...d.ports||[],...d.instances||[]]){delete o.x;delete o.y}return JSON.stringify(d)}
 // Apply a server-side transform without reloading the document. compute(base) returns the new XML or null.
 // Edits are serialized so each one reads the result of the previous one.
 let editChain=Promise.resolve();
@@ -314,7 +314,7 @@ function renderProposal(){const p=shown?shown.proposal:proposal&&['waiting','sho
  $('proposalCount').textContent='変更 '+p.changes.reduce((n,c)=>n+c.lines.length,0)+' 件'+(added?`（新しいページ ${added} 枚）`:'');
  $('proposalLines').replaceChildren(...p.changes.map(c=>el('li',{},el('strong',{text:(c.new?'新しいページ ':'ページ ')+c.page}),el('ul',{},...c.lines.map(text=>el('li',{text}))))));
  const bad=b.errors.length||e?.failed;$('proposalBrief').classList.toggle('bad',!!bad);
- $('proposalBrief').textContent=b.errors.length?`この回路の Check: エラー ${b.errors.length} 件（${b.errors.slice(0,3).join(' / ')}${b.errors.length>3?' …':''}）`:'この回路の Check: エラーなし。'+(!b.simulated?'シミュレーションできませんでした: '+b.sim_error:e?`シミュレーション: 期待値 ${e.checked-e.failed}/${e.checked} 一致`+(e.unknown.length?`（図面にない信号: ${e.unknown.join(', ')}）`:''):'シミュレーションは動きました（期待値の指定なし）');
+ $('proposalBrief').textContent=b.chart?(b.errors.length?`このチャートの Check: エラー ${b.errors.length} 件（${b.errors.slice(0,3).join(' / ')}${b.errors.length>3?' …':''}）`:'このチャートの Check: エラーなし（チャートはシミュレーションしません）'):b.errors.length?`この回路の Check: エラー ${b.errors.length} 件（${b.errors.slice(0,3).join(' / ')}${b.errors.length>3?' …':''}）`:'この回路の Check: エラーなし。'+(!b.simulated?'シミュレーションできませんでした: '+b.sim_error:e?`シミュレーション: 期待値 ${e.checked-e.failed}/${e.checked} 一致`+(e.unknown.length?`（図面にない信号: ${e.unknown.join(', ')}）`:''):'シミュレーションは動きました（期待値の指定なし）');
  $('proposalView').hidden=!!shown;$('proposalAccept').hidden=!shown;$('proposalReject').textContent=shown?'戻す':'断る';for(const id of ['proposalView','proposalAccept','proposalReject'])$(id).disabled=busyProposal||!!symbolModule&&id!=='proposalAccept'}
 async function answer(id,state){const comment=$('proposalComment').value.trim();proposal=null;shown=null;renderProposal();try{await api('proposal-state',{id,state,comment})}catch(e){console.warn('proposal: '+e.message)}}
 function proposalButton(id,fn){bind(id,async()=>{if(busyProposal)return;busyProposal=true;renderProposal();try{await fn()}finally{busyProposal=false;renderProposal()}})}
