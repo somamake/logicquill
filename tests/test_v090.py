@@ -35,16 +35,16 @@ def seq_model(module,ps):
   if module=='sdff':return (init if not v['rst_n'] else v['d']) if edge else q
   if not v['rst_n']:return init                             # asynchronous reset (to INIT; a counter to 0)
   if not edge:return q
-  return {'dff':v.get('d'),'dffe':v.get('d') if v.get('en') else q,'counter':(0 if q==top else q+1) if v.get('en') else q}[module]
+  return {'dff':v.get('d'),'dffe':v.get('d') if v.get('en') else q,'counter':(0 if q==top else q+1) if v.get('en') else q,'counter_clr':0 if v.get('clr') else (0 if q==top else q+1) if v.get('en') else q}[module]
  return step
-SEQUENTIAL={'dff','dffe','sdff','counter'}
+SEQUENTIAL={'dff','dffe','sdff','counter','counter_clr'}
 
 def configs(module):
  """Configurations under test (parameter sets) for each component."""
  m=library()[module]
  if module=='constant':return [{'WIDTH':1,'VALUE':0},{'WIDTH':1,'VALUE':1},{'WIDTH':8,'VALUE':0xA5},{'WIDTH':40,'VALUE':2**39+5},{'WIDTH':64,'VALUE':2**64-1}]
  if module=='comparator':return [{'WIDTH':3,'VALUE':3},{'WIDTH':8,'VALUE':200},{'WIDTH':40,'VALUE':2**39+5}]
- if module=='counter':return [{'WIDTH':3},{'WIDTH':8},{'WIDTH':4,'MAX':9},{'WIDTH':3,'MAX':2},{'WIDTH':40,'MAX':2**33+3}]
+ if module in ('counter','counter_clr'):return [{'WIDTH':3},{'WIDTH':8},{'WIDTH':4,'MAX':9},{'WIDTH':3,'MAX':2},{'WIDTH':40,'MAX':2**33+3}]
  if module in ('dff','dffe','sdff'):return [{'WIDTH':1},{'WIDTH':1,'INIT':1},{'WIDTH':4,'INIT':10},{'WIDTH':64},{'WIDTH':64,'INIT':2**64-2}]
  if module=='slice':return [{'IN_WIDTH':1,'LSB':0,'WIDTH':1},{'IN_WIDTH':8,'LSB':0,'WIDTH':1},{'IN_WIDTH':8,'LSB':7,'WIDTH':1},{'IN_WIDTH':8,'LSB':3,'WIDTH':4},{'IN_WIDTH':64,'LSB':40,'WIDTH':24}]
  if module=='concat':return [{'HI_WIDTH':1,'LO_WIDTH':1},{'HI_WIDTH':3,'LO_WIDTH':5},{'HI_WIDTH':32,'LO_WIDTH':32}]
@@ -62,6 +62,7 @@ def steps(module,ps,rnd):
  for i in range(60):
   st={'rst_n':int(rnd.random()>0.1),'d':rnd.randrange(2**W),'en':rnd.randrange(2)}
   if module=='counter':st.pop('d');st['en']=int(rnd.random()>0.2)
+  if module=='counter_clr':st.pop('d');st['en']=int(rnd.random()>0.2);st['clr']=int(rnd.random()<0.15)
   if module in ('dff','sdff'):st.pop('en')
   if rnd.random()<0.1:st['_edge']=False          # reset (or nothing) between clock edges
   out.append(st)

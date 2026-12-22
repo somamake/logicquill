@@ -1,0 +1,62 @@
+{
+  "module": "counter_clr",
+  "version": "0.1.0",
+  "label": "Counter CLR",
+  "symbol": "block",
+  "qualifier": "CTR",
+  "pin_labels": {
+    "clr": "CLR",
+    "en": "EN",
+    "clk": "C",
+    "rst_n": "R",
+    "q": "Q"
+  },
+  "palette": [
+    {
+      "title": "Counter（クリア付き）",
+      "parameters": {}
+    }
+  ],
+  "parameters": {
+    "WIDTH": 3,
+    "MAX": 0
+  },
+  "constraints": [
+    "MAX>=0",
+    "MAX<2**WIDTH"
+  ],
+  "ports": [
+    {
+      "name": "clk",
+      "direction": "input",
+      "width": 1,
+      "role": "clock"
+    },
+    {
+      "name": "rst_n",
+      "direction": "input",
+      "width": 1,
+      "role": "reset",
+      "active": "low"
+    },
+    {
+      "name": "clr",
+      "direction": "input",
+      "width": 1,
+      "role": "data"
+    },
+    {
+      "name": "en",
+      "direction": "input",
+      "width": 1,
+      "role": "data"
+    },
+    {
+      "name": "q",
+      "direction": "output",
+      "width": "WIDTH",
+      "role": "data"
+    }
+  ],
+  "verification": "not_run"
+}

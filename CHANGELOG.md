@@ -3,6 +3,7 @@
 Development notes of each version, newest first. A section describes the state at that version; later ones may supersede it. For current usage see the [user guide](docs/usage-ja.md) (Japanese).
 
 ## Unreleased
+- **New part `counter_clr`** (パレット: Counter（クリア付き）): the counter with a synchronous clear. `clr` has priority over `en`; `MAX` as for `counter`. No terminal count output: the last value is found with EQ. `counter` is unchanged, so that drawn counters keep their pins. Unit-tested on Icarus in the same five configurations as `counter`, with random `clr`.
 - **Sample `uart_tx`: a whole design specification in one file.** Specification, block diagram with links to the pages, the circuit of a UART transmitter in five modules (parts, buses, an expression and a function box, a state machine with a frame and a default box, a synchroniser), three timing charts and a page on what is checked. Each circuit page has its own scenario with expected values.
 - A sample can bring a scenario for each page: `examples/scenarios/<name>/<page id>.json`.
 - Cells of a table in a label are told to the AI with a space between them.

@@ -110,6 +110,6 @@ class ClockedPartsAreRegistered(unittest.TestCase):
     self.assertEqual(r.returncode,0,name+': '+r.stderr)
     out=subprocess.run(['vvp','-n',f'{t}/a'],capture_output=True,text=True,timeout=30).stdout
    self.assertIn('BAD 0',out,name);tested.append(name)
-  self.assertGreaterEqual(set(tested),{'dff','dffe','sdff','counter'})
+  self.assertGreaterEqual(set(tested),{'dff','dffe','sdff','counter','counter_clr'})
 
 if __name__=='__main__':unittest.main()

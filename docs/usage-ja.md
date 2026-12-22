@@ -557,5 +557,6 @@ LogicQuill がこのファイルを自動で作ることはありません。`--
 | DFFE | `dffe` | clk, rst_n, d, en → q | WIDTH=1, INIT=0 | `en=1` のときだけ取り込む |
 | SDFF | `sdff` | clk, rst_n, d → q | WIDTH=1, INIT=0 | 同期リセット（クロックの立ち上がりでリセット） |
 | Counter / 10 進カウンタ | `counter` | clk, rst_n, en → q | WIDTH=3, MAX=0 | `en=1` で +1。MAX の次は 0（`MAX=0` は全範囲）。10 進カウンタは WIDTH=4, MAX=9 |
+| Counter（クリア付き） | `counter_clr` | clk, rst_n, clr, en → q | WIDTH=3, MAX=0 | Counter に同期クリアを足したもの。`clr=1` で次のクロックに 0（`en` より優先）。終わりの判定は EQ で作る（`VALUE` を `MAX` と同じに） |
 
 リセット `rst_n` はすべて負論理（0 でリセット）です。
