@@ -4,7 +4,7 @@ from core.ir import ROOT,library
 from adapters import drawio
 from simulation.run import timescale_ps
 
-def demo():return json.loads((ROOT/'examples/demo.json').read_text())
+def demo():return json.loads((ROOT/'examples/demo.json').read_text(encoding='utf-8'))
 def tags(x):return sorted((o.find('mxCell').get('parent'),o.get('rtl_for_pin')) for o in drawio.root(x) if o.get('rtl_kind')=='domain_tag')
 
 def paste(x,cells,dy=300):

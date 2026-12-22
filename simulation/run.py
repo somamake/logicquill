@@ -29,7 +29,7 @@ def run(d,scenario):
  bad=verilog.part_errors(d)
  if bad: raise ValueError('\n'.join(bad))
  with tempfile.TemporaryDirectory() as tmp:
-  p=Path(tmp);(p/'top.sv').write_text(generate(d));(p/'tb.sv').write_text(tb); lib=library();files=[lib[m].get('source') or str(part_dir(m)/(m+'.sv')) for m in components_used(d)]
+  p=Path(tmp);(p/'top.sv').write_text(generate(d),encoding='utf-8');(p/'tb.sv').write_text(tb,encoding='utf-8'); lib=library();files=[lib[m].get('source') or str(part_dir(m)/(m+'.sv')) for m in components_used(d)]
   own=[Path(lib[m]['dir']) for m in components_used(d) if lib[m].get('project')];options=verilog.search(own[0].parent) if own else []
   for q in (q for f in own for q in f.iterdir()):  # data files of the parts ($readmemh("table.hex"))
    if q.suffix not in ('.sv','.v') and q.name not in ('component.json','symbol.xml') and not (p/q.name).exists():(p/q.name).symlink_to(q)
@@ -37,7 +37,7 @@ def run(d,scenario):
    try:result=subprocess.run(cmd,cwd=p,capture_output=True,text=True,errors='replace',timeout=15)
    except subprocess.TimeoutExpired:raise ValueError('シミュレーションが 15 秒で終わらなかったので止めました。部品の中に、時間の進まない繰り返しがないか確かめてください')
    if result.returncode: raise ValueError(result.stderr or result.stdout)
-  vcd=(p/'wave.vcd').read_text();signals=parse(vcd);shown=waves(d,signals);ts=timescale_ps(vcd)
+  vcd=(p/'wave.vcd').read_text(encoding='utf-8',errors='replace');signals=parse(vcd);shown=waves(d,signals);ts=timescale_ps(vcd)
   return {'vcd':vcd,'tb':tb,'signals':signals,'waves':shown,'timescale_ps':ts,'end':cycles*period,'period':period,'expect':None if wanted is None else expect.judge(wanted,shown,period,ts)}
 def parse(vcd):
  """One entry per declared variable: name (dotted scope path), events [[time, value]], type, width."""

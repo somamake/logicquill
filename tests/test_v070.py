@@ -6,8 +6,8 @@ from core.ir import ROOT,validate,resolve
 from core import clocks
 from adapters import drawio,rtl,symbols
 
-def demo():return json.loads((ROOT/'examples/demo.json').read_text())
-def ripple():return json.loads((ROOT/'examples/ripple.json').read_text())
+def demo():return json.loads((ROOT/'examples/demo.json').read_text(encoding='utf-8'))
+def ripple():return json.loads((ROOT/'examples/ripple.json').read_text(encoding='utf-8'))
 def obj(x,id):return drawio.root(x).find(f"*[@id='{id}']")
 def style(x,id):return obj(x,id).find('mxCell').get('style')
 def dyn(x,inst,pin='clk'):return next(o for o in drawio.root(x) if o.get('rtl_kind')=='decor' and o.get('rtl_decor')=='dyn' and o.find('mxCell').get('parent')==inst and o.get('rtl_for_pin')==pin)

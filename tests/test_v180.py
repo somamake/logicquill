@@ -16,12 +16,12 @@ class Name(unittest.TestCase):
   self.assertTrue((ROOT/'README.md').read_text(encoding='utf-8').startswith('# LogicQuill'))
  def test_command(self):
   self.assertFalse((ROOT/'logicink.py').exists())
-  r=subprocess.run([sys.executable,str(ROOT/'logicquill.py'),'--help'],capture_output=True,text=True,timeout=30)
+  r=subprocess.run([sys.executable,str(ROOT/'logicquill.py'),'--help'],capture_output=True,text=True,encoding='utf-8',timeout=30)
   self.assertEqual(r.returncode,0,r.stderr)
  def test_port_variable(self):
   # a port nothing listens on: the command must take it from LOGICQUILL_PORT and say it cannot reach it
   with socket.socket() as k:k.bind(('127.0.0.1',0));port=k.getsockname()[1]
-  r=subprocess.run([sys.executable,str(ROOT/'logicquill.py'),'status'],capture_output=True,text=True,timeout=30,env={**os.environ,'LOGICQUILL_PORT':str(port)})
+  r=subprocess.run([sys.executable,str(ROOT/'logicquill.py'),'status'],capture_output=True,text=True,encoding='utf-8',timeout=30,env={**os.environ,'LOGICQUILL_PORT':str(port)})
   self.assertEqual(r.returncode,1);self.assertIn(f'does not answer on port {port}',r.stderr)
 
 if __name__=='__main__':unittest.main()

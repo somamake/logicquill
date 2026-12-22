@@ -25,7 +25,7 @@ def icarus_hint(how):
 
 def installed(dest):
  m=dest/MARK
- return m.read_text().strip() if (dest/'index.html').is_file() and m.is_file() else None
+ return m.read_text(encoding='utf-8').strip() if (dest/'index.html').is_file() and m.is_file() else None
 
 def fetch(url,to):
  say(f'Downloading draw.io {VERSION} (about 55 MB) from {url}')
@@ -50,7 +50,7 @@ def unpack(war,dest,version):
  try:
   with zipfile.ZipFile(war) as z:z.extractall(new)  # extractall drops absolute paths and '..'
   if not (new/'index.html').is_file():raise SystemExit(f'{war} is not the draw.io web app: it has no index.html')
-  (new/MARK).write_text(version+'\n')
+  (new/MARK).write_text(version+'\n',encoding='utf-8')
   if dest.exists():
    old=dest.with_name(dest.name+'.old');shutil.rmtree(old,ignore_errors=True);dest.rename(old);new.rename(dest);shutil.rmtree(old,ignore_errors=True)
   else:new.rename(dest)

@@ -4,7 +4,7 @@ from unittest.mock import patch
 from adapters import drawio,symbols
 from core.ir import ROOT
 class Update(unittest.TestCase):
- def setUp(self):self.d=json.loads((ROOT/'examples/demo.json').read_text());self.x=drawio.export(self.d)
+ def setUp(self):self.d=json.loads((ROOT/'examples/demo.json').read_text(encoding='utf-8'));self.x=drawio.export(self.d)
  def test_pages(self):
   f=E.fromstring(self.x);p=E.SubElement(f,'diagram',name='Memo');p.text='untouched';x=E.tostring(f);self.assertEqual(drawio.load(x)['nets'],self.d['nets']);out=drawio.insert(x,0,'dff');self.assertEqual(E.fromstring(out).find("diagram[@name='Memo']").text,'untouched');self.assertEqual(len(drawio.load(out)['instances']),len(self.d['instances'])+1)
  def test_properties(self):

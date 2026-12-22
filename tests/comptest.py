@@ -17,7 +17,7 @@ def _bench(module,params,body):
         f'{module} #('+', '.join(f'.{k}({literal(v)})' for k,v in params.items())+') dut ('+', '.join(f'.{n}({n})' for n in ins+outs)+');',
         'initial begin',*body(ins,outs,w),'$finish;','end','endmodule']
  with tempfile.TemporaryDirectory() as tmp:
-  (Path(tmp)/'tb.sv').write_text('\n'.join(lines))
+  (Path(tmp)/'tb.sv').write_text('\n'.join(lines),encoding='utf-8')
   subprocess.run(['iverilog','-g2012','-o',tmp+'/sim',tmp+'/tb.sv',str(ROOT/'components'/module/(module+'.sv'))],check=True,capture_output=True,text=True)
   out=subprocess.run(['vvp',tmp+'/sim'],capture_output=True,text=True,check=True).stdout
  rows=[l.split() for l in out.splitlines() if l.startswith('@ ')]

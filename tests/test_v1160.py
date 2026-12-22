@@ -5,7 +5,7 @@ import assist
 from adapters import drawio as D,edit,sketch,timing
 from core import timing as core
 ROOT=Path(__file__).resolve().parents[1]
-SAMPLE=(ROOT/'docs'/'timing-chart-sample.drawio').read_text()
+SAMPLE=(ROOT/'docs'/'timing-chart-sample.drawio').read_text(encoding='utf-8')
 W={'H':'wave_high','L':'wave_low','?':'wave_any'}
 
 def page(rows,box='timing\ngrid = 1 cycle',x0=160,more=()):
@@ -141,6 +141,6 @@ class Files(unittest.TestCase):
  def test_visible_in_plain_drawio(self):
   # every part differs by its shape, not only by the mark: lines on top or at the bottom, a hexagon, a gray box
   v=D.WAVE_STYLES;self.assertIn('top=1;bottom=0',v['wave_high']);self.assertIn('top=0;bottom=1',v['wave_low']);self.assertIn('hexagon',v['wave_value']);self.assertIn('#d9d9d9',v['wave_any'])
- def test_core_knows_no_drawio(self):self.assertNotIn('import',(ROOT/'core'/'timing.py').read_text().split('"""',2)[2])
+ def test_core_knows_no_drawio(self):self.assertNotIn('import',(ROOT/'core'/'timing.py').read_text(encoding='utf-8').split('"""',2)[2])
  def test_position(self):self.assertEqual([core.position(v) for v in (2.04,1.96,2.5,2.26,-0.02)],[2,2,2.5,2.25,0])
 if __name__=='__main__':unittest.main()

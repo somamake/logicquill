@@ -1,6 +1,6 @@
 from http.server import SimpleHTTPRequestHandler,ThreadingHTTPServer
 from pathlib import Path
-import argparse,json,os,shutil,subprocess,threading,urllib.parse,webbrowser
+import argparse,json,os,shutil,subprocess,sys,threading,urllib.parse,webbrowser
 import assist
 from core import ir
 from core.ir import ROOT,library,validate
@@ -16,7 +16,7 @@ def examples():
  """Samples in examples/: a design (.json, laid out by export) or a drawing (.drawio, kept as drawn, e.g.
  with waypoints on feedback wires). examples/scenarios/<name>.json is the matching simulation scenario."""
  return {p.stem:p for p in sorted((ROOT/'examples').glob('*.drawio'))+sorted((ROOT/'examples').glob('*.json'))}
-def example_design(f):return json.loads(f.read_text()) if f.suffix=='.json' else drawio.load(f.read_text())
+def example_design(f):return json.loads(f.read_text(encoding='utf-8')) if f.suffix=='.json' else drawio.load(f.read_text(encoding='utf-8'))
 def generate(d):
  text=rtl.generate(d);bad=verilog.part_errors(d)
  if bad:raise ValueError('\n'.join(bad))
@@ -40,7 +40,7 @@ def open_drawing(roots,path):
  r=files.load(roots,path,files.DRAWING);at=Path(r['path']).parent;out={};ps=drawio.pages(r['text'])
  def one(p):
   try:return files.load(roots,p,files.SCENARIO)
-  except (ValueError,OSError) as e:return {'path':os.path.normpath(p),'error':str(e)}
+  except (ValueError,OSError) as e:return {'path':files.shown(os.path.normpath(p)),'error':str(e)}
  for p in ps:
   if p['scenario'] and p['id']:out[p['id']]=one(at/p['scenario'])
  old=Path(r['path']).with_suffix('.scenario.json')
@@ -88,7 +88,7 @@ class Handler(SimpleHTTPRequestHandler):
    else:
     sc=ROOT/'examples'/'scenarios'/(name+'.json')
     # scenarios: of the other pages, <name>/<page id>.json
-    self.send_json({'scenarios':{q.stem:json.loads(q.read_text()) for q in sorted((ROOT/'examples'/'scenarios'/name).glob('*.json'))},'text':drawio.list_all_params(drawio.export(example_design(f)) if f.suffix=='.json' else f.read_text()),'scenario':json.loads(sc.read_text()) if sc.is_file() else None})
+    self.send_json({'scenarios':{q.stem:json.loads(q.read_text(encoding='utf-8')) for q in sorted((ROOT/'examples'/'scenarios'/name).glob('*.json'))},'text':drawio.list_all_params(drawio.export(example_design(f)) if f.suffix=='.json' else f.read_text(encoding='utf-8')),'scenario':json.loads(sc.read_text(encoding='utf-8')) if sc.is_file() else None})
   else:super().do_GET()
  def do_POST(self):
   if not self.allowed():return
@@ -141,4 +141,6 @@ def main(argv=None):
  if o.open:threading.Thread(target=open_browser,args=(url,),daemon=True).start()
  try:server.serve_forever()
  except KeyboardInterrupt:print('LogicQuill stopped',flush=True)
-if __name__=='__main__':main()
+if __name__=='__main__':
+ for f in (sys.stdout,sys.stderr):f.reconfigure(encoding='utf-8')  # Windows: not the code page
+ main()

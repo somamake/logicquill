@@ -1,6 +1,6 @@
 """Wires that do not join two pins or ports are ideas, not circuit (docs/sketch-wire-decisions.md): they stay in the drawing,
 Check names them, and Check, RTL, simulation, 図面を整える and proposals work on the rest."""
-import json,unittest,xml.etree.ElementTree as E
+import json,shutil,unittest,xml.etree.ElementTree as E
 import assist
 from adapters import drawio as D,edit,rtl
 from test_v150 import EMPTY
@@ -42,6 +42,7 @@ class SketchWire(unittest.TestCase):
   dat=[1,0,1,1,0,0,1,0,1,1,1,0,0,0,1,0,0,1,1,0,1,0,0,0];sc={'cycles':len(dat),'period':10,'patterns':{'en':[1],'dat':dat},'expect':{'out':[None]*9+[0]+dat[1:-9]}}
   done,f=assist.outcome(IDEA,0,lambda p:json.dumps(sc),assist.given({'message':'シフトレジスタ','ops':SHIFT}))
   kept(self,done['text']);self.assertEqual(f['errors'],[]);self.assertEqual([w for w in f['warnings'] if w.startswith('回路')],SAID)
+  if not (shutil.which('iverilog') and shutil.which('vvp')):self.skipTest('Icarus Verilog not installed: the rest of the proposal was checked')
   e=f['simulation']['expect'];self.assertEqual((e['checked'],e['failures']),(15,[]))
  def test_removed_part_takes_its_idea_wire_along(self):
   s=edit.apply(IDEA,[{'op':'remove','name':'u_dffe'}],0)['text'];ids={o.get('id') for o in D.root(s,0)}

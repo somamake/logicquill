@@ -1,0 +1,5 @@
+# Text files stay LF also when checked out on Windows: drawings, scenarios and RTL are compared byte by byte.
+* text=auto eol=lf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.png binary

@@ -2,6 +2,7 @@
 import contextlib,hashlib,io,os,shutil,socket,subprocess,sys,tempfile,threading,time,unittest,urllib.request,zipfile
 from pathlib import Path
 import install,server
+from platforms import POSIX,CAN_LINK
 ROOT=Path(__file__).resolve().parent.parent
 
 def war(path,files=None):
@@ -19,14 +20,14 @@ class Install(unittest.TestCase):
   return out.getvalue()
  def test_download_check_unpack(s):
   out=s.run_()  # file:// goes through the same download code as https://
-  s.assertIn('draw.io 9.9.9 is in',out);s.assertEqual((s.dest/'js/app.min.js').read_text(),'//');s.assertEqual(install.installed(s.dest),'9.9.9')
+  s.assertIn('draw.io 9.9.9 is in',out);s.assertEqual((s.dest/'js/app.min.js').read_text(encoding='utf-8'),'//');s.assertEqual(install.installed(s.dest),'9.9.9')
   s.assertEqual(sorted(p.name for p in s.t.iterdir()),['draw.war','drawio'])  # nothing left over
  def test_second_run_downloads_nothing(s):
   s.run_();s.assertIn('already',s.run_(url='file:///nothing/here'))
  def test_wrong_file_installs_nothing(s):
-  s.run_();(s.dest/'mine').write_text('kept')
+  s.run_();(s.dest/'mine').write_text('kept',encoding='utf-8')
   with s.assertRaises(SystemExit) as e:s.run_('--force',sha='0'*64)
-  s.assertIn('checksum differs',str(e.exception));s.assertEqual((s.dest/'mine').read_text(),'kept')
+  s.assertIn('checksum differs',str(e.exception));s.assertEqual((s.dest/'mine').read_text(encoding='utf-8'),'kept')
  def test_not_drawio(s):
   other=s.t/'other.war';sha=war(other,{'readme.txt':'x'})
   with s.assertRaises(SystemExit) as e:s.run_('--war',str(other),sha=sha)
@@ -60,16 +61,17 @@ class Start(unittest.TestCase):
   finally:shutil.rmtree(t)
  def test_default_drawio_folder(s):
   e={k:v for k,v in os.environ.items() if k!='RTL_DRAWIO_DIR'}
-  r=subprocess.run([sys.executable,'-c','import server,sys;sys.argv=["server.py","--help"];server.main()'],cwd=ROOT,capture_output=True,text=True,env=e)
+  r=subprocess.run([sys.executable,'-c','import server,sys;sys.argv=["server.py","--help"];server.main()'],cwd=ROOT,capture_output=True,text=True,encoding='utf-8',env=e)
   s.assertIn('install.sh',r.stdout)
  def test_port_taken(s):
-  t=Path(tempfile.mkdtemp());(t/'index.html').write_text('x')
+  t=Path(tempfile.mkdtemp());(t/'index.html').write_text('x',encoding='utf-8')
   try:
    with socket.socket() as k:
     k.bind(('127.0.0.1',0));k.listen();p=k.getsockname()[1]
     with s.assertRaises(SystemExit) as e:server.main(['--drawio',str(t),'--port',str(p)])
    s.assertIn('may be running already',str(e.exception))
   finally:shutil.rmtree(t)
+ @unittest.skipUnless(POSIX,'start.sh and install.sh are for Linux and macOS')
  def test_start_sh(s):
   for f in ('start.sh','install.sh'):
    s.assertTrue(os.access(ROOT/f,os.X_OK),f);s.assertEqual(subprocess.run(['sh','-n',str(ROOT/f)]).returncode,0,f)
@@ -79,8 +81,9 @@ class Start(unittest.TestCase):
    r=subprocess.run(['sh',str(t/'start.sh')],capture_output=True,text=True,env={k:v for k,v in os.environ.items() if k!='RTL_DRAWIO_DIR'})
    s.assertEqual(r.returncode,1);s.assertIn('./install.sh',r.stderr)
   finally:shutil.rmtree(t)
+ @unittest.skipUnless(POSIX,'start.sh and install.sh are for Linux and macOS')
  def test_start_sh_serves(s):
-  t=Path(tempfile.mkdtemp());(t/'index.html').write_text('drawio here')
+  t=Path(tempfile.mkdtemp());(t/'index.html').write_text('drawio here',encoding='utf-8')
   with socket.socket() as k:k.bind(('127.0.0.1',0));p=k.getsockname()[1]
   q=subprocess.Popen(['sh',str(ROOT/'start.sh'),'--port',str(p),'--no-open'],stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,env={**os.environ,'RTL_DRAWIO_DIR':str(t)})
   try:
@@ -90,6 +93,7 @@ class Start(unittest.TestCase):
     except OSError:time.sleep(0.1)
    else:s.fail('start.sh did not serve')
   finally:q.terminate();q.wait(10);q.stdout.close();shutil.rmtree(t)
+ @unittest.skipUnless(POSIX,'start.sh and install.sh are for Linux and macOS')
  def test_install_sh_help(s):
   r=subprocess.run(['sh',str(ROOT/'install.sh'),'--help'],capture_output=True,text=True);s.assertEqual(r.returncode,0);s.assertIn('--war',r.stdout)
 

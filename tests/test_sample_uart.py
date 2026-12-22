@@ -6,7 +6,7 @@ ROOT=Path(__file__).resolve().parents[1]
 import assist
 from adapters import drawio as D,sketch,timing
 from simulation.run import run
-TEXT=(ROOT/'examples'/'uart_tx.drawio').read_text();PAGES={p['name']:p for p in D.pages(TEXT)};SC=ROOT/'examples'/'scenarios'
+TEXT=(ROOT/'examples'/'uart_tx.drawio').read_text(encoding='utf-8');PAGES={p['name']:p for p in D.pages(TEXT)};SC=ROOT/'examples'/'scenarios'
 BIT=4
 def spec(n,valid,data,abort):
  """Per cycle, just before the clock edge: state, ready, done, tx. 1 bit = 4 cycles; start 0, 8 bits from the lowest, even parity,
@@ -22,7 +22,7 @@ def spec(n,valid,data,abort):
   elif at(valid,k):b=[at(data,k)>>i&1 for i in range(8)];bits=[0,*b,sum(b)%2,1];left=11*BIT
  return out
 def scenario(name):
- p=PAGES[name];return json.loads((SC/'uart_tx.json' if p['top'] else SC/'uart_tx'/(p['id']+'.json')).read_text())
+ p=PAGES[name];return json.loads((SC/'uart_tx.json' if p['top'] else SC/'uart_tx'/(p['id']+'.json')).read_text(encoding='utf-8'))
 def at(row,p):return next(v[1] for v in reversed(row) if v[0]<=p)
 
 class Document(unittest.TestCase):

@@ -5,8 +5,8 @@ import unittest,json,xml.etree.ElementTree as E
 from core.ir import ROOT,validate
 from adapters import drawio
 
-def demo():return json.loads((ROOT/'examples/demo.json').read_text())
-def ripple():return json.loads((ROOT/'examples/ripple.json').read_text())
+def demo():return json.loads((ROOT/'examples/demo.json').read_text(encoding='utf-8'))
+def ripple():return json.loads((ROOT/'examples/ripple.json').read_text(encoding='utf-8'))
 def obj(x,id):return drawio.root(x).find(f"*[@id='{id}']")
 def edit(x,fn):
  f=E.fromstring(x);fn(f.find('diagram/mxGraphModel/root'));return E.tostring(f,encoding='unicode')

@@ -340,7 +340,7 @@ def register(module, xml):
   if 'ellipse' in st: warnings.append(f'pin {n} is drawn as a circle, which means inversion in ANSI; use a stub (shape=line)')
   if 'points=' not in st: warnings.append(f'pin {n} has no fixed connection point (points=...)')
   if roles.get(n) == 'clock' and n not in dyn and 'shape=triangle' not in st: warnings.append(f'clock pin {n} has no dynamic-input triangle')
- model = E.Element('mxGraphModel'); model.append(copy.deepcopy(r)); custom_path(module).write_text(E.tostring(model, encoding='unicode'))
+ model = E.Element('mxGraphModel'); model.append(copy.deepcopy(r)); custom_path(module).write_text(E.tostring(model, encoding='unicode'),encoding='utf-8')
  return {'module': module, 'saved': True, 'warnings': warnings}
 
 def version(module, mirror=False, meta=None):

@@ -25,9 +25,9 @@ def port(n,d='input',w=1,**k):return {'name':n,'direction':d,'width':w,**k}
 JSON={'label':'ALU','description':'add / subtract','parameters':{'WIDTH':4},'ports':[port('clk',role='clock'),port('rst_n',role='reset',active='low'),port('a',w='WIDTH'),port('b',w='WIDTH'),port('sub'),port('y','output','WIDTH+1')]}
 
 def make(folder,name='my_alu',sv=ALU,meta=JSON,extra=None):
- d=Path(folder)/name;d.mkdir(parents=True,exist_ok=True);(d/(name+'.sv')).write_text(sv)
- if meta is not None:(d/'component.json').write_text(json.dumps(meta))
- for n,t in (extra if extra is not None else {'addsub.sv':ADDSUB} if sv==ALU else {}).items():(d/n).write_text(t)
+ d=Path(folder)/name;d.mkdir(parents=True,exist_ok=True);(d/(name+'.sv')).write_text(sv,encoding='utf-8')
+ if meta is not None:(d/'component.json').write_text(json.dumps(meta),encoding='utf-8')
+ for n,t in (extra if extra is not None else {'addsub.sv':ADDSUB} if sv==ALU else {}).items():(d/n).write_text(t,encoding='utf-8')
  return d
 def design():
  """Two ALUs of different widths; clock and reset implicit."""
@@ -46,13 +46,13 @@ class Describe(Case):
   """Every standard part, copied under another name, is a valid project part that agrees with its RTL; the
   draft written from its .sv has the same ports, widths, roles and parameters as the hand-written file."""
   for n,m in components().items():
-   d=self.dir/('my_'+n);shutil.copytree(ROOT/'components'/n,d);(d/(n+'.sv')).rename(d/f'my_{n}.sv');f=d/f'my_{n}.sv';f.write_text(re.sub(rf'\bmodule\s+{n}\b',f'module my_{n}',f.read_text()))
-   (d/'component.json').write_text(json.dumps({**m,'module':'my_'+n}))
+   d=self.dir/('my_'+n);shutil.copytree(ROOT/'components'/n,d);(d/(n+'.sv')).rename(d/f'my_{n}.sv');f=d/f'my_{n}.sv';f.write_text(re.sub(rf'\bmodule\s+{n}\b',f'module my_{n}',f.read_text(encoding='utf-8')),encoding='utf-8')
+   (d/'component.json').write_text(json.dumps({**m,'module':'my_'+n}),encoding='utf-8')
   good,bad=parts.scan(self.dir);self.assertEqual(bad,{});self.assertEqual(len(good),len(components()))
   if not shutil.which('iverilog'):return
   for n,m in good.items():
    with self.subTest(n):
-    self.assertEqual(verilog.mismatch(m),[]);f=self.dir/n/'component.json';f.unlink();verilog.draft(self.dir/n);q=json.loads(f.read_text())
+    self.assertEqual(verilog.mismatch(m),[]);f=self.dir/n/'component.json';f.unlink();verilog.draft(self.dir/n);q=json.loads(f.read_text(encoding='utf-8'))
     key=lambda x:[(p['name'],p['direction'],p['width'],p.get('role'),p.get('active')) for p in x['ports']]
     self.assertEqual(key(q),key(m));self.assertEqual(q['parameters'],m['parameters'])
  def test_defaults(self):
@@ -64,10 +64,10 @@ class Describe(Case):
   self.assertIn('標準の部品',self.problem('dff'));self.assertIn('予約',self.problem('top'));self.assertIn('識別子',self.problem('a-b'))
  def test_missing_files(self):
   d=make(self.dir,meta=None);self.assertIn('component.json がありません',parts.scan(self.dir)[1]['my_alu'])
-  (d/'component.json').write_text('{');self.assertIn('JSON として不正',parts.scan(self.dir)[1]['my_alu'])
-  (d/'component.json').write_text(json.dumps(JSON));(d/'my_alu.v').write_text(ALU);self.assertIn('両方',parts.scan(self.dir)[1]['my_alu'])
+  (d/'component.json').write_text('{',encoding='utf-8');self.assertIn('JSON として不正',parts.scan(self.dir)[1]['my_alu'])
+  (d/'component.json').write_text(json.dumps(JSON),encoding='utf-8');(d/'my_alu.v').write_text(ALU,encoding='utf-8');self.assertIn('両方',parts.scan(self.dir)[1]['my_alu'])
   (d/'my_alu.v').unlink();(d/'my_alu.sv').unlink();self.assertIn('my_alu.sv がありません',parts.scan(self.dir)[1]['my_alu'])
-  (self.dir/'loose.sv').write_text('');self.assertIn('parts/loose/',parts.scan(self.dir)[1]['loose.sv']);self.assertEqual(parts.scan(self.dir/'none'),({},{}))
+  (self.dir/'loose.sv').write_text('',encoding='utf-8');self.assertIn('parts/loose/',parts.scan(self.dir)[1]['loose.sv']);self.assertEqual(parts.scan(self.dir/'none'),({},{}))
  def test_only_inside_the_project(self):
   make(self.dir)
   with parts.use(self.dir):self.assertIn('my_alu',library());self.assertNotIn('my_alu',components())
@@ -83,7 +83,7 @@ class Design(Case):
   # Without the part the drawing still loads; only the part itself is reported, not each of its wires.
   with parts.use(self.dir/'elsewhere'):
    self.assertEqual(drawio.load(s),d);e=drawio.check(s,0)['errors'];self.assertEqual(len(e),2);self.assertTrue(all('parts/my_alu/' in x for x in e),e);drawio.tidy(s,0)
-  (self.dir/'my_alu'/'component.json').write_text('{')
+  (self.dir/'my_alu'/'component.json').write_text('{',encoding='utf-8')
   with parts.use(self.dir):self.assertIn('JSON として不正',validate(d)[0][0])
  def test_changed_ports_are_updated_in_the_drawing(self):
   d=design();make(self.dir)
@@ -127,8 +127,8 @@ class Icarus(Case):
    with self.assertRaisesRegex(ValueError,'幅が違います'):run(d,{'cycles':2})
  def test_changes_are_noticed(self):
   d=make(self.dir);m=parts.scan(self.dir)[0]['my_alu'];self.assertEqual(verilog.mismatch(m),[])
-  (d/'my_alu.sv').write_text(ALU.replace('input  wire sub,','input wire sub; oops'));e=verilog.mismatch(m);self.assertIn('my_alu.sv:5: syntax error',e[0]);self.assertNotIn(str(self.dir),e[0])
-  (d/'my_alu.sv').write_text(ALU);self.assertEqual(verilog.mismatch(m),[]);(d/'addsub.sv').unlink();self.assertIn('addsub',verilog.mismatch(m)[0])
+  (d/'my_alu.sv').write_text(ALU.replace('input  wire sub,','input wire sub; oops'),encoding='utf-8');e=verilog.mismatch(m);self.assertIn('my_alu.sv:5: syntax error',e[0]);self.assertNotIn(str(self.dir),e[0])
+  (d/'my_alu.sv').write_text(ALU,encoding='utf-8');self.assertEqual(verilog.mismatch(m),[]);(d/'addsub.sv').unlink();self.assertIn('addsub',verilog.mismatch(m)[0])
  def test_uses_other_parts_components_and_data_files(self):
   make(self.dir,'rom','module rom(input clk,input [1:0] a,output [3:0] q);\nreg [3:0] m[0:3]; initial $readmemh("rom.hex",m);\n`include "w.svh"\nwire [3:0] t; inv2 i(.a(m[a]),.y(t)); dff #(.WIDTH(4)) f(.clk(clk),.rst_n(1\'b1),.d(t),.q(q));\nendmodule',{'ports':[port('clk',role='clock'),port('a',w=2),port('q','output',4)]},{'rom.hex':'1 2 4 8','w.svh':'wire unused;'})
   make(self.dir,'inv2','module inv2(input [3:0] a,output [3:0] y); assign y=~a; endmodule',{'ports':[port('a',w=4),port('y','output',4)]})
@@ -136,7 +136,7 @@ class Icarus(Case):
   with parts.use(self.dir):r=run(d,{'cycles':4,'patterns':{'a':[0,1,2,3]}})
   q=next(w for w in r['waves'] if w['name']=='q')['events'];self.assertEqual([int(v,2) for _,v in q if 'x' not in v],[14,13,11,7])
  def test_draft(self):
-  make(self.dir,'t','module t #(parameter W=4,parameter A=2,parameter real R=1.5,parameter D=8)(input i_clk,clk_en,nrst,input [W+A-1:0] s,input [$clog2(D)-1:0] k,input [W-1:0] a,output [W:0] y); endmodule',None);r=verilog.draft(self.dir/'t');m=json.loads(Path(r['path']).read_text());p={x['name']:x for x in m['ports']}
+  make(self.dir,'t','module t #(parameter W=4,parameter A=2,parameter real R=1.5,parameter D=8)(input i_clk,clk_en,nrst,input [W+A-1:0] s,input [$clog2(D)-1:0] k,input [W-1:0] a,output [W:0] y); endmodule',None);r=verilog.draft(self.dir/'t');m=json.loads(Path(r['path']).read_text(encoding='utf-8'));p={x['name']:x for x in m['ports']}
   self.assertEqual(m['parameters'],{'W':4,'A':2,'D':8});self.assertEqual([p[n]['width'] for n in ('s','k','a','y')],['W+A',3,'W','W+1'])
   self.assertEqual((p['i_clk']['role'],p['clk_en']['role'],p['nrst']['role'],p['nrst']['active']),('clock','data','reset','low'));self.assertTrue(any('R は整数ではない' in n for n in r['notes']) and any('ポート k' in n for n in r['notes']),r['notes'])
   with self.assertRaisesRegex(ValueError,'既にあります'):verilog.draft(self.dir/'t')
@@ -161,7 +161,7 @@ class Api(unittest.TestCase):
    try:
     with urllib.request.urlopen(f'http://127.0.0.1:{s.server_address[1]}/api/{path}',json.dumps(body).encode()) as r:return json.loads(r.read())
    except urllib.error.HTTPError as e:return json.loads(e.read())
-  make(top/'cpu'/'parts');x=drawio.export(json.loads((ROOT/'examples/demo.json').read_text()))
+  make(top/'cpu'/'parts');x=drawio.export(json.loads((ROOT/'examples/demo.json').read_text(encoding='utf-8')))
   at=lambda n:str(top/(n+'.drawio'))
   for n in ('cpu/main','cpu/test','other/main','flat'):self.assertIn('revision',call('save-drawing',{'path':at(n),'text':x}))
   names=lambda n:[p['name'] for p in call('parts',{'file':at(n)})['parts']]

@@ -128,7 +128,7 @@ class Arrows(unittest.TestCase):
 
 class Proposal(unittest.TestCase):
  def test_example_of_the_guide(self):
-  found=[json.loads(x) for x in re.findall(r'```json\n(.*?)```',(ROOT/'docs'/'ai-guide.md').read_text(),re.S)];p,=[b for b in found if any('grid' in q for q in b.get('new_pages',[]))]
+  found=[json.loads(x) for x in re.findall(r'```json\n(.*?)```',(ROOT/'docs'/'ai-guide.md').read_text(encoding='utf-8'),re.S)];p,=[b for b in found if any('grid' in q for q in b.get('new_pages',[]))]
   done,f=self.run_(page([]),p);self.assertEqual((f['errors'],f['warnings']),([],[]));self.assertEqual(sig(done['text'],2)['busy'],[[0,0],[3,1],[8,0]]);self.assertEqual(sum(v==1 for _,v in sig(done['text'],2)['clk']),20)
  def run_(self,s,p,at=0):return assist.outcome(s,at,lambda k:assist.NO_SCENARIO,assist.given(p))
  def test_new_chart(self):

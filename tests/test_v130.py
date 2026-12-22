@@ -7,7 +7,7 @@ from adapters import drawio as D,edit,routing
 from core.live import Live
 import fuzz_edit
 ROOT=Path(__file__).parents[1]
-EMPTY=next(l.split("'")[1] for l in (ROOT/'frontend'/'app.js').read_text().splitlines() if l.startswith("const EMPTY='"))
+EMPTY=next(l.split("'")[1] for l in (ROOT/'frontend'/'app.js').read_text(encoding='utf-8').splitlines() if l.startswith("const EMPTY='"))
 # A 2-bit counter with a comparator, as an AI would build it on an empty page.
 FIRST=[{'op':'add_port','name':'clk','direction':'input','role':'clock'},{'op':'add_port','name':'rst_n','direction':'input','role':'reset','active':'low'},
  {'op':'add_port','name':'en','direction':'input'},{'op':'add_port','name':'q','direction':'output','width':2},
@@ -64,7 +64,7 @@ class Operations(unittest.TestCase):
 
 class Guide(unittest.TestCase):
  def test_example_and_operations(self):
-  t=(ROOT/'docs'/'ai-guide.md').read_text();p=assist.given(json.loads(t.split('```json')[1].split('```')[0]))
+  t=(ROOT/'docs'/'ai-guide.md').read_text(encoding='utf-8');p=assist.given(json.loads(t.split('```json')[1].split('```')[0]))
   self.assertEqual(p['ops'],FIRST);self.assertEqual(p['scenario'],COUNTS)
   for op,(need,may) in edit.FIELDS.items():
    row=next(l for l in t.splitlines() if l.startswith(f'| `{op}`'))
@@ -97,8 +97,8 @@ class Command(unittest.TestCase):
   with urllib.request.urlopen(urllib.request.Request(f'http://127.0.0.1:{self.port}/api/{path}',json.dumps(b).encode())) as r:return json.loads(r.read())
  def publish(self,text,scenario='{"cycles":6,"patterns":{}}',file=None):self.post('live',session='s',text=text,page=0,scenario=scenario,file=file)
  def cli(self,*args,proposal=None):
-  if proposal is not None:f=Path(self.tmp.name)/'p.json';f.write_text(json.dumps(proposal));args=(args[0],str(f),*args[1:])
-  r=subprocess.run([sys.executable,str(ROOT/'logicquill.py'),'--port',str(self.port),*args],capture_output=True,text=True,timeout=60);return r.returncode,json.loads(r.stdout) if r.stdout.startswith(('{','[')) and args[-1]!='--wait' else r.stdout,r.stderr
+  if proposal is not None:f=Path(self.tmp.name)/'p.json';f.write_text(json.dumps(proposal),encoding='utf-8');args=(args[0],str(f),*args[1:])
+  r=subprocess.run([sys.executable,str(ROOT/'logicquill.py'),'--port',str(self.port),*args],capture_output=True,text=True,encoding='utf-8',timeout=60);return r.returncode,json.loads(r.stdout) if r.stdout.startswith(('{','[')) and args[-1]!='--wait' else r.stdout,r.stderr
  def test_nothing_open(self):self.assertEqual(self.cli('status')[1],{'open':False});c,_,e=self.cli('read');self.assertEqual(c,1);self.assertIn('no drawing is open',e)
  def test_read_and_parts(self):
   self.publish(demo(),'{"cycles":4}');r=self.cli('read')[1];self.assertIn({'name':'en','direction':'input','width':1},r['ports']);self.assertTrue(any('u_ff.clk' in x for x in r['implicit']+[str(r['nets'])]));self.assertNotIn('"x"',json.dumps(r));self.assertEqual(r['scenario'],{'cycles':4})
@@ -119,7 +119,7 @@ class Command(unittest.TestCase):
   self.publish(demo());got=[];t=threading.Thread(target=lambda:got.append(self.cli('propose','--wait',proposal={'message':'','ops':[{'op':'add','name':'n','module':'inv'}]})));t.start()
   pid=next(p['id'] for p in iter(lambda:self.post('live-wait',session='s',known=0)['proposal'],0) if p);self.post('proposal-state',id=pid,state='rejected',comment='不要');t.join(30);self.assertEqual(got[0][0],3);self.assertIn('不要',got[0][1])
  def test_project_parts(self):
-  d=Path(self.tmp.name)/'projects'/'p'/'parts'/'my_inv';d.mkdir(parents=True);(d/'my_inv.sv').write_text('module my_inv(input wire a,output wire y);assign y=~a;endmodule\n');(d/'component.json').write_text('{"ports":[{"name":"a","direction":"input"},{"name":"y","direction":"output"}]}')
+  d=Path(self.tmp.name)/'projects'/'p'/'parts'/'my_inv';d.mkdir(parents=True);(d/'my_inv.sv').write_text('module my_inv(input wire a,output wire y);assign y=~a;endmodule\n',encoding='utf-8');(d/'component.json').write_text('{"ports":[{"name":"a","direction":"input"},{"name":"y","direction":"output"}]}',encoding='utf-8')
   self.publish(demo(),file=str(d.parents[1]/'x.drawio'));self.assertIn('my_inv',[p['module'] for p in self.cli('parts')[1]]);self.assertEqual(self.cli('try',proposal={'ops':[{'op':'add','name':'m','module':'my_inv'}]})[1]['parts'][-1]['module'],'my_inv')
   self.publish(demo());self.assertEqual(self.cli('parts','my_inv')[0],1)
  def test_what_the_ai_is_told(self):

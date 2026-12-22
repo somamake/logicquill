@@ -4,7 +4,7 @@ parts/ next to it (core/parts.py). Independent of the drawing format: both are p
 Only files with these two endings inside the given root folders are read or written, and a .json only if it is a
 scenario: a path can come from a drawing that somebody else made."""
 import hashlib,json,os,re,tempfile
-from pathlib import Path
+from pathlib import Path,PurePath
 DRAWING='.drawio';SCENARIO='.json';PARTS='parts';MAX_LISTED=1<<20
 KEYS={'cycles','period','patterns','expect','clock'}
 
@@ -12,6 +12,9 @@ def check_name(name):
  """One folder or file name that is about to be created."""
  if not name.strip() or len(name.encode())>200:raise ValueError('名前を入力してください（長すぎる名前は使えません）')
  if re.search(r'[\\:*?"<>|\x00-\x1f]',name) or name[0] in '. ' or name[-1] in '. ':raise ValueError('名前に使えない文字があります: \\ : * ? " < > | と、先頭・末尾の . や空白')
+def shown(p):
+ """A path as the browser gets it: separated by / also on Windows (C:/Users/...), which Windows accepts back."""
+ return (p if isinstance(p,PurePath) else Path(p)).as_posix()
 def within(p,roots):return any(p==r or r in p.parents for r in roots)
 def place(roots,path):
  """Absolute path with links resolved; ValueError outside the roots."""
@@ -28,12 +31,12 @@ def file(roots,path,ext):
 def join(roots,folder,name,ext):
  """Path for a name typed in folder: may hold folders, or be a whole path; the ending is added."""
  name=str(name or '').strip()
- if not name or name.endswith('/'):raise ValueError('名前を入力してください')
+ if not name or name.endswith(('/','\\')):raise ValueError('名前を入力してください')
  if not name.endswith(ext):name+=ext
  p=Path(name).expanduser();p=place(roots,p if p.is_absolute() else Path(folder)/p);q=p
  while not q.exists():check_name(q.name);q=q.parent
  if not q.is_dir() and q!=p or p.is_dir():raise ValueError(f'{q} には保存できません')
- return str(p)
+ return shown(p)
 def is_scenario(text):
  try:v=json.loads(text)
  except ValueError:return False
@@ -42,17 +45,17 @@ def listing(roots,folder,ext):
  """{'dir', 'up', 'folders': [{name, path}], 'files': [{name, path, modified}]}; a folder that does not exist yet is
  empty. dir '' lists the root folders, if there are several."""
  roots=list(dict.fromkeys(Path(r).resolve() for r in roots));tops=[r for r in roots if not any(o in r.parents for o in roots)]
- if not folder:return {'dir':'','up':None,'folders':[{'name':str(r),'path':str(r)} for r in tops],'files':[]}
- d=place(roots,folder);out={'dir':str(d),'up':str(d.parent) if within(d.parent,roots) else '' if len(tops)>1 else None,'folders':[],'files':[]}
+ if not folder:return {'dir':'','up':None,'folders':[{'name':shown(r),'path':shown(r)} for r in tops],'files':[]}
+ d=place(roots,folder);out={'dir':shown(d),'up':shown(d.parent) if within(d.parent,roots) else '' if len(tops)>1 else None,'folders':[],'files':[]}
  try:entries=sorted(d.iterdir(),key=lambda p:p.name.lower()) if d.is_dir() else []
  except PermissionError:raise ValueError(f'{d} を開く権限がありません')
  for p in entries:
   try:
    if p.name.startswith('.') or not within(p.resolve(),roots):continue
-   if p.is_dir():out['folders'].append({'name':p.name,'path':str(p)})
+   if p.is_dir():out['folders'].append({'name':p.name,'path':shown(p)})
    elif p.suffix==ext and p.is_file():
     if ext==SCENARIO and (p.stat().st_size>MAX_LISTED or not is_scenario(read(p))):continue
-    out['files'].append({'name':p.name,'path':str(p),'modified':p.stat().st_mtime})
+    out['files'].append({'name':p.name,'path':shown(p),'modified':p.stat().st_mtime})
   except (OSError,ValueError):continue
  return out
 def read(p):
@@ -65,7 +68,7 @@ def load(roots,path,ext):
  p=file(roots,path,ext);text=read(p)
  if text is None:raise ValueError(f'{p} がありません')
  if ext==SCENARIO and not is_scenario(text):raise ValueError(f'{p} はシナリオの JSON ではありません')
- return {'path':str(p),'text':text,'revision':revision(text)}
+ return {'path':shown(p),'text':text,'revision':revision(text)}
 def write(p,text):
  """Replace p in one step: a crash or a full disk leaves the previous contents."""
  p=p.resolve();fd,tmp=tempfile.mkstemp(dir=p.parent,prefix='.'+p.name[:20]+'.',suffix='.tmp')
@@ -90,7 +93,7 @@ def save(roots,path,text,ext,known=None,force=False):
    if other:raise ValueError(f'{p} はシナリオではない JSON なので、上書きしません')
  if old is not None and revision(old)!=known and not force:return {'conflict':True,'new':known is None}
  p.parent.mkdir(parents=True,exist_ok=True);write(p,text)
- return {'path':str(p),'revision':revision(text)}
+ return {'path':shown(p),'revision':revision(text)}
 def parts_dir(roots,path):
  """The parts a drawing may use: parts/ in its own folder."""
  return file(roots,path,DRAWING).parent/PARTS

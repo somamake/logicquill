@@ -1,7 +1,7 @@
 """Reads module interfaces with Icarus Verilog: does a project part's component.json agree with its RTL, and a
 first component.json for a part that has none. Icarus only compiles here (no code of the part runs); the ports and
 parameters are taken from its compiled output (.port_info / .param lines, checked with Icarus 12.0)."""
-import json,re,shutil,subprocess,tempfile,threading
+import json,os,re,shutil,subprocess,tempfile,threading
 from pathlib import Path
 from core import ir,parts,exprs,fsm
 
@@ -36,8 +36,8 @@ def _read(source,folder,params):
   cmd=['iverilog','-g2012',*search(folder),'-s',name,*(f'-P{name}.{k}={v}' for k,v in params.items()),'-o',str(o),str(source)]
   try:r=subprocess.run(cmd,cwd=tmp,capture_output=True,text=True,errors='replace',timeout=15)
   except subprocess.TimeoutExpired:return 'Icarus での読み取りが 15 秒で終わりませんでした'
-  if r.returncode:return (r.stderr or r.stdout).replace(str(source.parent)+'/','').strip()
-  text=o.read_text(errors='replace')
+  if r.returncode:return (r.stderr or r.stdout).replace(str(source.parent)+os.sep,'').replace(source.parent.as_posix()+'/','').strip()
+  text=o.read_text(encoding='utf-8',errors='replace')
  ports,prms,inside={},{},False
  for line in text.splitlines():
   if '.scope ' in line and line.startswith('S_'):
@@ -72,7 +72,7 @@ def compile_errors(text,params=None,top=None):
  with _lock:
   if key in _compiled:return _compiled[key]
  with tempfile.TemporaryDirectory() as tmp:
-  f=Path(tmp)/'box.sv';f.write_text(text);lines=text.splitlines()
+  f=Path(tmp)/'box.sv';f.write_text(text,encoding='utf-8');lines=text.splitlines()
   cmd=['iverilog','-g2012','-t','null',*([f'-s',top] if top else []),*(f'-P{top}.{k}={v}' for k,v in (params or {}).items()),str(f)]
   try:r=subprocess.run(cmd,cwd=tmp,capture_output=True,text=True,errors='replace',timeout=15);out=[]
   except subprocess.TimeoutExpired:out=['Icarus did not finish in 15 s']
@@ -147,7 +147,7 @@ def overlaps(d):
  tb+=['    $finish;','  end','endmodule','']
  out=[]
  with tempfile.TemporaryDirectory() as tmp:
-  (Path(tmp)/'fsm.sv').write_text(text);(Path(tmp)/'tb.sv').write_text('\n'.join(tb))
+  (Path(tmp)/'fsm.sv').write_text(text,encoding='utf-8');(Path(tmp)/'tb.sv').write_text('\n'.join(tb),encoding='utf-8')
   try:
    for cmd in (['iverilog','-g2012','-s','__tb','-o','sim','fsm.sv','tb.sv'],['vvp','-n','sim']):
     r=subprocess.run(cmd,cwd=tmp,capture_output=True,text=True,errors='replace',timeout=30)
@@ -194,7 +194,7 @@ def draft(folder):
  folder=Path(folder);name=folder.name;target=folder/'component.json';src=parts.sources(folder,name)
  if target.exists():raise ValueError('component.json は既にあります')
  if len(src)!=1:raise ValueError(f'{name}.sv を parts/{name}/ に 1 つ置いてください')
- info=interface(src[0]);notes=[];text=src[0].read_text(errors='replace')
+ info=interface(src[0]);notes=[];text=src[0].read_text(encoding='utf-8',errors='replace')
  ps={k:v for k,v in info['parameters'].items() if v is not None};ps={k:ps[k] for k in sorted(ps,key=lambda k:text.find(k))}
  for k,v in info['parameters'].items():
   if v is None:notes.append(f'パラメータ {k} は整数ではないので含めていません（.sv の既定値のまま使われます）')

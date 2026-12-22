@@ -9,7 +9,7 @@ from test_v120 import straight
 def samples():
  out={}
  for f in sorted((ROOT/'examples').glob('*')):
-  if f.suffix in ('.json','.drawio'):s=f.read_text();out[f.stem]=D.export(json.loads(s)) if f.suffix=='.json' else s
+  if f.suffix in ('.json','.drawio'):s=f.read_text(encoding='utf-8');out[f.stem]=D.export(json.loads(s)) if f.suffix=='.json' else s
  return out
 
 def random_ops(rnd,s,count):

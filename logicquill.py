@@ -20,6 +20,10 @@ def guide():
  me=Path(sys.argv[0]);linked=me.name=='logicquill' and me.resolve()==HERE/'logicquill.py'
  call='logicquill' if linked else 'python3 '+shlex.quote(str(HERE/'logicquill.py'))
  return f'(This command: `{call}`. Where the guide writes `python3 logicquill.py`, use that.)\n\n'+(HERE/'docs'/'ai-guide.md').read_text(encoding='utf-8')
+def utf8():
+ """Read and write UTF-8 also where Python's default is another code page (Windows: cp932 when piped to an AI)."""
+ for f in (sys.stdin,sys.stdout,sys.stderr):
+  if hasattr(f,'reconfigure'):f.reconfigure(encoding='utf-8')
 def refuse(text):print(text,file=sys.stderr);return 1
 
 def rows(v,depth=0):
@@ -57,4 +61,4 @@ def main(argv=None):
   r=call(o.port,{'do':'wait','id':pid,'seconds':max(0,min(20,end-time.monotonic()))})
   if r['state'] not in ('waiting','shown') or time.monotonic()>=end:break
  print(rows(r));return 0 if r['state']=='accepted' else 3
-if __name__=='__main__':sys.exit(main())
+if __name__=='__main__':utf8();sys.exit(main())

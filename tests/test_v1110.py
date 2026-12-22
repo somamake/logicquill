@@ -64,10 +64,10 @@ class Paths(unittest.TestCase):
  def test_project_part_comb_field(self):
   t=Path(tempfile.mkdtemp())
   try:
-   (t/'p').mkdir();(t/'p'/'p.sv').write_text('module p(input wire clk, input wire a, output wire y); assign y=a; endmodule\n')
+   (t/'p').mkdir();(t/'p'/'p.sv').write_text('module p(input wire clk, input wire a, output wire y); assign y=a; endmodule\n',encoding='utf-8')
    meta={'ports':[port('clk',role='clock'),port('a'),port('y','output')]}
    for comb,ok in (({'y':['a']},True),({'y':['clk']},False),({'a':['a']},False),({'y':'a'},False)):
-    (t/'p'/'component.json').write_text(json.dumps({**meta,'comb':comb}))
+    (t/'p'/'component.json').write_text(json.dumps({**meta,'comb':comb}),encoding='utf-8')
     if ok:self.assertEqual(parts.describe(t/'p')['comb'],comb)
     else:
      with self.assertRaises(ValueError) as e:parts.describe(t/'p')
@@ -105,7 +105,7 @@ class ClockedPartsAreRegistered(unittest.TestCase):
     tb+=[f'if ({p["name"]}!=={p["name"]}_was) bad=bad+1;' for p in outs]
    tb+=['$display("BAD %0d",bad); $finish;','end','endmodule']
    with tempfile.TemporaryDirectory() as t:
-    (Path(t)/'tb.sv').write_text('\n'.join(tb)+'\n')
+    (Path(t)/'tb.sv').write_text('\n'.join(tb)+'\n',encoding='utf-8')
     r=subprocess.run(['iverilog','-g2012','-o',f'{t}/a',f'{t}/tb.sv',str(ROOT/'components'/name/f'{name}.sv')],capture_output=True,text=True)
     self.assertEqual(r.returncode,0,name+': '+r.stderr)
     out=subprocess.run(['vvp','-n',f'{t}/a'],capture_output=True,text=True,timeout=30).stdout

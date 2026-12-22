@@ -2,7 +2,7 @@ import unittest,json,xml.etree.ElementTree as E,base64,zlib,urllib.parse
 from adapters import drawio
 from core.ir import ROOT,validate,library
 class Embed(unittest.TestCase):
- def setUp(self):self.d=json.loads((ROOT/'examples/demo.json').read_text());self.xml=drawio.export(self.d)
+ def setUp(self):self.d=json.loads((ROOT/'examples/demo.json').read_text(encoding='utf-8'));self.xml=drawio.export(self.d)
  def test_geometry(self):
   f=E.fromstring(self.xml);r=f.find('diagram/mxGraphModel/root');r.find("object[@id='u_cnt']/mxCell/mxGeometry").set('width','70');g=r.find("object[@rtl_kind='net']/mxCell/mxGeometry");E.SubElement(g,'Array',{'as':'points'});self.assertEqual(drawio.load(E.tostring(f))['nets'],self.d['nets'])
  def test_plain_edge(self):

@@ -41,7 +41,7 @@ def hier_adder(sc):
  for k in range(sc['cycles']):yield {'sum':f(k)&15,'cout':f(k)>>4,'q':0 if k==0 else f(k)&15}
 MODELS={'hier_adder':hier_adder,'shift':shift,'edge':edge,'lfsr':lfsr,'accumulator':accumulator,'bits':bits,'demo':demo,'ripple':ripple}
 
-def scenario(n):return json.loads((ROOT/'examples'/'scenarios'/(n+'.json')).read_text())
+def scenario(n):return json.loads((ROOT/'examples'/'scenarios'/(n+'.json')).read_text(encoding='utf-8'))
 
 class Samples(unittest.TestCase):
  def test_every_sample_is_valid_and_roundtrips(self):
@@ -49,13 +49,13 @@ class Samples(unittest.TestCase):
   for n,f in names.items():
    with self.subTest(n):
     d=server.example_design(f);self.assertEqual(validate(d)[0],[])
-    x=f.read_text() if f.suffix=='.drawio' else drawio.export(d)
+    x=f.read_text(encoding='utf-8') if f.suffix=='.drawio' else drawio.export(d)
     self.assertEqual(drawio.load(x),d);self.assertEqual(drawio.load(drawio.export(d)),d)
     self.assertEqual(drawio.check(x,next((p['index'] for p in drawio.pages(x) if p['top']),0))['errors'],[])
     self.assertIsInstance(scenario(n),dict)
  def test_feedback_waypoints_survive_tidy(self):
   for n in ('lfsr','accumulator'):
-   x=(ROOT/'examples'/(n+'.drawio')).read_text();t=drawio.tidy(x,0)['text']
+   x=(ROOT/'examples'/(n+'.drawio')).read_text(encoding='utf-8');t=drawio.tidy(x,0)['text']
    self.assertEqual(drawio.tidy(x,0)['changes'],[],n);self.assertIn('as="points"',t,n);self.assertEqual(drawio.load(t),drawio.load(x))
 
  @unittest.skipUnless(ICARUS,'Icarus Verilog not installed')
@@ -77,7 +77,7 @@ class Samples(unittest.TestCase):
   self.assertIn('lfsr',get('/api/examples'))
   r=get('/api/example-file?name=lfsr');self.assertEqual(r['scenario'],scenario('lfsr'));self.assertIn('as="points"',r['text'])
   r=get('/api/example-file?name=shift');self.assertEqual(drawio.load(r['text']),drawio.load(drawio.list_all_params(drawio.export(get('/api/example?name=shift')))))
-  self.assertEqual(get('/api/example?name=lfsr'),drawio.load((ROOT/'examples'/'lfsr.drawio').read_text()))
+  self.assertEqual(get('/api/example?name=lfsr'),drawio.load((ROOT/'examples'/'lfsr.drawio').read_text(encoding='utf-8')))
   with self.assertRaises(urllib.error.HTTPError):urllib.request.urlopen(base+'/api/example-file?name=../server')
 
 if __name__=='__main__':unittest.main()

@@ -7,7 +7,7 @@ from adapters import drawio,rtl,symbols
 from simulation.run import run
 
 ICARUS=shutil.which('iverilog') and shutil.which('vvp')
-def sample():return json.loads((ROOT/'examples'/'hier_adder.json').read_text())
+def sample():return json.loads((ROOT/'examples'/'hier_adder.json').read_text(encoding='utf-8'))
 def P(name,d,w,x=0,y=0,**k):return {'name':name,'direction':d,'width':w,'x':x,'y':y,**k}
 def I(name,m,x=0,y=0,**ps):return {'name':name,'module':m,'parameters':ps,'x':x,'y':y}
 def N(name,drv,*sinks):return {'name':name,'driver':drv,'sinks':list(sinks)}

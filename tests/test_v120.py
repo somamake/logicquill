@@ -72,7 +72,7 @@ class Routing(unittest.TestCase):
  def test_samples(self):
   for f in sorted((ROOT/'examples').glob('*.json')):
    with self.subTest(f.stem):
-    s=drawio.export(json.loads(f.read_text()));t=drawio.tidy(s,0,straight(s))['text'];self.assertEqual(problems(t),{});self.assertEqual(drawio.load(t,0),drawio.load(s,0));self.assertEqual(drawio.tidy(t,0,straight(t))['changes'],[])
+    s=drawio.export(json.loads(f.read_text(encoding='utf-8')));t=drawio.tidy(s,0,straight(s))['text'];self.assertEqual(problems(t),{});self.assertEqual(drawio.load(t,0),drawio.load(s,0));self.assertEqual(drawio.tidy(t,0,straight(t))['changes'],[])
 
 class Expect(unittest.TestCase):
  D={'ports':[P('y','output',0,0,2)],'nets':[N('mid','a.y','b.a')]}
@@ -89,7 +89,7 @@ class Expect(unittest.TestCase):
 @unittest.skipUnless(shutil.which('iverilog') and shutil.which('vvp'),'Icarus Verilog not installed')
 class Icarus(unittest.TestCase):
  def result(self,name,change=None):
-  sc=json.loads((ROOT/'examples'/'scenarios'/(name+'.json')).read_text());(change or (lambda s:None))(sc);return sc,run(json.loads((ROOT/'examples'/(name+'.json')).read_text()),sc)['expect']
+  sc=json.loads((ROOT/'examples'/'scenarios'/(name+'.json')).read_text(encoding='utf-8'));(change or (lambda s:None))(sc);return sc,run(json.loads((ROOT/'examples'/(name+'.json')).read_text(encoding='utf-8')),sc)['expect']
  def test_samples_meet_independent_models(self):
   sc,r=self.result('demo');want=[int(c>=2 and (c-2)%8==3) for c in range(16)]   # counts from cycle 1; compared with 3; one register
   self.assertEqual(sc['expect']['out'],want);self.assertEqual(r,{'checked':16,'failures':[],'unknown':[]})

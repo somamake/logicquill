@@ -4,7 +4,7 @@ from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1];sys.path.insert(0,str(ROOT))
 from adapters import chartedit,drawio as D,timing as T
 KINDS=set(D.TIMING_KINDS)-{'timing'}
-SAMPLE=(ROOT/'docs'/'timing-chart-sample.drawio').read_text()
+SAMPLE=(ROOT/'docs'/'timing-chart-sample.drawio').read_text(encoding='utf-8')
 
 def rects(s,page):
  r=T.page_root(s,page);c={o.get('id'):o for o in r};return {o.get('id'):D.absolute_rect(c,o.get('id')) for o in r if o.get('rtl_kind') in KINDS}
@@ -21,7 +21,7 @@ class WaveHeight(unittest.TestCase):
   for i,(_,y,_,h) in g.items():self.assertEqual((y%10,(y+h)%10),(0,0),i)
  def test_samples(self):
   for page in (0,1):self.on_grid(SAMPLE,page);self.assertEqual(T.tidy(SAMPLE,page)['count'],0)
-  s=(ROOT/'examples'/'uart_tx.drawio').read_text()
+  s=(ROOT/'examples'/'uart_tx.drawio').read_text(encoding='utf-8')
   charts=[k for k in range(len(E.fromstring(s).findall('diagram'))) if D.is_chart(T.page_root(s,k))];self.assertEqual(len(charts),3)
   for k in charts:self.on_grid(s,k);self.assertEqual(T.tidy(s,k)['count'],0)
  def test_new_chart(self):

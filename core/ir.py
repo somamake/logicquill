@@ -5,7 +5,7 @@ from core import loops,exprs,fsm
 ROOT=Path(__file__).resolve().parents[1]
 def components():
  """The standard parts (components/)."""
- return {p.parent.name:json.loads(p.read_text()) for p in sorted((ROOT/'components').glob('*/component.json'))}
+ return {p.parent.name:json.loads(p.read_text(encoding='utf-8')) for p in sorted((ROOT/'components').glob('*/component.json'))}
 
 # Parts of the project being worked on: ({name: description}, {name: problem}), set per request by
 # core.parts.use; None outside a project.

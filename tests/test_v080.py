@@ -6,8 +6,8 @@ from pathlib import Path
 from core.ir import ROOT,library,validate
 from adapters import drawio,symbols
 
-def demo():return json.loads((ROOT/'examples/demo.json').read_text())
-def ripple():return json.loads((ROOT/'examples/ripple.json').read_text())
+def demo():return json.loads((ROOT/'examples/demo.json').read_text(encoding='utf-8'))
+def ripple():return json.loads((ROOT/'examples/ripple.json').read_text(encoding='utf-8'))
 def objs(x):return list(drawio.root(x))
 def obj(x,id):return drawio.root(x).find(f"*[@id='{id}']")
 def style(x,id):return obj(x,id).find('mxCell').get('style')
@@ -158,7 +158,7 @@ class Components(unittest.TestCase):
         f'{m} #(.WIDTH(4)) u4 (.a(a),'+('' if f is None else '.b(b),')+'.y(y4));','initial begin']
     for v in vecs:tb.append(f'a=4\'d{v[0]};'+('' if f is None else f' b=4\'d{v[1]};')+' #1 $display("%b %b", y1, y4[0]);')
     tb+=['a=4\'b1100; b=4\'b1010; #1 $display("%b", y4);','end','endmodule']
-    (Path(tmp)/'tb.sv').write_text('\n'.join(tb))
+    (Path(tmp)/'tb.sv').write_text('\n'.join(tb),encoding='utf-8')
     subprocess.run(['iverilog','-g2012','-o',tmp+'/sim',tmp+'/tb.sv',str(ROOT/'components'/m/(m+'.sv'))],check=True)
     out=subprocess.run(['vvp',tmp+'/sim'],capture_output=True,text=True,check=True).stdout.split('\n')
     for v,line in zip(vecs,out):

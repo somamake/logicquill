@@ -31,7 +31,7 @@ class Listed(unittest.TestCase):
   lib=library()
   for n,f in server.examples().items():
    with self.subTest(n):
-    s=drawio.export(server.example_design(f)) if f.suffix=='.json' else f.read_text();t=drawio.list_all_params(s)
+    s=drawio.export(server.example_design(f)) if f.suffix=='.json' else f.read_text(encoding='utf-8');t=drawio.list_all_params(s)
     for o in inst(E.fromstring(t)):
      m=lib.get(o.get('rtl_module'))
      if m:self.assertLessEqual(set(m['parameters'])-set(m.get('derived',{})),set(params(o)))
