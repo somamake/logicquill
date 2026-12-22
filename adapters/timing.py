@@ -74,9 +74,15 @@ def lines(r,only=None):
    if D.set_style(D.cell_of(by[i]),{'left':line(k-1),'right':line(k+1)}):changes.append(f'{n["name"]}: 位置 {timing.position(a)} の High の縦線を、変化のある所だけにする')
  return changes
 
+def heights(r):
+ """Parts as high as the palette gave them up to v1.17.0 (24): the lines at the bottom lay between the grid lines."""
+ old=[g for o in r if o.get('rtl_kind') in D.TIMING_KINDS and o.get('rtl_kind')!='timing' and D.cell_of(o) is not None and (g:=D.cell_of(o).find('mxGeometry')) is not None and g.get('height')=='24']
+ for g in old:g.set('height',str(D.WAVE_HEIGHT))
+ return [f'波形の部品 {len(old)} 個の高さを 24 から {D.WAVE_HEIGHT} にして、下の線を方眼に合わせる'] if old else []
+
 def tidy(s,page):
- """図面を整える on a chart: see lines(). Same answer as drawio.tidy."""
- f=E.fromstring(s);r=page_root(s,page);changes=lines(r)
+ """図面を整える on a chart: see lines() and heights(). Same answer as drawio.tidy."""
+ f=E.fromstring(s);r=page_root(s,page);changes=heights(r)+lines(r)
  return {'text':D.replace_page(f,D.page_index(f,page) if f.tag=='mxfile' else page,r) if changes else s,'count':len(changes),'changes':changes,'junctions':True,'unclear':[]}
 
 def check(s,page):

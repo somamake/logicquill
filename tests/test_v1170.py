@@ -45,7 +45,7 @@ class Wave(unittest.TestCase):
  def test_new_row(self):
   note='<mxCell id="note" value="memo" style="text;" vertex="1" parent="1"><mxGeometry x="200" y="225" width="80" height="20" as="geometry"/></mxCell>'
   s=page(ROWS,more=[note]);x=do(s,wave('ack [1:0]',0,10,'2'));self.assertEqual(x['lines'][0],'信号を追加: ack [1:0]');self.assertEqual(list(sig(x['text'])),['req','busy','data','ack [1:0]'])
-  r=D.root(x['text'],1);c={o.get('id'):o for o in r};n=next(o for o in r if o.get('label')=='ack [1:0]');self.assertEqual(D.absolute_rect(c,n.get('id')),(40,250,120,24))  # clear of the note
+  r=D.root(x['text'],1);c={o.get('id'):o for o in r};n=next(o for o in r if o.get('label')=='ack [1:0]');self.assertEqual(D.absolute_rect(c,n.get('id')),(40,250,120,20))  # clear of the note
   for k,v in cells(s).items():self.assertEqual(cells(x['text'])[k],v)
  def test_lines_of_high(self):
   x=do(page([('rst_n',[(0,6,'H')])]),wave('rst_n',1,3,0))['text'];self.assertEqual([(D.style_value(D.cell_of(o),'left'),D.style_value(D.cell_of(o),'right')) for o in D.root(x,1) if o.get('rtl_kind')=='wave_high'],[('0','1'),('1','0')]);self.assertEqual(assist.check(x,1)['warnings'],[])

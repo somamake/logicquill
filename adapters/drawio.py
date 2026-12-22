@@ -33,6 +33,7 @@ WAVE_NAME_STYLE='text;html=0;fontSize=11;fontFamily=Courier New;align=right;vert
 WAVE_STYLES={'wave_high':'shape=partialRectangle;top=1;bottom=0;left=1;right=1;fillColor=none;pointerEvents=1;'+WAVE_TEXT,'wave_low':'shape=partialRectangle;top=0;bottom=1;left=0;right=0;fillColor=none;pointerEvents=1;'+WAVE_TEXT,
  'wave_value':'shape=hexagon;perimeter=hexagonPerimeter2;fixedSize=1;size=4;fillColor=#ffffff;'+WAVE_TEXT,'wave_any':'rounded=0;fillColor=#d9d9d9;'+WAVE_TEXT}
 TIMING_KINDS=('timing','wave_name',*WAVE_STYLES)
+WAVE_HEIGHT=20  # two grid lines, so that the lines of High and Low both lie on the grid (24 up to v1.17.0)
 EXPR='expr'  # rtl_module of an expression box; its IR module name is exprs.name(page module, instance)
 JUNCTION_STYLE='ellipse;connectable=0;movable=0;resizable=0;rotatable=0;editable=0;html=0;'
 AUTO_NET=re.compile(r'net_\d+$')
@@ -981,8 +982,8 @@ def library_entries():
  # State machine (v1.13.0): a state, the initial mark, the default box. Transitions are drawn as lines between states.
  for kind,text,style,w,h,title in (('state','S0',STATE_STYLE,100,60,'状態'),('initial',' ',INITIAL_STYLE,20,20,'初期状態'),('fsm_default','default\nready = 1',DEFAULT_STYLE,160,48,'既定値（default）'),('fsm_frame','frame',FRAME_STYLE,320,160,'枠'),
   # Timing chart (v1.16.0): the box that makes the page a chart, a signal name, what a signal does for one or two grid units.
-  ('timing','timing\ngrid = 1 cycle',TIMING_STYLE,160,40,'タイミングチャート'),('wave_name','signal',WAVE_NAME_STYLE,120,24,'信号名'),('wave_high','',WAVE_STYLES['wave_high'],40,24,'High'),('wave_low','',WAVE_STYLES['wave_low'],40,24,'Low'),
-  ('wave_value','DATA',WAVE_STYLES['wave_value'],80,24,'値'),('wave_any','',WAVE_STYLES['wave_any'],80,24,'未規定')):
+  ('timing','timing\ngrid = 1 cycle',TIMING_STYLE,160,40,'タイミングチャート'),('wave_name','signal',WAVE_NAME_STYLE,120,WAVE_HEIGHT,'信号名'),('wave_high','',WAVE_STYLES['wave_high'],40,WAVE_HEIGHT,'High'),('wave_low','',WAVE_STYLES['wave_low'],40,WAVE_HEIGHT,'Low'),
+  ('wave_value','DATA',WAVE_STYLES['wave_value'],80,WAVE_HEIGHT,'値'),('wave_any','',WAVE_STYLES['wave_any'],80,WAVE_HEIGHT,'未規定')):
   f=E.Element('mxfile');r=new_page(f,'RTL','rtl');o,c=obj(r,kind,text,style,rtl_kind=kind);geometry(c,0,0,w,h)
   entries.append(library_entry(E.tostring(f,encoding='unicode'),title))
  return entries

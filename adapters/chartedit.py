@@ -7,7 +7,7 @@ import copy,html,math,re,unicodedata,xml.etree.ElementTree as E
 from adapters import drawio as D,sketch,timing as T
 from core import timing
 OPS=('set_wave','add_arrow');SIZE=1000  # grid units of a row, parts of a clock
-PITCH,HEIGHT=40,24
+PITCH,HEIGHT=40,D.WAVE_HEIGHT
 ARROW='endArrow=classic;html=0;strokeColor=#000000;fontSize=11;labelBackgroundColor=#ffffff;'
 SPAN='startSize=4;endSize=4;orthogonalLoop=1;'  # orthogonalLoop: a straight line also when both ends are on one part
 
@@ -113,14 +113,14 @@ class Chart:
   if n is None:raise ValueError(f'no signal {name} (signals: {", ".join(x["name"] for x in s.rows()) or "none"})')
   return n
  def add_row(s,name,end):
-  """Below the last row, clear of notes and arrows."""
-  rows=s.rows()
-  if rows:x,_,w,_=s.rect(rows[-1]['cell']);y=rows[-1]['y']+PITCH;like=rows[-1]['cell']
+  """Below the last row and as high as it, clear of notes and arrows."""
+  rows=s.rows();h=HEIGHT
+  if rows:x,_,w,h=s.rect(rows[-1]['cell']);y=rows[-1]['y']+PITCH;like=rows[-1]['cell']
   else:
    x,by,_,bh=s.box();w=s.x0-x;y=by+bh+40+HEIGHT/2;like=next(o.get('id') for o in s.r if o.get('rtl_kind')=='timing')
   taken=s.occupied();y=10*round((y-HEIGHT/2)/10)+HEIGHT/2 if not rows else y
-  while not s.room(x,y-HEIGHT/2,s.x0+end*T.UNIT,y+HEIGHT/2,taken):y+=10
-  s.part('wave_name',words(name),like,x,y-HEIGHT/2,w,HEIGHT,'signal_'+re.sub(r'\W','_',name));return s.row(name)
+  while not s.room(x,y-h/2,s.x0+end*T.UNIT,y+h/2,taken):y+=10
+  s.part('wave_name',words(name),like,x,y-h/2,w,h,'signal_'+re.sub(r'\W','_',name));return s.row(name)
  def set_wave(s,o):
   name,a,b=words(o['name']),o['from'],o['to'];row=s.row(name);new=row is None
   if new:row=s.add_row(name,b)
@@ -129,7 +129,7 @@ class Chart:
   tied=s.tied(old);base=row['cell']
   # a new part stands level with the rest of its row
   if old:_,y,_,h=s.rect(next(iter(old)));base=next(iter(old))
-  else:y,h=row['y']-HEIGHT/2,HEIGHT
+  else:_,y,_,h=s.rect(base)
   for p,q,v,t,i in now:
    if i is None:s.part({0:'wave_low',1:'wave_high',None:'wave_any'}.get(v,'wave_value') if not isinstance(v,str) else 'wave_value',v if isinstance(v,str) else t,base,s.x0+p*T.UNIT,y,(q-p)*T.UNIT,h,'wave_'+re.sub(r'\W','_',name))
    else:

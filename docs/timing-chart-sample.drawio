@@ -11,222 +11,222 @@
         </object>
         <object label="clk" id="cycle_2" rtl_kind="wave_name">
           <mxCell style="text;html=0;fontSize=11;fontFamily=Courier New;align=right;verticalAlign=middle;spacingRight=8;" vertex="1" parent="1">
-            <mxGeometry x="40" y="110" width="120" height="24" as="geometry" />
+            <mxGeometry x="40" y="110" width="120" height="20" as="geometry" />
           </mxCell>
         </object>
         <object label="" id="cycle_3" rtl_kind="wave_low">
           <mxCell style="shape=partialRectangle;top=0;bottom=1;left=0;right=0;fillColor=none;pointerEvents=1;whiteSpace=nowrap;html=0;strokeColor=#000000;fontSize=11;fontFamily=Courier New;" vertex="1" parent="1">
-            <mxGeometry x="160" y="110" width="40" height="24" as="geometry" />
+            <mxGeometry x="160" y="110" width="40" height="20" as="geometry" />
           </mxCell>
         </object>
         <object label="" id="cycle_4" rtl_kind="wave_high">
           <mxCell style="shape=partialRectangle;top=1;bottom=0;left=1;right=1;fillColor=none;pointerEvents=1;whiteSpace=nowrap;html=0;strokeColor=#000000;fontSize=11;fontFamily=Courier New;" vertex="1" parent="1">
-            <mxGeometry x="200" y="110" width="20" height="24" as="geometry" />
+            <mxGeometry x="200" y="110" width="20" height="20" as="geometry" />
           </mxCell>
         </object>
         <object label="" id="cycle_5" rtl_kind="wave_low">
           <mxCell style="shape=partialRectangle;top=0;bottom=1;left=0;right=0;fillColor=none;pointerEvents=1;whiteSpace=nowrap;html=0;strokeColor=#000000;fontSize=11;fontFamily=Courier New;" vertex="1" parent="1">
-            <mxGeometry x="220" y="110" width="20" height="24" as="geometry" />
+            <mxGeometry x="220" y="110" width="20" height="20" as="geometry" />
           </mxCell>
         </object>
         <object label="" id="cycle_6" rtl_kind="wave_high">
           <mxCell style="shape=partialRectangle;top=1;bottom=0;left=1;right=1;fillColor=none;pointerEvents=1;whiteSpace=nowrap;html=0;strokeColor=#000000;fontSize=11;fontFamily=Courier New;" vertex="1" parent="1">
-            <mxGeometry x="240" y="110" width="20" height="24" as="geometry" />
+            <mxGeometry x="240" y="110" width="20" height="20" as="geometry" />
           </mxCell>
         </object>
         <object label="" id="cycle_7" rtl_kind="wave_low">
           <mxCell style="shape=partialRectangle;top=0;bottom=1;left=0;right=0;fillColor=none;pointerEvents=1;whiteSpace=nowrap;html=0;strokeColor=#000000;fontSize=11;fontFamily=Courier New;" vertex="1" parent="1">
-            <mxGeometry x="260" y="110" width="20" height="24" as="geometry" />
+            <mxGeometry x="260" y="110" width="20" height="20" as="geometry" />
           </mxCell>
         </object>
         <object label="" id="cycle_8" rtl_kind="wave_high">
           <mxCell style="shape=partialRectangle;top=1;bottom=0;left=1;right=1;fillColor=none;pointerEvents=1;whiteSpace=nowrap;html=0;strokeColor=#000000;fontSize=11;fontFamily=Courier New;" vertex="1" parent="1">
-            <mxGeometry x="280" y="110" width="20" height="24" as="geometry" />
+            <mxGeometry x="280" y="110" width="20" height="20" as="geometry" />
           </mxCell>
         </object>
         <object label="" id="cycle_9" rtl_kind="wave_low">
           <mxCell style="shape=partialRectangle;top=0;bottom=1;left=0;right=0;fillColor=none;pointerEvents=1;whiteSpace=nowrap;html=0;strokeColor=#000000;fontSize=11;fontFamily=Courier New;" vertex="1" parent="1">
-            <mxGeometry x="300" y="110" width="20" height="24" as="geometry" />
+            <mxGeometry x="300" y="110" width="20" height="20" as="geometry" />
           </mxCell>
         </object>
         <object label="" id="cycle_10" rtl_kind="wave_high">
           <mxCell style="shape=partialRectangle;top=1;bottom=0;left=1;right=1;fillColor=none;pointerEvents=1;whiteSpace=nowrap;html=0;strokeColor=#000000;fontSize=11;fontFamily=Courier New;" vertex="1" parent="1">
-            <mxGeometry x="320" y="110" width="20" height="24" as="geometry" />
+            <mxGeometry x="320" y="110" width="20" height="20" as="geometry" />
           </mxCell>
         </object>
         <object label="" id="cycle_11" rtl_kind="wave_low">
           <mxCell style="shape=partialRectangle;top=0;bottom=1;left=0;right=0;fillColor=none;pointerEvents=1;whiteSpace=nowrap;html=0;strokeColor=#000000;fontSize=11;fontFamily=Courier New;" vertex="1" parent="1">
-            <mxGeometry x="340" y="110" width="20" height="24" as="geometry" />
+            <mxGeometry x="340" y="110" width="20" height="20" as="geometry" />
           </mxCell>
         </object>
         <object label="" id="cycle_12" rtl_kind="wave_high">
           <mxCell style="shape=partialRectangle;top=1;bottom=0;left=1;right=1;fillColor=none;pointerEvents=1;whiteSpace=nowrap;html=0;strokeColor=#000000;fontSize=11;fontFamily=Courier New;" vertex="1" parent="1">
-            <mxGeometry x="360" y="110" width="20" height="24" as="geometry" />
+            <mxGeometry x="360" y="110" width="20" height="20" as="geometry" />
           </mxCell>
         </object>
         <object label="" id="cycle_13" rtl_kind="wave_low">
           <mxCell style="shape=partialRectangle;top=0;bottom=1;left=0;right=0;fillColor=none;pointerEvents=1;whiteSpace=nowrap;html=0;strokeColor=#000000;fontSize=11;fontFamily=Courier New;" vertex="1" parent="1">
-            <mxGeometry x="380" y="110" width="20" height="24" as="geometry" />
+            <mxGeometry x="380" y="110" width="20" height="20" as="geometry" />
           </mxCell>
         </object>
         <object label="" id="cycle_14" rtl_kind="wave_high">
           <mxCell style="shape=partialRectangle;top=1;bottom=0;left=1;right=1;fillColor=none;pointerEvents=1;whiteSpace=nowrap;html=0;strokeColor=#000000;fontSize=11;fontFamily=Courier New;" vertex="1" parent="1">
-            <mxGeometry x="400" y="110" width="20" height="24" as="geometry" />
+            <mxGeometry x="400" y="110" width="20" height="20" as="geometry" />
           </mxCell>
         </object>
         <object label="" id="cycle_15" rtl_kind="wave_low">
           <mxCell style="shape=partialRectangle;top=0;bottom=1;left=0;right=0;fillColor=none;pointerEvents=1;whiteSpace=nowrap;html=0;strokeColor=#000000;fontSize=11;fontFamily=Courier New;" vertex="1" parent="1">
-            <mxGeometry x="420" y="110" width="20" height="24" as="geometry" />
+            <mxGeometry x="420" y="110" width="20" height="20" as="geometry" />
           </mxCell>
         </object>
         <object label="" id="cycle_16" rtl_kind="wave_high">
           <mxCell style="shape=partialRectangle;top=1;bottom=0;left=1;right=1;fillColor=none;pointerEvents=1;whiteSpace=nowrap;html=0;strokeColor=#000000;fontSize=11;fontFamily=Courier New;" vertex="1" parent="1">
-            <mxGeometry x="440" y="110" width="20" height="24" as="geometry" />
+            <mxGeometry x="440" y="110" width="20" height="20" as="geometry" />
           </mxCell>
         </object>
         <object label="" id="cycle_17" rtl_kind="wave_low">
           <mxCell style="shape=partialRectangle;top=0;bottom=1;left=0;right=0;fillColor=none;pointerEvents=1;whiteSpace=nowrap;html=0;strokeColor=#000000;fontSize=11;fontFamily=Courier New;" vertex="1" parent="1">
-            <mxGeometry x="460" y="110" width="20" height="24" as="geometry" />
+            <mxGeometry x="460" y="110" width="20" height="20" as="geometry" />
           </mxCell>
         </object>
         <object label="" id="cycle_18" rtl_kind="wave_high">
           <mxCell style="shape=partialRectangle;top=1;bottom=0;left=1;right=1;fillColor=none;pointerEvents=1;whiteSpace=nowrap;html=0;strokeColor=#000000;fontSize=11;fontFamily=Courier New;" vertex="1" parent="1">
-            <mxGeometry x="480" y="110" width="20" height="24" as="geometry" />
+            <mxGeometry x="480" y="110" width="20" height="20" as="geometry" />
           </mxCell>
         </object>
         <object label="" id="cycle_19" rtl_kind="wave_low">
           <mxCell style="shape=partialRectangle;top=0;bottom=1;left=0;right=0;fillColor=none;pointerEvents=1;whiteSpace=nowrap;html=0;strokeColor=#000000;fontSize=11;fontFamily=Courier New;" vertex="1" parent="1">
-            <mxGeometry x="500" y="110" width="20" height="24" as="geometry" />
+            <mxGeometry x="500" y="110" width="20" height="20" as="geometry" />
           </mxCell>
         </object>
         <object label="" id="cycle_20" rtl_kind="wave_high">
           <mxCell style="shape=partialRectangle;top=1;bottom=0;left=1;right=1;fillColor=none;pointerEvents=1;whiteSpace=nowrap;html=0;strokeColor=#000000;fontSize=11;fontFamily=Courier New;" vertex="1" parent="1">
-            <mxGeometry x="520" y="110" width="20" height="24" as="geometry" />
+            <mxGeometry x="520" y="110" width="20" height="20" as="geometry" />
           </mxCell>
         </object>
         <object label="" id="cycle_21" rtl_kind="wave_low">
           <mxCell style="shape=partialRectangle;top=0;bottom=1;left=0;right=0;fillColor=none;pointerEvents=1;whiteSpace=nowrap;html=0;strokeColor=#000000;fontSize=11;fontFamily=Courier New;" vertex="1" parent="1">
-            <mxGeometry x="540" y="110" width="20" height="24" as="geometry" />
+            <mxGeometry x="540" y="110" width="20" height="20" as="geometry" />
           </mxCell>
         </object>
         <object label="req" id="cycle_22" rtl_kind="wave_name">
           <mxCell style="text;html=0;fontSize=11;fontFamily=Courier New;align=right;verticalAlign=middle;spacingRight=8;" vertex="1" parent="1">
-            <mxGeometry x="40" y="150" width="120" height="24" as="geometry" />
+            <mxGeometry x="40" y="150" width="120" height="20" as="geometry" />
           </mxCell>
         </object>
         <object label="" id="cycle_23" rtl_kind="wave_low">
           <mxCell style="shape=partialRectangle;top=0;bottom=1;left=0;right=0;fillColor=none;pointerEvents=1;whiteSpace=nowrap;html=0;strokeColor=#000000;fontSize=11;fontFamily=Courier New;" vertex="1" parent="1">
-            <mxGeometry x="160" y="150" width="80" height="24" as="geometry" />
+            <mxGeometry x="160" y="150" width="80" height="20" as="geometry" />
           </mxCell>
         </object>
         <object label="" id="cycle_24" rtl_kind="wave_high">
           <mxCell style="shape=partialRectangle;top=1;bottom=0;left=1;right=1;fillColor=none;pointerEvents=1;whiteSpace=nowrap;html=0;strokeColor=#000000;fontSize=11;fontFamily=Courier New;" vertex="1" parent="1">
-            <mxGeometry x="240" y="150" width="40" height="24" as="geometry" />
+            <mxGeometry x="240" y="150" width="40" height="20" as="geometry" />
           </mxCell>
         </object>
         <object label="" id="cycle_25" rtl_kind="wave_low">
           <mxCell style="shape=partialRectangle;top=0;bottom=1;left=0;right=0;fillColor=none;pointerEvents=1;whiteSpace=nowrap;html=0;strokeColor=#000000;fontSize=11;fontFamily=Courier New;" vertex="1" parent="1">
-            <mxGeometry x="280" y="150" width="280" height="24" as="geometry" />
+            <mxGeometry x="280" y="150" width="280" height="20" as="geometry" />
           </mxCell>
         </object>
         <object label="done" id="cycle_26" rtl_kind="wave_name">
           <mxCell style="text;html=0;fontSize=11;fontFamily=Courier New;align=right;verticalAlign=middle;spacingRight=8;" vertex="1" parent="1">
-            <mxGeometry x="40" y="190" width="120" height="24" as="geometry" />
+            <mxGeometry x="40" y="190" width="120" height="20" as="geometry" />
           </mxCell>
         </object>
         <object label="" id="cycle_27" rtl_kind="wave_low">
           <mxCell style="shape=partialRectangle;top=0;bottom=1;left=0;right=0;fillColor=none;pointerEvents=1;whiteSpace=nowrap;html=0;strokeColor=#000000;fontSize=11;fontFamily=Courier New;" vertex="1" parent="1">
-            <mxGeometry x="160" y="190" width="280" height="24" as="geometry" />
+            <mxGeometry x="160" y="190" width="280" height="20" as="geometry" />
           </mxCell>
         </object>
         <object label="" id="cycle_28" rtl_kind="wave_high">
           <mxCell style="shape=partialRectangle;top=1;bottom=0;left=1;right=1;fillColor=none;pointerEvents=1;whiteSpace=nowrap;html=0;strokeColor=#000000;fontSize=11;fontFamily=Courier New;" vertex="1" parent="1">
-            <mxGeometry x="440" y="190" width="40" height="24" as="geometry" />
+            <mxGeometry x="440" y="190" width="40" height="20" as="geometry" />
           </mxCell>
         </object>
         <object label="" id="cycle_29" rtl_kind="wave_low">
           <mxCell style="shape=partialRectangle;top=0;bottom=1;left=0;right=0;fillColor=none;pointerEvents=1;whiteSpace=nowrap;html=0;strokeColor=#000000;fontSize=11;fontFamily=Courier New;" vertex="1" parent="1">
-            <mxGeometry x="480" y="190" width="80" height="24" as="geometry" />
+            <mxGeometry x="480" y="190" width="80" height="20" as="geometry" />
           </mxCell>
         </object>
         <object label="data" id="cycle_30" rtl_kind="wave_name">
           <mxCell style="text;html=0;fontSize=11;fontFamily=Courier New;align=right;verticalAlign=middle;spacingRight=8;" vertex="1" parent="1">
-            <mxGeometry x="40" y="230" width="120" height="24" as="geometry" />
+            <mxGeometry x="40" y="230" width="120" height="20" as="geometry" />
           </mxCell>
         </object>
         <object label="" id="cycle_31" rtl_kind="wave_any">
           <mxCell style="rounded=0;fillColor=#d9d9d9;whiteSpace=nowrap;html=0;strokeColor=#000000;fontSize=11;fontFamily=Courier New;" vertex="1" parent="1">
-            <mxGeometry x="160" y="230" width="120" height="24" as="geometry" />
+            <mxGeometry x="160" y="230" width="120" height="20" as="geometry" />
           </mxCell>
         </object>
         <object label="DATA_A" id="cycle_32" rtl_kind="wave_value">
           <mxCell style="shape=hexagon;perimeter=hexagonPerimeter2;fixedSize=1;size=4;fillColor=#ffffff;whiteSpace=nowrap;html=0;strokeColor=#000000;fontSize=11;fontFamily=Courier New;" vertex="1" parent="1">
-            <mxGeometry x="280" y="230" width="200" height="24" as="geometry" />
+            <mxGeometry x="280" y="230" width="200" height="20" as="geometry" />
           </mxCell>
         </object>
         <object label="" id="cycle_33" rtl_kind="wave_any">
           <mxCell style="rounded=0;fillColor=#d9d9d9;whiteSpace=nowrap;html=0;strokeColor=#000000;fontSize=11;fontFamily=Courier New;" vertex="1" parent="1">
-            <mxGeometry x="480" y="230" width="80" height="24" as="geometry" />
+            <mxGeometry x="480" y="230" width="80" height="20" as="geometry" />
           </mxCell>
         </object>
         <object label="state" id="cycle_34" rtl_kind="wave_name">
           <mxCell style="text;html=0;fontSize=11;fontFamily=Courier New;align=right;verticalAlign=middle;spacingRight=8;" vertex="1" parent="1">
-            <mxGeometry x="40" y="270" width="120" height="24" as="geometry" />
+            <mxGeometry x="40" y="270" width="120" height="20" as="geometry" />
           </mxCell>
         </object>
         <object label="IDLE" id="cycle_35" rtl_kind="wave_value">
           <mxCell style="shape=hexagon;perimeter=hexagonPerimeter2;fixedSize=1;size=4;fillColor=#ffffff;whiteSpace=nowrap;html=0;strokeColor=#000000;fontSize=11;fontFamily=Courier New;" vertex="1" parent="1">
-            <mxGeometry x="160" y="270" width="120" height="24" as="geometry" />
+            <mxGeometry x="160" y="270" width="120" height="20" as="geometry" />
           </mxCell>
         </object>
         <object label="RUN" id="cycle_36" rtl_kind="wave_value">
           <mxCell style="shape=hexagon;perimeter=hexagonPerimeter2;fixedSize=1;size=4;fillColor=#ffffff;whiteSpace=nowrap;html=0;strokeColor=#000000;fontSize=11;fontFamily=Courier New;" vertex="1" parent="1">
-            <mxGeometry x="280" y="270" width="200" height="24" as="geometry" />
+            <mxGeometry x="280" y="270" width="200" height="20" as="geometry" />
           </mxCell>
         </object>
         <object label="IDLE" id="cycle_37" rtl_kind="wave_value">
           <mxCell style="shape=hexagon;perimeter=hexagonPerimeter2;fixedSize=1;size=4;fillColor=#ffffff;whiteSpace=nowrap;html=0;strokeColor=#000000;fontSize=11;fontFamily=Courier New;" vertex="1" parent="1">
-            <mxGeometry x="480" y="270" width="80" height="24" as="geometry" />
+            <mxGeometry x="480" y="270" width="80" height="20" as="geometry" />
           </mxCell>
         </object>
         <object label="busy" id="cycle_38" rtl_kind="wave_name">
           <mxCell style="text;html=0;fontSize=11;fontFamily=Courier New;align=right;verticalAlign=middle;spacingRight=8;" vertex="1" parent="1">
-            <mxGeometry x="40" y="310" width="120" height="24" as="geometry" />
+            <mxGeometry x="40" y="310" width="120" height="20" as="geometry" />
           </mxCell>
         </object>
         <object label="" id="cycle_39" rtl_kind="wave_low">
           <mxCell style="shape=partialRectangle;top=0;bottom=1;left=0;right=0;fillColor=none;pointerEvents=1;whiteSpace=nowrap;html=0;strokeColor=#000000;fontSize=11;fontFamily=Courier New;" vertex="1" parent="1">
-            <mxGeometry x="160" y="310" width="120" height="24" as="geometry" />
+            <mxGeometry x="160" y="310" width="120" height="20" as="geometry" />
           </mxCell>
         </object>
         <object label="" id="cycle_40" rtl_kind="wave_high">
           <mxCell style="shape=partialRectangle;top=1;bottom=0;left=1;right=1;fillColor=none;pointerEvents=1;whiteSpace=nowrap;html=0;strokeColor=#000000;fontSize=11;fontFamily=Courier New;" vertex="1" parent="1">
-            <mxGeometry x="280" y="310" width="200" height="24" as="geometry" />
+            <mxGeometry x="280" y="310" width="200" height="20" as="geometry" />
           </mxCell>
         </object>
         <object label="" id="cycle_41" rtl_kind="wave_low">
           <mxCell style="shape=partialRectangle;top=0;bottom=1;left=0;right=0;fillColor=none;pointerEvents=1;whiteSpace=nowrap;html=0;strokeColor=#000000;fontSize=11;fontFamily=Courier New;" vertex="1" parent="1">
-            <mxGeometry x="480" y="310" width="80" height="24" as="geometry" />
+            <mxGeometry x="480" y="310" width="80" height="20" as="geometry" />
           </mxCell>
         </object>
         <object label="q" id="cycle_42" rtl_kind="wave_name">
           <mxCell style="text;html=0;fontSize=11;fontFamily=Courier New;align=right;verticalAlign=middle;spacingRight=8;" vertex="1" parent="1">
-            <mxGeometry x="40" y="350" width="120" height="24" as="geometry" />
+            <mxGeometry x="40" y="350" width="120" height="20" as="geometry" />
           </mxCell>
         </object>
         <object label="" id="cycle_43" rtl_kind="wave_any">
           <mxCell style="rounded=0;fillColor=#d9d9d9;whiteSpace=nowrap;html=0;strokeColor=#000000;fontSize=11;fontFamily=Courier New;" vertex="1" parent="1">
-            <mxGeometry x="160" y="350" width="120" height="24" as="geometry" />
+            <mxGeometry x="160" y="350" width="120" height="20" as="geometry" />
           </mxCell>
         </object>
         <object label="DATA_A" id="cycle_44" rtl_kind="wave_value">
           <mxCell style="shape=hexagon;perimeter=hexagonPerimeter2;fixedSize=1;size=4;fillColor=#ffffff;whiteSpace=nowrap;html=0;strokeColor=#000000;fontSize=11;fontFamily=Courier New;" vertex="1" parent="1">
-            <mxGeometry x="280" y="350" width="200" height="24" as="geometry" />
+            <mxGeometry x="280" y="350" width="200" height="20" as="geometry" />
           </mxCell>
         </object>
         <object label="" id="cycle_45" rtl_kind="wave_any">
           <mxCell style="rounded=0;fillColor=#d9d9d9;whiteSpace=nowrap;html=0;strokeColor=#000000;fontSize=11;fontFamily=Courier New;" vertex="1" parent="1">
-            <mxGeometry x="480" y="350" width="80" height="24" as="geometry" />
+            <mxGeometry x="480" y="350" width="80" height="20" as="geometry" />
           </mxCell>
         </object>
         <mxCell id="cycle_46" value="数サイクル" style="shape=partialRectangle;top=0;bottom=0;left=1;right=1;whiteSpace=nowrap;fillColor=#ffffff;strokeColor=#000000;verticalLabelPosition=top;verticalAlign=bottom;html=0;fontSize=11;" vertex="1" parent="1">
@@ -244,8 +244,8 @@
         </mxCell>
         <mxCell id="cycle_49" value="この間、data を変えてはいけない" style="startArrow=classic;endArrow=classic;startSize=4;endSize=4;html=0;strokeColor=#000000;fontSize=11;labelBackgroundColor=#ffffff;verticalAlign=top;" edge="1" parent="1">
           <mxGeometry relative="1" as="geometry">
-            <mxPoint x="280" y="396" as="sourcePoint" />
-            <mxPoint x="480" y="396" as="targetPoint" />
+            <mxPoint x="280" y="390" as="sourcePoint" />
+            <mxPoint x="480" y="390" as="targetPoint" />
             <mxPoint x="0" y="6" as="offset" />
           </mxGeometry>
         </mxCell>
@@ -267,113 +267,113 @@
         </object>
         <object label="clk" id="ns_2" rtl_kind="wave_name">
           <mxCell style="text;html=0;fontSize=11;fontFamily=Courier New;align=right;verticalAlign=middle;spacingRight=8;" vertex="1" parent="1">
-            <mxGeometry x="40" y="110" width="120" height="24" as="geometry" />
+            <mxGeometry x="40" y="110" width="120" height="20" as="geometry" />
           </mxCell>
         </object>
         <object label="" id="ns_3" rtl_kind="wave_high">
           <mxCell style="shape=partialRectangle;top=1;bottom=0;fillColor=none;pointerEvents=1;whiteSpace=nowrap;html=0;strokeColor=#000000;fontSize=11;fontFamily=Courier New;left=0;right=1;" vertex="1" parent="1">
-            <mxGeometry x="160" y="110" width="40" height="24" as="geometry" />
+            <mxGeometry x="160" y="110" width="40" height="20" as="geometry" />
           </mxCell>
         </object>
         <object label="" id="ns_4" rtl_kind="wave_low">
           <mxCell style="shape=partialRectangle;top=0;bottom=1;left=0;right=0;fillColor=none;pointerEvents=1;whiteSpace=nowrap;html=0;strokeColor=#000000;fontSize=11;fontFamily=Courier New;" vertex="1" parent="1">
-            <mxGeometry x="200" y="110" width="40" height="24" as="geometry" />
+            <mxGeometry x="200" y="110" width="40" height="20" as="geometry" />
           </mxCell>
         </object>
         <object label="" id="ns_5" rtl_kind="wave_high">
           <mxCell style="shape=partialRectangle;top=1;bottom=0;left=1;right=1;fillColor=none;pointerEvents=1;whiteSpace=nowrap;html=0;strokeColor=#000000;fontSize=11;fontFamily=Courier New;" vertex="1" parent="1">
-            <mxGeometry x="240" y="110" width="40" height="24" as="geometry" />
+            <mxGeometry x="240" y="110" width="40" height="20" as="geometry" />
           </mxCell>
         </object>
         <object label="" id="ns_6" rtl_kind="wave_low">
           <mxCell style="shape=partialRectangle;top=0;bottom=1;left=0;right=0;fillColor=none;pointerEvents=1;whiteSpace=nowrap;html=0;strokeColor=#000000;fontSize=11;fontFamily=Courier New;" vertex="1" parent="1">
-            <mxGeometry x="280" y="110" width="40" height="24" as="geometry" />
+            <mxGeometry x="280" y="110" width="40" height="20" as="geometry" />
           </mxCell>
         </object>
         <object label="" id="ns_7" rtl_kind="wave_high">
           <mxCell style="shape=partialRectangle;top=1;bottom=0;left=1;right=1;fillColor=none;pointerEvents=1;whiteSpace=nowrap;html=0;strokeColor=#000000;fontSize=11;fontFamily=Courier New;" vertex="1" parent="1">
-            <mxGeometry x="320" y="110" width="40" height="24" as="geometry" />
+            <mxGeometry x="320" y="110" width="40" height="20" as="geometry" />
           </mxCell>
         </object>
         <object label="" id="ns_8" rtl_kind="wave_low">
           <mxCell style="shape=partialRectangle;top=0;bottom=1;left=0;right=0;fillColor=none;pointerEvents=1;whiteSpace=nowrap;html=0;strokeColor=#000000;fontSize=11;fontFamily=Courier New;" vertex="1" parent="1">
-            <mxGeometry x="360" y="110" width="40" height="24" as="geometry" />
+            <mxGeometry x="360" y="110" width="40" height="20" as="geometry" />
           </mxCell>
         </object>
         <object label="" id="ns_9" rtl_kind="wave_high">
           <mxCell style="shape=partialRectangle;top=1;bottom=0;left=1;right=1;fillColor=none;pointerEvents=1;whiteSpace=nowrap;html=0;strokeColor=#000000;fontSize=11;fontFamily=Courier New;" vertex="1" parent="1">
-            <mxGeometry x="400" y="110" width="40" height="24" as="geometry" />
+            <mxGeometry x="400" y="110" width="40" height="20" as="geometry" />
           </mxCell>
         </object>
         <object label="" id="ns_10" rtl_kind="wave_low">
           <mxCell style="shape=partialRectangle;top=0;bottom=1;left=0;right=0;fillColor=none;pointerEvents=1;whiteSpace=nowrap;html=0;strokeColor=#000000;fontSize=11;fontFamily=Courier New;" vertex="1" parent="1">
-            <mxGeometry x="440" y="110" width="40" height="24" as="geometry" />
+            <mxGeometry x="440" y="110" width="40" height="20" as="geometry" />
           </mxCell>
         </object>
         <object label="req" id="ns_11" rtl_kind="wave_name">
           <mxCell style="text;html=0;fontSize=11;fontFamily=Courier New;align=right;verticalAlign=middle;spacingRight=8;" vertex="1" parent="1">
-            <mxGeometry x="40" y="150" width="120" height="24" as="geometry" />
+            <mxGeometry x="40" y="150" width="120" height="20" as="geometry" />
           </mxCell>
         </object>
         <object label="" id="ns_12" rtl_kind="wave_low">
           <mxCell style="shape=partialRectangle;top=0;bottom=1;left=0;right=0;fillColor=none;pointerEvents=1;whiteSpace=nowrap;html=0;strokeColor=#000000;fontSize=11;fontFamily=Courier New;" vertex="1" parent="1">
-            <mxGeometry x="160" y="150" width="80" height="24" as="geometry" />
+            <mxGeometry x="160" y="150" width="80" height="20" as="geometry" />
           </mxCell>
         </object>
         <object label="" id="ns_13" rtl_kind="wave_high">
           <mxCell style="shape=partialRectangle;top=1;bottom=0;left=1;right=1;fillColor=none;pointerEvents=1;whiteSpace=nowrap;html=0;strokeColor=#000000;fontSize=11;fontFamily=Courier New;" vertex="1" parent="1">
-            <mxGeometry x="240" y="150" width="80" height="24" as="geometry" />
+            <mxGeometry x="240" y="150" width="80" height="20" as="geometry" />
           </mxCell>
         </object>
         <object label="" id="ns_14" rtl_kind="wave_low">
           <mxCell style="shape=partialRectangle;top=0;bottom=1;left=0;right=0;fillColor=none;pointerEvents=1;whiteSpace=nowrap;html=0;strokeColor=#000000;fontSize=11;fontFamily=Courier New;" vertex="1" parent="1">
-            <mxGeometry x="320" y="150" width="160" height="24" as="geometry" />
+            <mxGeometry x="320" y="150" width="160" height="20" as="geometry" />
           </mxCell>
         </object>
         <object label="busy" id="ns_15" rtl_kind="wave_name">
           <mxCell style="text;html=0;fontSize=11;fontFamily=Courier New;align=right;verticalAlign=middle;spacingRight=8;" vertex="1" parent="1">
-            <mxGeometry x="40" y="190" width="120" height="24" as="geometry" />
+            <mxGeometry x="40" y="190" width="120" height="20" as="geometry" />
           </mxCell>
         </object>
         <object label="" id="ns_16" rtl_kind="wave_low">
           <mxCell style="shape=partialRectangle;top=0;bottom=1;left=0;right=0;fillColor=none;pointerEvents=1;whiteSpace=nowrap;html=0;strokeColor=#000000;fontSize=11;fontFamily=Courier New;" vertex="1" parent="1">
-            <mxGeometry x="160" y="190" width="100" height="24" as="geometry" />
+            <mxGeometry x="160" y="190" width="100" height="20" as="geometry" />
           </mxCell>
         </object>
         <object label="" id="ns_17" rtl_kind="wave_high">
           <mxCell style="shape=partialRectangle;top=1;bottom=0;left=1;right=1;fillColor=none;pointerEvents=1;whiteSpace=nowrap;html=0;strokeColor=#000000;fontSize=11;fontFamily=Courier New;" vertex="1" parent="1">
-            <mxGeometry x="260" y="190" width="140" height="24" as="geometry" />
+            <mxGeometry x="260" y="190" width="140" height="20" as="geometry" />
           </mxCell>
         </object>
         <object label="" id="ns_18" rtl_kind="wave_low">
           <mxCell style="shape=partialRectangle;top=0;bottom=1;left=0;right=0;fillColor=none;pointerEvents=1;whiteSpace=nowrap;html=0;strokeColor=#000000;fontSize=11;fontFamily=Courier New;" vertex="1" parent="1">
-            <mxGeometry x="400" y="190" width="80" height="24" as="geometry" />
+            <mxGeometry x="400" y="190" width="80" height="20" as="geometry" />
           </mxCell>
         </object>
         <object label="data" id="ns_19" rtl_kind="wave_name">
           <mxCell style="text;html=0;fontSize=11;fontFamily=Courier New;align=right;verticalAlign=middle;spacingRight=8;" vertex="1" parent="1">
-            <mxGeometry x="40" y="230" width="120" height="24" as="geometry" />
+            <mxGeometry x="40" y="230" width="120" height="20" as="geometry" />
           </mxCell>
         </object>
         <object label="" id="ns_20" rtl_kind="wave_any">
           <mxCell style="rounded=0;fillColor=#d9d9d9;whiteSpace=nowrap;html=0;strokeColor=#000000;fontSize=11;fontFamily=Courier New;" vertex="1" parent="1">
-            <mxGeometry x="160" y="230" width="160" height="24" as="geometry" />
+            <mxGeometry x="160" y="230" width="160" height="20" as="geometry" />
           </mxCell>
         </object>
         <object label="VALID" id="ns_21" rtl_kind="wave_value">
           <mxCell style="shape=hexagon;perimeter=hexagonPerimeter2;fixedSize=1;size=4;fillColor=#ffffff;whiteSpace=nowrap;html=0;strokeColor=#000000;fontSize=11;fontFamily=Courier New;" vertex="1" parent="1">
-            <mxGeometry x="320" y="230" width="80" height="24" as="geometry" />
+            <mxGeometry x="320" y="230" width="80" height="20" as="geometry" />
           </mxCell>
         </object>
         <object label="" id="ns_22" rtl_kind="wave_any">
           <mxCell style="rounded=0;fillColor=#d9d9d9;whiteSpace=nowrap;html=0;strokeColor=#000000;fontSize=11;fontFamily=Courier New;" vertex="1" parent="1">
-            <mxGeometry x="400" y="230" width="80" height="24" as="geometry" />
+            <mxGeometry x="400" y="230" width="80" height="20" as="geometry" />
           </mxCell>
         </object>
         <mxCell id="ns_23" value="3 ns" style="startArrow=classic;endArrow=classic;startSize=4;endSize=4;html=0;strokeColor=#000000;fontSize=11;labelBackgroundColor=#ffffff;verticalAlign=top;" edge="1" parent="1">
           <mxGeometry relative="1" as="geometry">
-            <mxPoint x="240" y="276" as="sourcePoint" />
-            <mxPoint x="260" y="276" as="targetPoint" />
+            <mxPoint x="240" y="270" as="sourcePoint" />
+            <mxPoint x="260" y="270" as="targetPoint" />
             <mxPoint x="0" y="6" as="offset" />
           </mxGeometry>
         </mxCell>

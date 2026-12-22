@@ -11,7 +11,7 @@ W={'H':'wave_high','L':'wave_low','?':'wave_any'}
 def page(rows,box='timing\ngrid = 1 cycle',x0=160,more=()):
  """A file with a circuit page and a chart page. rows: {name: [(from, to, 'H' | 'L' | '?' | value[, text])]}, in grid units."""
  f=E.fromstring(D.export({'ports':[{'name':'a','direction':'input','width':1,'x':0,'y':0}],'instances':[],'nets':[]}));r=D.new_page(f,'chart','chart')
- def put(i,k,text,style,x,y,w,h=24):
+ def put(i,k,text,style,x,y,w,h=D.WAVE_HEIGHT):
   o,c=D.obj(r,i,text,style,rtl_kind=k);D.geometry(c,x,y,w,h)
  if box is not None:put('box','timing',box,D.TIMING_STYLE,40,20,160,40)
  for j,(n,segs) in enumerate(rows):
@@ -48,7 +48,7 @@ class Read(unittest.TestCase):
   c=assist.drawn(SAMPLE,0);t=c['timing'];self.assertEqual((t['errors'],t['warnings']),([],[]))
   self.assertEqual(t['signals']['busy'],[[0,0],[3,1],[8,0]]);self.assertEqual(t['signals']['state'],[[0,'IDLE'],[3,'RUN'],[8,'IDLE']])
   a=c['sketch']['arrows'];self.assertIn({'from':'req@2.5','to':'state@3','text':'req を受けて開始'},a);self.assertIn({'from':'done@7.5','to':'busy@8','text':'done で終了'},a)  # fixed inside a part, and at its end
-  self.assertIn([[280,396],[480,396]],[x.get('points') for x in a])  # a span that touches nothing: from 3 to 8
+  self.assertIn([[280,390],[480,390]],[x.get('points') for x in a])  # a span that touches nothing: from 3 to 8
   self.assertTrue(any(b['name']=='数サイクル' for b in c['sketch']['boxes']))
   self.assertEqual(timing.read(SAMPLE,1)['signals']['busy'],[[0,0],[2.5,1],[6,0]])
   self.assertIsNone(timing.read(SAMPLE,2))  # the list of the parts is a plain drawing
@@ -98,7 +98,7 @@ class Lines(unittest.TestCase):
  def test_lines_come_back(self):
   # what was the start is now in the middle: the line is drawn again
   s=D.tidy(page([('a',[(1,2,'H')])]),1)['text'];self.assertEqual(self.lines(s),{'s0_0':('0','0')})
-  f=E.fromstring(s);r=D.page_root(f.findall('diagram')[1]);o,c=D.obj(r,'new','',D.WAVE_STYLES['wave_low'],rtl_kind='wave_low');D.geometry(c,160,100,40,24)
+  f=E.fromstring(s);r=D.page_root(f.findall('diagram')[1]);o,c=D.obj(r,'new','',D.WAVE_STYLES['wave_low'],rtl_kind='wave_low');D.geometry(c,160,100,40,20)
   self.assertEqual(self.lines(D.tidy(E.tostring(f,encoding='unicode'),1)['text']),{'s0_0':('1','0')})
 
 class NoCircuit(unittest.TestCase):

@@ -6,6 +6,7 @@ Development notes of each version, newest first. A section describes the state a
 - **Sample `uart_tx`: a whole design specification in one file.** Specification, block diagram with links to the pages, the circuit of a UART transmitter in five modules (parts, buses, an expression and a function box, a state machine with a frame and a default box, a synchroniser), three timing charts and a page on what is checked. Each circuit page has its own scenario with expected values.
 - A sample can bring a scenario for each page: `examples/scenarios/<name>/<page id>.json`.
 - Cells of a table in a label are told to the AI with a space between them.
+- Parts of a timing chart are 20 high instead of 24, so that the lines of High, Low and values lie on draw.io's grid at the top and at the bottom. 図面を整える changes charts drawn with the parts of v1.16.0 and v1.17.0; a row that the AI adds is as high as the row above it (`tests/test_wave_height.py`).
 - Tests: `tests/test_sample_uart.py` compares the circuit (scenarios, random input), the port table and the charts with the specification written down independently; browser test runs every page's scenario.
 
 ## v1.17.0: The AI draws timing charts
