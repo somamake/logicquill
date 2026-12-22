@@ -357,6 +357,14 @@ def state_machine(r):
  kind={o.get('id'):o.get('rtl_kind') for o in r if o.get('rtl_kind') in FSM_KINDS}
  if not kind:return None
  text=lambda o:label_of(o).replace('\r\n','\n')
+ # Text typed by double-clicking an arrow in draw.io goes into a child cell of the arrow (an edgeLabel), not into the
+ # arrow: it is read after the arrow's own text, as plain characters.
+ from adapters.sketch import label
+ kids={}
+ for o in r:
+  c=cell_of(o)
+  if c is not None and c.get('vertex')=='1':kids.setdefault(c.get('parent'),[]).append(o)
+ said=lambda o:'\n'.join(t for t in [text(o),*(label(k) for k in kids.get(o.get('id'),[]))] if t.strip())
  states={o.get('id'):fsm.state_name(text(o)) for o in r if o.get('rtl_kind')=='state'}
  out={'states':[{'name':n,'outputs':rest} for n,rest in states.values()],'initial':None,'initials':0,'transitions':[],'default':None,'problems':[],'frames':[]}
  defaults=[text(o) for o in r if o.get('rtl_kind')=='fsm_default']
@@ -391,8 +399,8 @@ def state_machine(r):
    out['initials']+=1
    if b in states:out['initial']=states[b][0]
    else:out['problems'].append('the arrow of the initial mark must end on a state')
-  elif a in states and b in states:out['transitions'].append({'from':states[a][0],'to':states[b][0],'label':text(o)})
-  elif a in frames and b in states:frames[a]['transitions'].append({'to':states[b][0],'label':text(o)})
+  elif a in states and b in states:out['transitions'].append({'from':states[a][0],'to':states[b][0],'label':said(o)})
+  elif a in frames and b in states:frames[a]['transitions'].append({'to':states[b][0],'label':said(o)})
   elif b in frames:out['problems'].append(f'an arrow ends on frame {frames[b]["name"]}: arrows leave a frame and end on a state')
   else:out['problems'].append(f'an arrow of {states[a][0] if a in states else states[b][0] if b in states else "the default box"} must go from a state to a state')
  out['frames']=list(frames.values())

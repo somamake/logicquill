@@ -186,7 +186,7 @@ Pins are written `part.pin`, ports of the drawing `top.name`. A net is named by 
 | `add_transition` | `from` (a state or a frame), `to` (a state), `label`? (`condition / outputs`) |
 | `add_frame` | `name`, `states` (the states it goes around) |
 | `set_initial` | `name` (a state) |
-| `set_text` | `name`, `text`: the outputs of a state; the label of an arrow `"A -> B"` (`"A -> B #2"` for the second arrow from A to B, in the order of `read`); `default` (an empty text removes the box); an expression box; a function box (by a function in it) |
+| `set_text` | `name`, `text`: the outputs of a state; the label of an arrow `"A -> B"` (`"A -> B #2"` for the second arrow from A to B, in the order of `read`; it replaces also text that the person typed on the arrow); `default` (an empty text removes the box); an expression box; a function box (by a function in it) |
 | `add_expr` | `name`, `text` (Verilog assignments; the pins follow from it) |
 | `add_function` | `text` (`function ... endfunction`) |
 | `set_wave` | `name` (a signal), `from`, `to`, and either `value` (`0`, `1`, a text, `null` = left open) or `clock` (the period); only on a timing chart |

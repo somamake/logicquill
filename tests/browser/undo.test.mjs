@@ -841,6 +841,16 @@ open(sys.argv[1],'w').write(D.export(design(default='ready = 1')).replace('endAr
       check('state machine: simulated, the state shown by name with the ports', wave.status === 'シミュレーション完了（期待値と一致）' && wave.rows.includes('state') && wave.groups.includes('状態') && wave.texts.includes('IDLE') && wave.texts.includes('RUN'), JSON.stringify(wave));
       if (process.env.SHOT5) await pg.screenshot({ path: process.env.SHOT5 });
     }
+    // Text typed by double-clicking an arrow (docs: Graph.prototype.addText): draw.io puts it into a child cell of the arrow. It is read as the condition.
+    const was = cli(['read']).state_machine.transitions.find(t => t.from === 'RUN' && t.to === 'IDLE');
+    const at = await f.evaluate(() => { const g = __ui.editor.graph, m = g.model, e = Object.values(m.cells).find(c => c.edge && c.source?.value?.getAttribute?.('rtl_kind') === 'state' && c.source.value.getAttribute('label')?.startsWith('RUN') && c.target?.value?.getAttribute?.('label')?.startsWith('IDLE'));
+      g.cellLabelChanged(e, '', false); const p = g.view.getPoint(g.view.getState(e), { x: -0.5, y: 0, relative: true }), r = g.container.getBoundingClientRect();
+      return { id: e.id, x: r.left + p.x - g.container.scrollLeft, y: r.top + p.y - g.container.scrollTop }; });
+    const box = await (await f.frameElement()).boundingBox(); await pg.mouse.dblclick(box.x + at.x, box.y + at.y); await pg.waitForTimeout(400);
+    await pg.keyboard.type(was.label); await f.evaluate(() => __ui.editor.graph.stopEditing(false)); await pg.waitForTimeout(1200);
+    const kid = await f.evaluate(id => (__ui.editor.graph.model.getCell(id).children || []).filter(c => c.vertex).map(c => [c.style?.split(';')[0], c.value]), at.id);
+    const now = cli(['read']).state_machine.transitions.find(t => t.from === 'RUN' && t.to === 'IDLE');
+    check('state machine: text typed by double-clicking an arrow is its condition', kid.length === 1 && kid[0][0] === 'edgeLabel' && now?.label === was.label && eq(cli(['check']).errors, []), JSON.stringify([kid, was, now]));
     const n0 = await f.evaluate(() => Object.values(__ui.editor.graph.model.cells).filter(c => c.value?.getAttribute?.('rtl_kind') === 'state').length);
     await clickPalette(f, pg, (await pg.evaluate(async () => (await api('library-entries')).map(e => e.title))).indexOf('状態')); await pg.waitForTimeout(600);
     check('state machine: a state from the palette', await f.evaluate(() => Object.values(__ui.editor.graph.model.cells).filter(c => c.value?.getAttribute?.('rtl_kind') === 'state').length) === n0 + 1);

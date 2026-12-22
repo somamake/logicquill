@@ -519,7 +519,9 @@ class Sheet:
     if not (apart or inside(me,(a,b,c2,e)) or inside((a,b,c2,e),me)):raise OpError(f'frame {x} would cross frame {s.frame_name(f)}; ask the person to move the states or frames first')
   elif op=='set_initial':s.initial_to(s.state(x))
   elif op=='set_text':
-   if ARROW.match(x):q=s.arrow(x);s.set_text(q,o['text'])
+   if ARROW.match(x):
+    # into the arrow's own text; a text typed on the arrow in draw.io (a child cell) is replaced by it
+    q=s.arrow(x);s.drop([k.get('id') for k in s.r if D.cell_of(k) is not None and D.cell_of(k).get('parent')==q.get('id') and D.cell_of(k).get('vertex')=='1']);s.set_text(q,o['text'])
    elif x=='default':
     q=(s.kind('fsm_default') or [None])[0]
     if q is None and o['text']:
