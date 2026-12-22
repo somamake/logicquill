@@ -1,6 +1,6 @@
 # LogicQuill 設計仕様
 
-対象: v1.17.0。LogicQuill の中を理解したい人、手を入れる人のための文書です。
+対象: v1.18.0。LogicQuill の中を理解したい人、手を入れる人のための文書です。
 
 操作方法は [usage-ja.md](usage-ja.md)、AI 用コマンドの仕様は [ai-guide.md](ai-guide.md)、記号の描き方は [schematic-conventions.md](schematic-conventions.md) にあります。
 
@@ -89,7 +89,7 @@ flowchart TB
 | `core/files.py` | 図面とシナリオの読み書き、使ってよい場所の制限 |
 | `core/live.py` | 開いている図面の写しと提案の状態（メモリ上だけ） |
 | `adapters/drawio.py` | draw.io の XML と IR の変換、図面を整える、外観更新、Check |
-| `adapters/sketch.py` | 回路ではない箱、矢印、文字を読む。選択中の図形を名前に直す。読むだけ |
+| `adapters/sketch.py` | 回路ではない箱、矢印、文字を読む。選択中の図形を名前に直す。回路に入れていない線を Check のために名前で言う。読むだけ |
 | `adapters/timing.py` | タイミングチャートのページの読み取りと Check。行は信号名の高さで決める |
 | `adapters/chartedit.py` | AI の操作（`set_wave`、`add_arrow` など）をチャートに適用。`edit.py` から呼ばれる。矢印は、つないだ変化点に付いて動かす |
 | `adapters/edit.py` | AI の操作の列を図面に適用。部品の配置も決める。ステートマシン、式の箱、関数の箱の操作もここ（状態は右へ並べ、枠は名前の状態のまわりに描く） |
@@ -269,7 +269,7 @@ AI は図面のファイルを読みません。ブラウザが図面の写し�
 
 AI は座標や XML ではなく、`add`、`connect` などの**操作の列**を書きます。位置と配線は `adapters/edit.py` が決めます。
 
-**回路になっていない図も読めます。** `sketch.read` が、普通の箱、矢印、文字を、包含と接続の関係に直して返します（`read` の `sketch`）。ピンどうしをつないでいない線があると `drawio.load` は止まりますが、AI が読むときだけ、`sketch.finished` がその線を除いた写しを作って残りの回路を読みます。RTL 生成と Check は、これを使わず、今までどおり止まります。
+**回路になっていない図も読めます。** `sketch.read` が、普通の箱、矢印、文字を、包含と接続の関係に直して返します（`read` の `sketch`）。両端がピンかポートにつながっていない線（構想の線）は、`drawio.wires` が回路に入れずに飛ばします。そのため Check、RTL 生成、シミュレーション、図面を整える、提案は、その線を除いた回路で動き、線は図にそのまま残ります。Check には `sketch.unwired` が、何と何をつなぐ線かを警告として出します（[決定シート](sketch-wire-decisions.md)）。状態遷移図の矢印では、draw.io がダブルクリックで作る子の文字セルも、矢印の文字の続きとして読みます。
 
 `assist.py` は、変わるページ、新しいページに加えて、変わるページを使っている上位のページも Check します。上位のページについては、変更の前にはなかった指摘だけを返します。
 
