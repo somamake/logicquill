@@ -340,10 +340,11 @@ class Sheet:
  def node(s,n):return s.pin(n) if n.startswith('top.') else s.part(n)
  def wires(s):return [(o,ea,eb) for ea,ws in D.wires(s.r).items() for o,_,eb in ws]
  def drop(s,ids):
-  """Remove cells and everything attached to them (pins, labels on wires)."""
+  """Remove cells and everything attached to them (pins, labels on wires), and lines that end at them, as draw.io does
+  (a wire that is not circuit, from a pin of a removed part: docs/sketch-wire-decisions.md)."""
   ids=set(ids);more=True
   while more:
-   more={o.get('id') for o in s.r if D.cell_of(o) is not None and D.cell_of(o).get('parent') in ids}-ids;ids|=more
+   more={o.get('id') for o in s.r if D.cell_of(o) is not None and (D.cell_of(o).get('parent') in ids or D.cell_of(o).get('edge')=='1' and (D.cell_of(o).get('source') in ids or D.cell_of(o).get('target') in ids))}-ids;ids|=more
   for o in list(s.r):
    if o.get('id') in ids:s.r.remove(o)
  def cut(s,test):

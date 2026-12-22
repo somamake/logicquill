@@ -293,8 +293,9 @@ def wires(r):
   c=cell_of(o)
   if c is None or c.get('edge')!='1':continue
   a,b=c.get('source'),c.get('target'); ea,eb=endpoints.get(a),endpoints.get(b)
-  if not ea and not eb and o.get('rtl_kind')!='net':continue
-  if not ea or not eb:raise ValueError('Wire must connect two RTL ports: '+str(o.get('id')))
+  # A wire that does not connect two pins or ports (to a plain box, or to nothing) is an idea, not circuit: it stays in
+  # the drawing, Check names it (sketch.unwired, docs/sketch-wire-decisions.md).
+  if not ea or not eb:continue
   nets.setdefault(ea,[]).append((o,c,eb))
  return nets
 
@@ -564,7 +565,8 @@ def snap_wires(r,only=None):
  ids={o.get('id'):o for o in r if o.get('rtl_kind') in ('pin','port')};changes=[]
  for o in r:
   c=cell_of(o)
-  if c is None or c.get('edge')!='1':continue
+  # only wires of the circuit: a line from a pin to a plain box stays as drawn (docs/sketch-wire-decisions.md)
+  if c is None or c.get('edge')!='1' or c.get('source') not in ids or c.get('target') not in ids:continue
   for end,key in (('source','exit'),('target','entry')):
    p=ids.get(c.get(end))
    if p is None or (only is not None and p.get('id') not in only):continue

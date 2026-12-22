@@ -16,7 +16,7 @@ NO_SCENARIO='{"cycles":16,"period":10,"patterns":{}}'
 def check(text,page,routes=None):
  chart=timing.check(text,page)
  if chart:return chart
- r=drawio.check(text,page,routes);r['warnings']+=timing.stray(text,page)
+ r=drawio.check(text,page,routes);r['warnings']+=timing.stray(text,page)+sketch.unwired(text,page)
  try:d=drawio.load(text,page);r['errors']+=verilog.part_errors(d);r['warnings']+=verilog.part_warnings(d)
  except ValueError as e:r['errors'].append(str(e))
  return r

@@ -41,6 +41,17 @@ def loose(o,endpoints):
  a,b=c.get('source') in endpoints,c.get('target') in endpoints
  return not (a and b) and (a or b or o.get('rtl_kind')=='net')
 
+def unwired(s,page):
+ """Check's warnings for the wires of a page that are not circuit (docs/sketch-wire-decisions.md), named by what they join."""
+ from adapters import timing
+ r=timing.page_root(s,page);ends=D.index(r)[1];bad=[o.get('id') for o in r if loose(o,ends)]
+ if not bad:return []
+ p=Page(r)
+ def say(k,which):
+  c=D.cell_of(p.cells[k]);t=c.get(which);n=p.name(t) if t else None
+  return 'どこにもつながっていない端' if n is None else f'「{n}」' if t in p.names else n
+ return [f'回路に入れていない線: {say(k,"source")} → {say(k,"target")}（回路にするなら、両端をピンかポートにつなぎます）' for k in bad]
+
 def finished(s):
  """The document without the loose wires of any page, so that the rest of the circuit can be read."""
  f=E.fromstring(s)

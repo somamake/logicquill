@@ -754,6 +754,15 @@ try {
     await f.evaluate(() => { const g = __ui.editor.graph; g.setSelectionCells(['sk1', 'sk3'].map(i => g.model.getCell(i))); });
     check('sketch: selected box and arrow are told and shown', await chip('受信 UART、8bit（受信 UART → FIFO）') && eq(picked().boxes, ['受信 UART']) && picked().arrows.length === 1, `${await pg.textContent('#selectionNames')} ${JSON.stringify(picked())}`);
     if (process.env.SHOT3) await pg.screenshot({ path: process.env.SHOT3 });
+    // v1.18.0: the line from u_and.y to FIFO is not circuit; Check names it, a proposal can be sent beside it (docs/sketch-wire-decisions.md)
+    const was = await pg.evaluate(() => document.getElementById('page').selectedOptions[0].textContent); await pg.selectOption('#page', { label: 'is_three' });
+    await pg.click('#check'); const named = await pg.waitForFunction(() => document.getElementById('checkView').textContent.includes('回路に入れていない線: u_and.y → 「FIFO」'), null, { timeout: 20000 }).then(() => true, () => false);
+    check('sketch wire: Check names it, without an error from it', named && !(await pg.textContent('#checkView')).includes('Wire must connect'), await pg.textContent('#checkView'));
+    await pg.selectOption('#page', { label: was });
+    const drawn = await canon(); await send({ message: '構想の線の横で', page: 'is_three', ops: [{ op: 'add', name: 'u_x', module: 'inv' }] }); const besides = await view();
+    const line = await f.evaluate(() => { const c = __ui.editor.graph.model.getCell('sk4'); return c ? [c.source?.value?.getAttribute?.('rtl_pin'), c.target?.id] : null; });
+    check('sketch wire: a proposal is shown beside it, the line as drawn', besides && eq(line, ['y', 'sk2']), JSON.stringify(line) + ' ' + await pg.textContent('#proposalBrief'));
+    await pg.click('#proposalReject'); await gone(); await pg.waitForTimeout(600); check('sketch wire: proposal taken back', await canon() === drawn);
     await undo(); check('sketch: taken back', await canon() === doc0);
     // A module changed by a proposal: the page that uses it is checked too.
     await send({ message: 'ポートの幅を変えます', page: 'is_three', ops: [{ op: 'set_port', name: 'a', width: 3 }] }); const wide = await view();

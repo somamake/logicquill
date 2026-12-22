@@ -43,7 +43,7 @@ class Selected(unittest.TestCase):
   self.assertIsNone(pick(BOTH));self.assertIsNone(pick(BOTH,'gone','0','1'));self.assertIsNone(sketch.selected(BOTH,'no page',[part(BOTH,'u_cnt')]))
  def test_drawing_with_errors(self):
   s=added(BOTH,f'<mxCell id="loose" edge="1" parent="1" source="{end(BOTH,"u_cnt.q")}"/>')
-  with self.assertRaises(ValueError):D.load(s,0)
+  self.assertEqual(D.load(s,0),D.load(BOTH,0))  # v1.18.0: the loose wire is left out of the circuit (docs/sketch-wire-decisions.md)
   self.assertEqual(pick(s,'loose',part(s,'u_hit')),{**EMPTY,'parts':['u_hit'],'arrows':[{'from':'u_cnt.q','to':None}]})
  def test_other_page_and_pages_without_id(self):
   u=next(k for k,v in D.index(D.root(BOTH,1))[0].items() if v=='u_and');self.assertEqual(pick(BOTH,u,page=1),{**EMPTY,'page':'is_three','parts':['u_and']})

@@ -48,7 +48,7 @@ class Sketch(unittest.TestCase):
   b,a=by(s);self.assertLessEqual({'P','Q','リンク'},set(b));self.assertEqual(len(a),2)
 
 class Mixed(unittest.TestCase):
- """Circuit and sketch on one page; RTL generation stays as strict as before."""
+ """Circuit and sketch on one page."""
  def circuit(self,r):return {k:r[k] for k in ('ports','parts','nets','implicit')}
  def test_plain_circuit_has_no_sketch(self):self.assertIsNone(ask(COUNTER)['sketch'])
  def test_loose_wires_do_not_hide_the_circuit(self):
@@ -58,8 +58,8 @@ class Mixed(unittest.TestCase):
    with self.subTest(arrows):
     r=ask(s);self.assertEqual(self.circuit(r),want);self.assertEqual(r['sketch']['arrows'],arrows)
     if q in cells[-1]:
-     with self.assertRaises(ValueError):D.load(s,0)          # still no RTL from it
-     self.assertIn('Wire must connect',ask(s,'check')['errors'][0])
+     # v1.18.0: also Check, RTL and proposals leave the wire out and name it (tests/test_sketch_wire.py)
+     self.assertEqual(ask(s,'check')['errors'],[]);self.assertEqual(len([w for w in ask(s,'check')['warnings'] if w.startswith('回路に入れていない線')]),1)
  def test_loose_wire_on_another_page(self):
   from test_v160 import BOTH
   f=E.fromstring(BOTH);r=f[1].find('mxGraphModel/root');pin=next(o.get('id') for o in r if o.get('rtl_kind')=='port');r.append(E.fromstring(arrow('e',pin)));s=E.tostring(f,encoding='unicode')
