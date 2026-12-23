@@ -5,6 +5,8 @@ Guide: docs/ai-guide.md. The output is JSON; exit code 0: done, 1: refused (reas
 import argparse,json,os,shlex,sys,time,urllib.error,urllib.request
 from pathlib import Path
 HERE=Path(__file__).resolve().parent  # also when called through the link that install.sh --command makes
+WINDOWS=os.name=='nt'
+START='start.bat' if WINDOWS else './start.sh'
 
 def call(port,body,timeout=90):
  q=urllib.request.Request(f'http://127.0.0.1:{port}/api/assist',json.dumps(body).encode(),{'Content-Type':'application/json'})
@@ -14,11 +16,13 @@ def call(port,body,timeout=90):
   try:text=json.loads(e.read())['error']
   except Exception:text=str(e)
   raise SystemExit(refuse(text))
- except OSError as e:raise SystemExit(refuse(f'LogicQuill does not answer on port {port} ({e}): ask the person to run ./start.sh, or give --port'))
-def guide():
- """The guide, headed by how this command is called, so an AI working in another folder can call it."""
- me=Path(sys.argv[0]);linked=me.name=='logicquill' and me.resolve()==HERE/'logicquill.py'
- call='logicquill' if linked else 'python3 '+shlex.quote(str(HERE/'logicquill.py'))
+ except OSError as e:raise SystemExit(refuse(f'LogicQuill does not answer on port {port} ({e}): ask the person to run {START}, or give --port'))
+def guide(windows=WINDOWS):
+ """The guide, headed by how this command is called, so an AI working in another folder can call it. On Windows the
+ command logicquill is logicquill.cmd, which says so in LOGICQUILL_COMMAND; the call is quoted for cmd, PowerShell and
+ Git Bash alike."""
+ me=Path(sys.argv[0]);linked=me.name=='logicquill' and me.resolve()==HERE/'logicquill.py' or os.environ.get('LOGICQUILL_COMMAND')=='logicquill'
+ call='logicquill' if linked else f'"{sys.executable}" "{HERE/"logicquill.py"}"' if windows else 'python3 '+shlex.quote(str(HERE/'logicquill.py'))
  return f'(This command: `{call}`. Where the guide writes `python3 logicquill.py`, use that.)\n\n'+(HERE/'docs'/'ai-guide.md').read_text(encoding='utf-8')
 def utf8():
  """Read and write UTF-8 also where Python's default is another code page (Windows: cp932 when piped to an AI)."""

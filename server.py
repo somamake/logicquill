@@ -2,6 +2,7 @@ from http.server import SimpleHTTPRequestHandler,ThreadingHTTPServer
 from pathlib import Path
 import argparse,json,os,shutil,subprocess,sys,threading,urllib.parse,webbrowser
 import assist
+from install import script
 from core import ir
 from core.ir import ROOT,library,validate
 from core import files,parts
@@ -124,13 +125,13 @@ def open_browser(url):
 def main(argv=None):
  a=argparse.ArgumentParser(description='LogicQuill server')
  a.add_argument('--port',type=int,default=8765)
- a.add_argument('--drawio',metavar='DIR',default=os.environ.get('RTL_DRAWIO_DIR') or str(ROOT/'drawio'),help='unpacked draw.io webapp, served at /drawio/ (default: drawio/ made by install.sh, or RTL_DRAWIO_DIR)')
+ a.add_argument('--drawio',metavar='DIR',default=os.environ.get('RTL_DRAWIO_DIR') or str(ROOT/'drawio'),help='unpacked draw.io webapp, served at /drawio/ (default: drawio/ made by install.sh or install.bat, or RTL_DRAWIO_DIR)')
  a.add_argument('--projects',metavar='DIR',default=os.environ.get('RTL_PROJECTS_DIR') or '~/rtl-projects',help='folder where the file dialog starts (default: ~/rtl-projects, or RTL_PROJECTS_DIR)')
  a.add_argument('--allow',metavar='DIR',action='append',default=[],help='another folder whose drawings and scenarios may be opened and saved, besides the home folder and --projects (can be repeated)')
- a.add_argument('--open',action=argparse.BooleanOptionalAction,default=False,help='open LogicQuill in the browser when it is ready (start.sh does; --no-open: not)')
+ a.add_argument('--open',action=argparse.BooleanOptionalAction,default=False,help='open LogicQuill in the browser when it is ready (start.sh and start.bat do; --no-open: not)')
  o=a.parse_args(argv)
  d=Path(o.drawio).expanduser().resolve()
- if not (d/'index.html').is_file():a.error(f'no draw.io web app in {d}: run ./install.sh, or give --drawio DIR with the unpacked draw.war of https://github.com/jgraph/drawio/releases')
+ if not (d/'index.html').is_file():a.error(f'no draw.io web app in {d}: run {script("install")}, or give --drawio DIR with the unpacked draw.war of https://github.com/jgraph/drawio/releases')
  Handler.drawio_dir=d;Handler.projects_dir=Path(o.projects).expanduser().resolve();Handler.allow=[Path(p).expanduser().resolve() for p in o.allow]
  if [p for p in Handler.allow if not p.is_dir()]:a.error('--allow: no such folder')
  if Handler.projects_dir.exists() and not Handler.projects_dir.is_dir():a.error(f'--projects is not a folder: {Handler.projects_dir}')

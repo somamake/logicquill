@@ -1,7 +1,7 @@
 import unittest,json,os,subprocess,sys,tempfile,threading,urllib.request,urllib.error
 from pathlib import Path
 from http.server import ThreadingHTTPServer
-import server
+import server,install
 from core.ir import ROOT
 
 class Server(unittest.TestCase):
@@ -30,7 +30,7 @@ class Server(unittest.TestCase):
   with tempfile.TemporaryDirectory() as tmp:
    for args,env in (([],{**os.environ,'RTL_DRAWIO_DIR':tmp}),(['--drawio',tmp],{k:v for k,v in os.environ.items() if k!='RTL_DRAWIO_DIR'})):
     r=subprocess.run([sys.executable,'server.py',*args],cwd=ROOT,env=env,capture_output=True,text=True,encoding='utf-8',timeout=20)
-    self.assertEqual(r.returncode,2);self.assertIn('--drawio',r.stderr.splitlines()[-1]);self.assertIn('install.sh',r.stderr)
+    self.assertEqual(r.returncode,2);self.assertIn('--drawio',r.stderr.splitlines()[-1]);self.assertIn(install.script('install'),r.stderr)
  def test_other_hosts_are_refused(self):
   with tempfile.TemporaryDirectory() as tmp:
    Path(tmp,'index.html').write_text('x',encoding='utf-8');base=self.start(Path(tmp))

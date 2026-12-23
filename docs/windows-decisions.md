@@ -1,6 +1,6 @@
 # Windows 対応の決定シート
 
-状態: 2026-12-23 に案を書き、推奨どおりに 1 段目を実装した（2.1、2.2、2.6 と、2.7 のテストの直し）。2 段目からは未着手。方針は「単純な実装にする」。
+状態: 2026-12-23 に案を書き、推奨どおりに 1 段目（2.1、2.2、2.6 と、2.7 のテストの直し）と 2 段目（2.3、2.4）を実装した。3 段目からは未着手。方針は「単純な実装にする」。
 
 目的: WSL を使わずに、Windows 10 / 11 に直接入れて LogicQuill を使えるようにする。図を描く、Check、RTL、シミュレーション、AI の提案（`logicquill.py`）の全部が対象。
 
@@ -48,6 +48,8 @@ Windows の Python 3.9 で、今のユニットテスト（実行 320 件）を�
 - Python は `py`（python.org の Python に付く起動用コマンド）で呼ぶ。無ければ `python` を使い、どちらも無ければ入れ方を案内する。
 - PowerShell のスクリプト（.ps1）は使わない。Windows の初期設定では実行が止められているから。
 - WSL のときと同じく、ブラウザは Python の `webbrowser` で開く（Windows の標準のブラウザが開く）。
+- 案内に出す名前も Windows では .bat にする（「install.bat を先に実行してください」など）。
+- 止めるときの Ctrl+C で、Windows は「バッチ ジョブを終了しますか (Y/N)?」と聞く。.bat の決まった動きなので、そのままにする。
 
 ### 2.4 `--command`（AI がどのフォルダからでも呼べるコマンド）
 
@@ -55,6 +57,8 @@ Windows の Python 3.9 で、今のユニットテスト（実行 320 件）を�
 
 - Windows では、普通の権限でシンボリックリンクを作れない（WinError 1314）。
 - 置き場所は `%USERPROFILE%\.local\bin`（Linux の `~/.local/bin` に合わせる）。PATH にそのフォルダが無ければ、足し方を案内する。PATH を勝手には書き換えない（今と同じく、このフォルダの外には `--command` の 1 つしか置かない）。
+- `logicquill.cmd` は、`install.bat` を実行した Python で `logicquill.py` を呼ぶ。LogicQuill が作った印の行があり、印の無い同じ名前のファイルは置き換えない。
+- `logicquill.py guide` の先頭に出す呼び方は、`logicquill.cmd` から呼ばれたら `logicquill`、そうでなければ `"Python のパス" "logicquill.py のパス"`。二重引用符で囲むので、cmd、PowerShell、Git Bash のどれでもそのまま使える。
 
 ### 2.5 Icarus Verilog
 
@@ -100,3 +104,9 @@ Windows の Python 3.9 で、今のユニットテスト（実行 320 件）を�
 - Linux: ユニットテスト 459 件すべて通過（Icarus が無いと飛ばすもの 1 件）。ブラウザのテストも通過。
 - Windows の Python 3.9（Icarus なし、ブラウザのテストなし）: 459 件すべて通過、70 件は飛ばした。飛ばした理由は、Icarus が無い 55、シンボリックリンクを作れない 7、sh で動かす 3、git の取り出しでない 2、Windows では 2 段目で扱う 1、Linux の権限 1、ブラウザのテストの準備が無い 1。
 - まだ試していないもの: Windows での起動（2 段目）、Windows の Icarus でのシミュレーション（3 段目）、Windows のブラウザでの操作。
+
+## 6. 2 段目の結果（2026-12-23）
+
+- Linux: ユニットテスト 470 件すべて通過（Windows でだけ回す 4 件と、Icarus が無いと飛ばす 1 件を除く）。ブラウザのテストも通過。
+- Windows の Python 3.9（Icarus なし）: すべて通過。`.bat` を実際に動かすテスト 4 件も通った: `install.bat --help`、draw.io が無いときの `start.bat`、`start.bat` でサーバーが応答すること、`logicquill.cmd guide` と `status`。
+- まだ試していないもの: `install.bat` で本物の draw.io を取ってくること（55 MB）、Windows のブラウザで draw.io を操作すること、Windows の Icarus（3 段目）、使い方の Windows の節（4 段目）。

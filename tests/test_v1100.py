@@ -10,7 +10,7 @@ class Guide(unittest.TestCase):
  def setUp(s):s.t=Path(tempfile.mkdtemp())
  def tearDown(s):shutil.rmtree(s.t)
  def run_(s,cmd):return subprocess.run(cmd,cwd=s.t,capture_output=True,text=True,encoding='utf-8',timeout=30,env={**os.environ,'LOGICQUILL_PORT':'1'})
- @unittest.skipUnless(POSIX,'the call on Windows is stage 2 (docs/windows-decisions.md, 2.4)')
+ @unittest.skipUnless(POSIX,'the call on Windows: tests/test_windows.py')
  def test_from_another_folder(s):
   r=s.run_([sys.executable,str(ROOT/'logicquill.py'),'guide'])  # no server: port 1 is never asked
   s.assertEqual(r.returncode,0,r.stderr);s.assertTrue(r.stdout.endswith(GUIDE+'\n'))

@@ -1,8 +1,9 @@
-"""Windows without WSL, stage 1 (docs/windows-decisions.md): files are read and written as UTF-8 whatever the code
-page, the browser gets paths separated by /, the command writes UTF-8, text files stay LF."""
-import ast,json,socket,subprocess,sys,tempfile,unittest
+"""Windows without WSL (docs/windows-decisions.md). Stage 1: files are read and written as UTF-8 whatever the code
+page, the browser gets paths separated by /, the command writes UTF-8, text files stay LF. Stage 2: start.bat,
+install.bat and the command logicquill as logicquill.cmd; the .bat files themselves are run on Windows only."""
+import ast,contextlib,io,json,os,shutil,socket,subprocess,sys,tempfile,time,unittest,urllib.request
 from pathlib import Path,PureWindowsPath
-import server
+import install,logicquill,server
 from core import files
 ROOT=Path(__file__).resolve().parent.parent
 
@@ -62,5 +63,78 @@ class LineEnds(unittest.TestCase):
   with tempfile.TemporaryDirectory() as t:
    p=Path(t).resolve()/'a.drawio';files.save([p.parent],str(p),'<mxfile>\n</mxfile>\n',files.DRAWING)
    self.assertEqual(p.read_bytes(),b'<mxfile>\n</mxfile>\n')
+
+def free_port():
+ with socket.socket() as k:k.bind(('127.0.0.1',0));return k.getsockname()[1]
+
+class Scripts(unittest.TestCase):
+ def test_names_told_to_the_person(self):
+  self.assertEqual((install.script('start',True),install.script('install',True)),('start.bat','install.bat'))
+  self.assertEqual((install.script('start',False),install.script('install',False)),('./start.sh','./install.sh'))
+  self.assertEqual(install.script('start'),'start.bat' if os.name=='nt' else './start.sh')
+ def test_bat_files_are_crlf_and_find_python(self):
+  for n,goes in (('start.bat','server.py" --open %*'),('install.bat','install.py" %*')):
+   b=(ROOT/n).read_bytes();self.assertNotIn(b'\n',b.replace(b'\r\n',b''),n);t=b.decode('ascii')
+   self.assertIn('py -3 -c',t);self.assertIn('sys.version_info < (3, 9)',t);self.assertIn(goes,t)
+  self.assertIn('run install.bat first',(ROOT/'start.bat').read_text(encoding='ascii'))
+  self.assertIn('winget install Python',(ROOT/'install.bat').read_text(encoding='ascii'))
+
+class CommandFile(unittest.TestCase):
+ def setUp(self):t=tempfile.TemporaryDirectory();self.addCleanup(t.cleanup);self.t=Path(t.name);self.b=self.t/'bin'
+ def test_made_and_on_path(self):
+  out=install.link(self.b,str(self.b),windows=True);f=self.b/'logicquill.cmd'
+  self.assertNotIn('not on PATH',out);self.assertIn(str(f),out)
+  b=f.read_bytes();self.assertNotIn(b'\n',b.replace(b'\r\n',b''));t=b.decode('utf-8')
+  self.assertIn(install.CMD_MARK,t);self.assertIn('set LOGICQUILL_COMMAND=logicquill',t)
+  self.assertIn(f'"{sys.executable}" "{install.ROOT/"logicquill.py"}" %*',t)
+ def test_not_on_path(self):self.assertIn('environment variables',install.link(self.b,str(self.t/'other'),windows=True))
+ def test_made_again_but_nothing_else_replaced(self):
+  install.link(self.b,'',windows=True);install.link(self.b,'',windows=True)
+  (self.b/'logicquill.cmd').write_text('@echo off\r\nmine\r\n',encoding='utf-8')
+  with self.assertRaisesRegex(SystemExit,'not made by LogicQuill'):install.link(self.b,'',windows=True)
+  self.assertIn('mine',(self.b/'logicquill.cmd').read_text(encoding='utf-8'))
+
+class GuideCall(unittest.TestCase):
+ def head(self,**env):
+  old={k:os.environ.get(k) for k in env};os.environ.update(env)
+  try:return logicquill.guide(windows=True).splitlines()[0]
+  finally:
+   for k,v in old.items():
+    if v is None:os.environ.pop(k,None)
+    else:os.environ[k]=v
+ def test_quoted_for_every_shell_of_windows(self):
+  self.assertIn(f'`"{sys.executable}" "{logicquill.HERE/"logicquill.py"}"`',self.head(LOGICQUILL_COMMAND=''))
+ def test_through_logicquill_cmd(self):self.assertIn('`logicquill`',self.head(LOGICQUILL_COMMAND='logicquill'))
+
+@unittest.skipUnless(os.name=='nt','the .bat files run on Windows')
+class OnWindows(unittest.TestCase):
+ def run_bat(self,bat,*args,env=None):
+  return subprocess.run(['cmd','/c',str(bat),*args],capture_output=True,text=True,encoding='utf-8',errors='replace',timeout=60,env=env)
+ def test_install_bat_help(self):
+  r=self.run_bat(ROOT/'install.bat','--help');self.assertEqual(r.returncode,0,r.stderr);self.assertIn('--war',r.stdout)
+ def test_start_bat_unprepared(self):
+  with tempfile.TemporaryDirectory() as t:
+   shutil.copy(ROOT/'start.bat',t)  # a folder without drawio/
+   r=self.run_bat(Path(t)/'start.bat',env={k:v for k,v in os.environ.items() if k!='RTL_DRAWIO_DIR'})
+   self.assertEqual(r.returncode,1);self.assertIn('install.bat',r.stderr)
+ def test_start_bat_serves(self):
+  t=Path(tempfile.mkdtemp());(t/'index.html').write_text('drawio here',encoding='utf-8');p=free_port()
+  q=subprocess.Popen(['cmd','/c',str(ROOT/'start.bat'),'--port',str(p),'--no-open'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,env={**os.environ,'RTL_DRAWIO_DIR':str(t)})
+  try:
+   for _ in range(100):
+    try:
+     with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(f'http://127.0.0.1:{p}/drawio/index.html',timeout=2) as r:self.assertEqual(r.read(),b'drawio here');break
+    except OSError:time.sleep(0.1)
+   else:self.fail('start.bat did not serve')
+  finally:subprocess.run(['taskkill','/F','/T','/PID',str(q.pid)],capture_output=True);q.wait(10);shutil.rmtree(t,ignore_errors=True)
+ def test_logicquill_cmd(self):
+  with tempfile.TemporaryDirectory() as t:
+   b=Path(t)/'bin';install.link(b,'')
+   r=subprocess.run(['cmd','/c',str(b/'logicquill.cmd'),'guide'],cwd=t,capture_output=True,timeout=60)
+   self.assertEqual(r.returncode,0,r.stderr);out=r.stdout.decode('utf-8')
+   self.assertTrue(out.startswith('(This command: `logicquill`'),out[:200]);self.assertIn('回路に入れていない線',out)
+   with socket.socket() as k:k.bind(('127.0.0.1',0));port=k.getsockname()[1]
+   r=subprocess.run(['cmd','/c',str(b/'logicquill.cmd'),'--port',str(port),'status'],cwd=t,capture_output=True,timeout=60)
+   self.assertEqual(r.returncode,1);self.assertIn('start.bat',r.stderr.decode('utf-8'))
 
 if __name__=='__main__':unittest.main()

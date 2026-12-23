@@ -57,7 +57,7 @@ class Start(unittest.TestCase):
   try:
    err=io.StringIO()
    with contextlib.redirect_stderr(err),s.assertRaises(SystemExit):server.main(['--drawio',t])
-   s.assertIn('install.sh',err.getvalue())
+   s.assertIn(install.script('install'),err.getvalue())
   finally:shutil.rmtree(t)
  def test_default_drawio_folder(s):
   e={k:v for k,v in os.environ.items() if k!='RTL_DRAWIO_DIR'}
