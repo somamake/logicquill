@@ -1,6 +1,6 @@
 # Windows 対応の決定シート
 
-状態: 2026-12-23 に案を書き、推奨どおりに 1 段目（2.1、2.2、2.6 と、2.7 のテストの直し）と 2 段目（2.3、2.4）を実装した。3 段目からは未着手。方針は「単純な実装にする」。
+状態: 2026-12-23 に案を書き、推奨どおりに 1 段目（2.1、2.2、2.6 と、2.7 のテストの直し）と 2 段目（2.3、2.4）と 3 段目（2.5）を実装した。ブラウザのテストを Windows で回すことと、4 段目は未着手。方針は「単純な実装にする」。
 
 目的: WSL を使わずに、Windows 10 / 11 に直接入れて LogicQuill を使えるようにする。図を描く、Check、RTL、シミュレーション、AI の提案（`logicquill.py`）の全部が対象。
 
@@ -65,7 +65,10 @@ Windows の Python 3.9 で、今のユニットテスト（実行 320 件）を�
 **推奨: winget で入れる案内を出す。`winget install Icarus.Verilog`**
 
 - winget は Windows 10 / 11 に標準で入っている。winget で入るのは、Windows で広く使われているインストーラー（bleyer.org の版 12）。
-- 入れたあと、`iverilog` が PATH に入るか、LogicQuill のシミュレーションが通るかは、**まだ確かめていない**。確かめてから案内を書く。
+- 2026-12-24 に、この PC で `winget install Icarus.Verilog` を実行して確かめた。`C:\iverilog\bin` に入るが、**PATH には足されない**（winget はインストーラーを無言で動かすので、PATH に足す選択が選ばれない）。
+- そこで `install.bat` は、Icarus が PATH に無いとき、winget で入れることと、`C:\iverilog\bin` を自分のユーザーの Path に足すことを案内する。`C:\iverilog\bin` に入っているのに PATH に無いときは、そう言う。
+- LogicQuill が `C:\iverilog\bin` を自分で探すことはしない。どの Icarus を使っているかが、人に見えなくなるから。
+- 確かめている途中で、部品のデータファイル（`$readmemh` で読む `.hex` など）を、シミュレーションの作業フォルダへシンボリックリンクで置いていたことが分かった。Windows ではリンクを作れないので、データファイルを使う部品はシミュレーションできなかった。コピーで置くように直した。部品がそのファイルに書き込んでも、部品のフォルダの元のファイルが変わらなくなる（リンクでは変わっていた）。
 - MSYS2 からも入れられるが、手順が長いので案内には書かない。
 
 ### 2.6 改行
@@ -110,3 +113,9 @@ Windows の Python 3.9 で、今のユニットテスト（実行 320 件）を�
 - Linux: ユニットテスト 470 件すべて通過（Windows でだけ回す 4 件と、Icarus が無いと飛ばす 1 件を除く）。ブラウザのテストも通過。
 - Windows の Python 3.9（Icarus なし）: すべて通過。`.bat` を実際に動かすテスト 4 件も通った: `install.bat --help`、draw.io が無いときの `start.bat`、`start.bat` でサーバーが応答すること、`logicquill.cmd guide` と `status`。
 - まだ試していないもの: `install.bat` で本物の draw.io を取ってくること（55 MB）、Windows のブラウザで draw.io を操作すること、Windows の Icarus（3 段目）、使い方の Windows の節（4 段目）。
+
+## 7. 3 段目の結果（2026-12-24）
+
+- Windows の Python 3.9 と Icarus 12（winget、PATH はテストの中で足した）: ユニットテスト 472 件すべて通過。飛ばしたのは 15 件で、Icarus が理由のものは 0 件。部品のテスト、サンプルのシミュレーション（`uart_tx` など）、ステートマシンの重なりの確かめも、Windows の Icarus で通った。
+- Linux: 472 件すべて通過（Windows でだけ回す 4 件と、Icarus が無いと飛ばす 1 件を除く）。ブラウザのテストも通過。
+- まだ試していないもの: Windows のブラウザでの操作。ブラウザのテストは、Windows 側に Playwright と Chromium を入れる必要があり、テストのスクリプトも `python3` という名前を決め打ちしている。

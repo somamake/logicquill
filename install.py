@@ -18,14 +18,26 @@ def script(name,windows=None):
  return f'{name}.bat' if (os.name=='nt' if windows is None else windows) else f'./{name}.sh'
 
 def system():
- """'mac', 'apt', 'dnf' or None: how this machine installs programs."""
+ """'mac', 'windows', 'apt', 'dnf' or None: how this machine installs programs."""
  if platform.system()=='Darwin':return 'mac'
+ if os.name=='nt':return 'windows'
  for name in ('apt','dnf'):
   if shutil.which(name):return name
  return None
 
+# Where winget install Icarus.Verilog puts it (the installer of bleyer.org); winget does not add it to PATH
+WINDOWS_ICARUS=Path('C:/iverilog/bin')
+def add_to_path(folder):return f'add {folder} to Path of your user (Windows settings: search for "environment variables"), then open a new terminal'
+
 def icarus_hint(how):
+ if how=='windows':return 'winget install Icarus.Verilog\n  then '+add_to_path(WINDOWS_ICARUS)
  return {'apt':'sudo apt install iverilog','dnf':'sudo dnf install iverilog','mac':'brew install icarus-verilog'}.get(how,'see https://steveicarus.github.io/iverilog/usage/installation.html')
+
+def icarus(how,which=shutil.which,installed=None):
+ """What to tell about Icarus Verilog."""
+ if which('iverilog') and which('vvp'):return 'Icarus Verilog: found'
+ if how=='windows' and (installed if installed is not None else (WINDOWS_ICARUS/'iverilog.exe').is_file()):return f'Icarus Verilog is in {WINDOWS_ICARUS} but not on PATH: simulation does not work until you '+add_to_path(WINDOWS_ICARUS)
+ return f'Icarus Verilog is missing: drawing works, simulation does not. Install it with:\n  {icarus_hint(how)}'
 
 def installed(dest):
  m=dest/MARK
@@ -86,7 +98,7 @@ def command_file(bin_dir,path=None):
  to.write_bytes(f'@echo off\r\n{CMD_MARK}\r\nsetlocal\r\nset LOGICQUILL_COMMAND=logicquill\r\n"{sys.executable}" "{me}" %*\r\n'.encode('utf-8'))
  dirs=[os.path.normcase(str(Path(p).expanduser().resolve())) for p in (path if path is not None else os.environ.get('PATH','')).split(os.pathsep) if p]
  out=f'The command logicquill is {to}, which runs {me}'
- if os.path.normcase(str(bin_dir.resolve())) not in dirs:out+=f'\n{bin_dir} is not on PATH: add it to Path of your user (Windows settings: search for "environment variables"), then open a new terminal'
+ if os.path.normcase(str(bin_dir.resolve())) not in dirs:out+=f'\n{bin_dir} is not on PATH: '+add_to_path(bin_dir)
  return out
 
 def main(argv=None,url=URL,sha=SHA256,version=VERSION,dest=None,bin_dir=None):
@@ -105,8 +117,7 @@ def main(argv=None,url=URL,sha=SHA256,version=VERSION,dest=None,bin_dir=None):
    if digest(war)!=sha:raise SystemExit(f'{war} is not draw.io {version} as released (checksum differs): nothing was installed')
    unpack(war,dest,version)
   say(f'draw.io {version} is in {dest}')
- if shutil.which('iverilog') and shutil.which('vvp'):say('Icarus Verilog: found')
- else:say(f'Icarus Verilog is missing: drawing works, simulation does not. Install it with:\n  {icarus_hint(system())}')
+ say(icarus(system()))
  if o.command:say(link(bin_dir or Path.home()/'.local'/'bin'))
  say(f'Start LogicQuill with: {script("start")}')
  return 0

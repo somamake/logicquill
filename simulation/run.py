@@ -31,8 +31,11 @@ def run(d,scenario):
  with tempfile.TemporaryDirectory() as tmp:
   p=Path(tmp);(p/'top.sv').write_text(generate(d),encoding='utf-8');(p/'tb.sv').write_text(tb,encoding='utf-8'); lib=library();files=[lib[m].get('source') or str(part_dir(m)/(m+'.sv')) for m in components_used(d)]
   own=[Path(lib[m]['dir']) for m in components_used(d) if lib[m].get('project')];options=verilog.search(own[0].parent) if own else []
-  for q in (q for f in own for q in f.iterdir()):  # data files of the parts ($readmemh("table.hex"))
-   if q.suffix not in ('.sv','.v') and q.name not in ('component.json','symbol.xml') and not (p/q.name).exists():(p/q.name).symlink_to(q)
+  for q in (q for f in own for q in f.iterdir()):  # data files of the parts ($readmemh("table.hex")): copies, which
+   # Windows allows without rights to make links, and which a part writing its file cannot change in the part's folder
+   if q.suffix not in ('.sv','.v') and q.name not in ('component.json','symbol.xml') and not (p/q.name).exists():
+    if q.is_dir():shutil.copytree(q,p/q.name)
+    else:shutil.copyfile(q,p/q.name)
   for cmd in [['iverilog','-g2012','-s','tb','-o','sim',*options,'top.sv','tb.sv',*files],['vvp','sim']]:
    try:result=subprocess.run(cmd,cwd=p,capture_output=True,text=True,errors='replace',timeout=15)
    except subprocess.TimeoutExpired:raise ValueError('シミュレーションが 15 秒で終わらなかったので止めました。部品の中に、時間の進まない繰り返しがないか確かめてください')

@@ -64,6 +64,22 @@ class LineEnds(unittest.TestCase):
    p=Path(t).resolve()/'a.drawio';files.save([p.parent],str(p),'<mxfile>\n</mxfile>\n',files.DRAWING)
    self.assertEqual(p.read_bytes(),b'<mxfile>\n</mxfile>\n')
 
+@unittest.skipUnless(shutil.which('iverilog') and shutil.which('vvp'),'Icarus Verilog not installed')
+class DataFiles(unittest.TestCase):
+ """Data files of a part are copied for the simulation: Windows may not allow links, and a part that writes its file
+ must not change it in the part's folder."""
+ def test_written_file_stays_in_the_copy(self):
+  from test_v110 import make,port
+  from core import parts
+  from simulation.run import run
+  with tempfile.TemporaryDirectory() as t:
+   d=Path(t)/'parts'
+   make(d,'wr','module wr(input clk,input [3:0] a,output [3:0] q);\nreg [3:0] m[0:1]; initial begin $readmemh("m.hex",m); m[0]=4\'h9; $writememh("m.hex",m); end\nassign q=m[0]^a;\nendmodule',{'ports':[port('clk',role='clock'),port('a',w=4),port('q','output',4)]},{'m.hex':'1 2\n'})
+   g={'version':1,'ports':[{**port('clk',role='clock'),'x':0,'y':0},{**port('a',w=4),'x':0,'y':40},{**port('q','output',4),'x':0,'y':0}],'instances':[{'name':'u','module':'wr','parameters':{},'x':0,'y':0}],'nets':[{'name':'n','driver':'top.a','sinks':['u.a']},{'name':'m','driver':'u.q','sinks':['top.q']}]}
+   with parts.use(d):r=run(g,{'cycles':2,'patterns':{'a':[0,1]}})
+   q=next(w for w in r['waves'] if w['name']=='q')['events'];self.assertIn('1001',[v for _,v in q])
+   self.assertEqual((d/'wr'/'m.hex').read_text(encoding='utf-8'),'1 2\n')
+
 def free_port():
  with socket.socket() as k:k.bind(('127.0.0.1',0));return k.getsockname()[1]
 
@@ -78,6 +94,14 @@ class Scripts(unittest.TestCase):
    self.assertIn('py -3 -c',t);self.assertIn('sys.version_info < (3, 9)',t);self.assertIn(goes,t)
   self.assertIn('run install.bat first',(ROOT/'start.bat').read_text(encoding='ascii'))
   self.assertIn('winget install Python',(ROOT/'install.bat').read_text(encoding='ascii'))
+
+class IcarusHint(unittest.TestCase):
+ def test_windows(self):
+  none=lambda n:None
+  self.assertIn('winget install Icarus.Verilog',install.icarus('windows',none,False))
+  for got in (install.icarus('windows',none,False),install.icarus('windows',none,True)):self.assertIn(f'add {install.WINDOWS_ICARUS} to Path',got)  # winget does not
+  self.assertIn('but not on PATH',install.icarus('windows',none,True));self.assertEqual(install.icarus('windows',lambda n:n),'Icarus Verilog: found')
+  self.assertEqual(install.icarus('apt',none,True),'Icarus Verilog is missing: drawing works, simulation does not. Install it with:\n  sudo apt install iverilog')
 
 class CommandFile(unittest.TestCase):
  def setUp(self):t=tempfile.TemporaryDirectory();self.addCleanup(t.cleanup);self.t=Path(t.name);self.b=self.t/'bin'
