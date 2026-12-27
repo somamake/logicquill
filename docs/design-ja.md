@@ -1,6 +1,6 @@
 # LogicQuill 設計仕様
 
-対象: v1.18.0。LogicQuill の中を理解したい人、手を入れる人のための文書です。
+対象: v1.19.0。LogicQuill の中を理解したい人、手を入れる人のための文書です。
 
 操作方法は [usage-ja.md](usage-ja.md)、AI 用コマンドの仕様は [ai-guide.md](ai-guide.md)、記号の描き方は [schematic-conventions.md](schematic-conventions.md) にあります。
 
@@ -75,8 +75,8 @@ flowchart TB
 
 | ファイル | 役割 |
 |---|---|
-| `install.sh`, `install.py` | 準備。draw.io の `draw.war`（版とチェックサムを固定）を取得して `drawio/` に展開し、Python と Icarus を確かめる。sudo は使わない。`--command` で `~/.local/bin/logicquill` のリンクを作る |
-| `start.sh` | `server.py --open` を起動する。準備が済んでいなければ `install.sh` を案内する |
+| `install.sh`, `install.bat`, `install.py` | 準備。draw.io の `draw.war`（版とチェックサムを固定）を取得して `drawio/` に展開し、Python と Icarus を確かめる。sudo は使わない。`--command` で `~/.local/bin/logicquill` のリンク（Windows では `logicquill.cmd`）を作る。Windows で Python が証明書を確かめられないときは `curl.exe` で取る |
+| `start.sh`, `start.bat` | `server.py --open` を起動する。準備が済んでいなければ `install.sh`（Windows では `install.bat`）を案内する |
 | `server.py` | HTTP の受付、draw.io と画面の配信、要求の振り分け。`--open` でブラウザを開く（WSL では Windows のブラウザ） |
 | `assist.py` | AI の要求の処理。提案を写しの上で実行し、検査とシミュレーションをする |
 | `core/ir.py` | IR の規則。部品の一覧、暗黙のクロック接続、幅の計算、検査 |
@@ -86,7 +86,7 @@ flowchart TB
 | `core/timing.py` | タイミングチャートの行を、位置と値の並びに直す。重なり、抜け、右端の不ぞろいを調べる。区間の変更とクロックの展開もここで計算する。draw.io を知らない |
 | `core/loops.py` | 組み合わせのループの検出。下位のページの入力から出力への道も求める |
 | `core/parts.py` | 図面の隣にある `parts/`（自作部品）の読み込み |
-| `core/files.py` | 図面とシナリオの読み書き、使ってよい場所の制限 |
+| `core/files.py` | 図面とシナリオの読み書き、使ってよい場所の制限。ファイルはどこでも UTF-8 で読み書きし、ブラウザと AI には Windows でも `/` 区切りのパスを渡す（[Windows の決定シート](windows-decisions.md)） |
 | `core/live.py` | 開いている図面の写しと提案の状態（メモリ上だけ） |
 | `adapters/drawio.py` | draw.io の XML と IR の変換、図面を整える、外観更新、Check |
 | `adapters/sketch.py` | 回路ではない箱、矢印、文字を読む。選択中の図形を名前に直す。回路に入れていない線を Check のために名前で言う。読むだけ |
