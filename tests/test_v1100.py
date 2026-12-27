@@ -15,7 +15,7 @@ class Guide(unittest.TestCase):
   r=s.run_([sys.executable,str(ROOT/'logicquill.py'),'guide'])  # no server: port 1 is never asked
   s.assertEqual(r.returncode,0,r.stderr);s.assertTrue(r.stdout.endswith(GUIDE+'\n'))
   s.assertIn(f'`python3 {ROOT/"logicquill.py"}`',r.stdout.splitlines()[0])
- @unittest.skipUnless(CAN_LINK,'this user may not make symbolic links')
+ @unittest.skipUnless(POSIX and CAN_LINK,'a link on Linux and macOS (Windows: logicquill.cmd, tests/test_windows.py), made only where this user may')
  def test_through_the_link(s):
   b=s.t/'bin';install.link(b,str(b))
   r=s.run_([str(b/'logicquill'),'guide']);s.assertEqual(r.returncode,0,r.stderr)
@@ -23,7 +23,7 @@ class Guide(unittest.TestCase):
  def test_guide_names_the_ways(s):
   for w in ('logicquill.py guide','./install.sh --command','stdin'):s.assertIn(w,GUIDE)
 
-@unittest.skipUnless(CAN_LINK,'this user may not make symbolic links')
+@unittest.skipUnless(POSIX and CAN_LINK,'a link on Linux and macOS (Windows: logicquill.cmd, tests/test_windows.py), made only where this user may')
 class Link(unittest.TestCase):
  def setUp(s):s.t=Path(tempfile.mkdtemp());s.b=s.t/'bin'
  def tearDown(s):shutil.rmtree(s.t)

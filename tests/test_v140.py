@@ -21,7 +21,7 @@ class Paths(Base):
   self.assertEqual([f['path'] for f in files.listing([self.dir,self.top/'other',self.dir/'A'],'','.drawio')['folders']],[files.shown(self.dir),files.shown(self.top/'other')])
  @unittest.skipUnless(CAN_LINK,'this user may not make symbolic links')
  def test_only_inside_the_folders(self):
-  (self.top/'secret.json').write_text(SC,encoding='utf-8');(self.dir/'link.json').symlink_to(self.top/'secret.json');(self.dir/'out').symlink_to(self.top)
+  (self.top/'secret.json').write_text(SC,encoding='utf-8');(self.dir/'link.json').symlink_to(self.top/'secret.json');(self.dir/'out').symlink_to(self.top,target_is_directory=True)
   for p in (self.top/'secret.json',self.dir/'../secret.json',self.dir/'link.json',self.dir/'out/secret.json'):
    for go in (lambda:files.load(self.roots,str(p),'.json'),lambda:files.save(self.roots,str(p),'{}','.json',force=True)):
     with self.assertRaisesRegex(ValueError,'使えない場所'):go()
