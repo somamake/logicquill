@@ -20,3 +20,28 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y iverilog
       - run: python -m unittest discover -s tests
       - run: node --check frontend/app.js && node --check frontend/drawio-plugin.js
+  windows:
+    # Windows without WSL (docs/windows-decisions.md): unit tests with Icarus, the .bat files included
+    runs-on: windows-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.9", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Icarus Verilog 12 (the installer that winget install Icarus.Verilog uses)
+        shell: pwsh
+        run: |
+          $exe = "$env:RUNNER_TEMP\iverilog-setup.exe"
+          Invoke-WebRequest https://bleyer.org/icarus/iverilog-v12-20220611-x64_setup.exe -OutFile $exe
+          if ((Get-FileHash $exe -Algorithm SHA256).Hash -ne 'A614057374DFAED5DA0FE454CDEB410E54981FD85DBD28BD472F4CCB765DEB84') { throw 'checksum' }
+          Start-Process $exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/DIR=C:\iverilog' -Wait
+          Add-Content $env:GITHUB_PATH 'C:\iverilog\bin'
+      - run: where iverilog vvp
+        # fails when Icarus is not on PATH, so that the simulation tests are not silently skipped
+        shell: cmd
+      - run: python -m unittest discover -s tests

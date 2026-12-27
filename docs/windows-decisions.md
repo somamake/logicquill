@@ -1,6 +1,6 @@
 # Windows 対応の決定シート
 
-状態: 2026-12-23 に案を書き、推奨どおりに 1 段目（2.1、2.2、2.6 と、2.7 のテストの直し）と 2 段目（2.3、2.4）と 3 段目（2.5）を実装した。2026-12-25 に Windows でブラウザのテストも回した。4 段目は未着手。方針は「単純な実装にする」。
+状態: 2026-12-23 に案を書き、推奨どおりに 1 段目（2.1、2.2、2.6 と、2.7 のテストの直し）と 2 段目（2.3、2.4）と 3 段目（2.5）を実装した。2026-12-25 に Windows でブラウザのテストも回した。2026-12-27 に 4 段目（Windows の CI と使い方の Windows の節）を実装した。方針は「単純な実装にする」。
 
 目的: WSL を使わずに、Windows 10 / 11 に直接入れて LogicQuill を使えるようにする。図を描く、Check、RTL、シミュレーション、AI の提案（`logicquill.py`）の全部が対象。
 
@@ -130,3 +130,14 @@ Windows の Python 3.9 で、今のユニットテスト（実行 320 件）を�
   - AI に伝える部品フォルダ（`status` の `parts`）と、部品の一覧が返すフォルダが、Windows では `\` 区切りのままだった。ファイルのパスと同じく `/` 区切りにした。
   - ファイル名に `a:b` と入力すると、Windows ではドライブ `a:` と読まれ、「絶対パスではありません」と出ていた。Linux と同じく「使えない文字があります」と出すようにした（`\x` も同じ）。どちらも保存はされない。
 - まだ試していないもの: 人が Windows の普段のブラウザ（Edge など）で使うこと（テストは Playwright の Chromium）。`install.bat` で本物の draw.io を取ってくること。
+
+## 9. 4 段目の結果（2026-12-27）
+
+- CI: GitHub Actions に Windows のジョブ（windows-latest、Python 3.9 と 3.13）を足した。Icarus は winget と同じ配布元のインストーラー（bleyer.org の Icarus 12）を、winget に載っているチェックサムで確かめてから入れ、Path に足す。Icarus が Path に無いときはジョブを失敗させる（シミュレーションのテストが黙って飛ばされないように）。`.bat` を動かすテストも、ここで毎回回る。
+- ブラウザのテストは CI に入れない。Linux の CI にも入れていない（draw.io の 55 MB の取得が要る）ので、同じ扱いにした。Windows では 8 節のとおり手で回した。
+- `install.bat` で、本物の draw.io を取ってくることを、この PC の Windows で試した。**Python ではダウンロードできなかった**（`CERTIFICATE_VERIFY_FAILED: unable to get issuer certificate`）。GitHub のダウンロード先（release-assets.githubusercontent.com）の証明書は、ISRG Root X1 につながる。Windows のルート証明書は、Windows が自分のプログラムで初めて要ったときに取ってくるが、Python は Windows がすでに持っているものしか見ない。Windows に付いている `curl.exe` では取れた。
+  - 直し: Windows で、証明書を確かめられないという誤りのときだけ、`curl.exe` で取り直す。取ったファイルは、これまでどおりチェックサムで確かめる。ほかの誤り（つながらないなど）と、Windows 以外では、今までどおり止まる。
+  - 試したこと: 直したあと、`install.bat` で draw.io 32.8.3 が入り、`start.bat` で LogicQuill と draw.io のページが返った（Windows の curl.exe で取得）。
+- 使い方（`docs/usage-ja.md` の「Windows（WSL なし）」）と README に、入れ方と、試したものを書いた。PowerShell では `.\install.bat` と打つ（PowerShell と cmd の両方で `--help` が動くことを試した）。
+- `AGENTS.md` に、Windows での呼び方（`py -3 logicquill.py`、`start.bat`）を書いた。AI に実際に Windows で使わせることは、まだ試していない。
+- まだ試していないもの: 人が Windows の普段のブラウザ（Edge など）で使うこと。Windows で AI に使わせること。Windows 10。

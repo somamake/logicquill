@@ -12,7 +12,7 @@ LogicQuill は、draw.io で回路図を描き、そのまま Verilog（RTL）�
 ### 必要なもの
 | もの | 用途 | 入れ方の例 |
 |---|---|---|
-| Python 3.9 以上 | サーバー | Ubuntu や WSL には最初から入っています。追加の pip パッケージは不要 |
+| Python 3.9 以上 | サーバー | Ubuntu や WSL には最初から入っています。追加の pip パッケージは不要（Windows は下の「Windows（WSL なし）」） |
 | Icarus Verilog（`iverilog`, `vvp`） | シミュレーション | `sudo apt install iverilog`（macOS は `brew install icarus-verilog`） |
 | draw.io の webapp | 回路図エディタ | `./install.sh` が入れます |
 
@@ -35,6 +35,26 @@ cd logicquill
 ポートを変えるときは `./start.sh --port 9000`、ファイルの画面が最初に開くフォルダを変えるときは `--projects ~/work/rtl`、ブラウザを開かないときは `--no-open` を付けます。すでに起動していると「Port 8765 cannot be used」と出るので、そのままブラウザで http://127.0.0.1:8765 を開いてください。
 
 スクリプトを使わずに起動するときは、`python3 server.py --drawio <draw.war を展開したフォルダ>` とし、http://127.0.0.1:8765 を開きます。
+
+### Windows（WSL なし）
+WSL を使わずに、Windows に直接入れることもできます。コマンドプロンプトと PowerShell のどちらでも、次のとおりに打ちます（PowerShell では、このフォルダの `.bat` を `.\` を付けて呼びます）。`git` が無ければ、先に `winget install Git.Git` で入れます。
+
+```bat
+winget install Python.Python.3.13
+winget install Icarus.Verilog
+git clone https://github.com/somamake/logicquill.git
+cd logicquill
+.\install.bat
+.\start.bat
+```
+
+- Python は 3.9 以上が要ります。`install.bat` と `start.bat` は `py -3`（python.org の Python に付いてくる起動ツール）で探し、無ければ `python` を使います。
+- `winget install Icarus.Verilog` は Icarus を `C:\iverilog\bin` に入れますが、Path には足しません。Windows の設定で「環境変数」を検索し、ユーザーの Path に `C:\iverilog\bin` を足してから、端末を開き直してください。足すまでは、`install.bat` が「Icarus Verilog is in C:\iverilog\bin but not on PATH」と表示し、シミュレーションは動きません。LogicQuill が Path を書き換えることはありません。
+- `install.bat` が使えるオプションは `install.sh` と同じです（`--war`、`--force`、`--command`）。`start.bat` にも `start.sh` と同じオプションが使えます。Python がダウンロード先の証明書を確かめられないとき（Windows がまだその証明書を取ってきていないとき）は、Windows に付いている `curl.exe` で draw.io を取ります。どちらで取っても、チェックサムで確かめます。
+- ファイルの画面では、パスは `C:/Users/名前/rtl-projects` のように `/` 区切りで表示されます。
+- ドライブのすぐ下のファイル（`D:\a.drawio` など。`--allow D:\` を付けたときだけ使える場所）は、正しく扱えません。その下のフォルダを使ってください。
+
+Windows で試したもの: Windows 11（24H2）の Python 3.9 と Icarus 12 で、ユニットテストとブラウザのテスト（Playwright の Chromium）がすべて通りました。`install.bat` による draw.io のダウンロードと `start.bat` での起動も確かめました。GitHub Actions でも、Windows の Python 3.9 と 3.13 でユニットテストを回しています。普段使いのブラウザ（Edge など）での操作は、まだ試していません。
 
 draw.io は自分の PC から読み込むので、draw.io を一度取得すれば**インターネット接続なしで動きます**。画面からの外部への通信（読み込み・送信）はブラウザに遮断させています（図に付けた外部サイトへのリンクを自分でクリックした場合は、そのサイトが開きます）。そのため、オンラインのサービスを使う draw.io の機能や、外部サイトの画像の表示は使えません。
 
@@ -478,7 +498,7 @@ cpu/parts/my_add/
 ### 図面のフォルダで AI を動かす
 AI を図面のあるフォルダ（例: `~/rtl-projects/design`）で起動することもできます。自作部品の `parts/` や設計のメモが AI の作業フォルダの中になるので、こちらが便利なこともあります。
 
-1. 初めの 1 回だけ、LogicQuill のフォルダで `./install.sh --command` を実行します。どのフォルダからでも `logicquill` というコマンドで呼べるようになります（`~/.local/bin/logicquill` に LogicQuill へのリンクを作ります。消すときはこのリンクを消します）。
+1. 初めの 1 回だけ、LogicQuill のフォルダで `./install.sh --command` を実行します。どのフォルダからでも `logicquill` というコマンドで呼べるようになります（`~/.local/bin/logicquill` に LogicQuill へのリンクを作ります。消すときはこのリンクを消します）。Windows では `install.bat --command` で、`%USERPROFILE%\.local\bin\logicquill.cmd` を作ります。このフォルダが Path に無ければ、足し方が表示されます。
 2. 図面のフォルダの `AGENTS.md`（Claude Code なら `CLAUDE.md`）に、次の 1 行を書きます。ファイルが無ければ作ります。
 
    ```
@@ -487,7 +507,7 @@ AI を図面のあるフォルダ（例: `~/rtl-projects/design`）で起動す�
 
 3. そのフォルダで AI を起動して頼みます。
 
-LogicQuill がこのファイルを自動で作ることはありません。`--command` を使わないときは、1 行の `logicquill` を `python3 <LogicQuill のフォルダ>/logicquill.py` に置き換えてください。
+LogicQuill がこのファイルを自動で作ることはありません。`--command` を使わないときは、1 行の `logicquill` を `python3 <LogicQuill のフォルダ>/logicquill.py`（Windows では `py -3 <LogicQuill のフォルダ>\logicquill.py`）に置き換えてください。
 
 3. 提案が届くと、画面の上に説明、変更の一覧、Check とシミュレーションの結果が出ます。**この時点では図面は変わりません。**
 

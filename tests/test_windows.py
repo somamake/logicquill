@@ -1,7 +1,9 @@
 """Windows without WSL (docs/windows-decisions.md). Stage 1: files are read and written as UTF-8 whatever the code
 page, the browser gets paths separated by /, the command writes UTF-8, text files stay LF. Stage 2: start.bat,
-install.bat and the command logicquill as logicquill.cmd; the .bat files themselves are run on Windows only."""
-import ast,contextlib,io,json,os,shutil,socket,subprocess,sys,tempfile,time,unittest,urllib.request
+install.bat and the command logicquill as logicquill.cmd; the .bat files themselves are run on Windows only.
+Stage 4: the download of draw.io when Python cannot check the certificate."""
+import ast,contextlib,io,json,os,shutil,socket,ssl,subprocess,sys,tempfile,time,unittest,urllib.error,urllib.request
+from unittest import mock
 from pathlib import Path,PureWindowsPath
 import install,logicquill,server
 from core import files
@@ -134,6 +136,31 @@ class GuideCall(unittest.TestCase):
  def test_quoted_for_every_shell_of_windows(self):
   self.assertIn(f'`"{sys.executable}" "{logicquill.HERE/"logicquill.py"}"`',self.head(LOGICQUILL_COMMAND=''))
  def test_through_logicquill_cmd(self):self.assertIn('`logicquill`',self.head(LOGICQUILL_COMMAND='logicquill'))
+
+class Download(unittest.TestCase):
+ """Stage 4: Python on Windows could not check the certificate of GitHub's download site (its root was not yet
+ fetched by Windows), curl.exe of Windows could: then install.py downloads with curl.exe; the checksum stays."""
+ def run_fetch(self,error,windows,curl_code=0):
+  ran=[]
+  def get(url,to):raise error
+  def run(cmd):ran.append(cmd);Path(cmd[-2]).write_bytes(b'war');return subprocess.CompletedProcess(cmd,curl_code)
+  with tempfile.TemporaryDirectory() as t,mock.patch.object(install,'get',get),mock.patch.object(install.shutil,'which',lambda n:'C:/Windows/System32/curl.exe'),\
+    mock.patch.object(install.subprocess,'run',run),contextlib.redirect_stdout(io.StringIO()):
+   to=Path(t)/'draw.war';install.fetch('https://example.org/draw.war',to,windows=windows)
+   return ran,to.read_bytes()
+ def cert(self):return urllib.error.URLError(ssl.SSLCertVerificationError(1,'certificate verify failed'))
+ def test_curl_after_a_certificate_error_on_windows(self):
+  ran,got=self.run_fetch(self.cert(),True)
+  self.assertEqual(ran,[['C:/Windows/System32/curl.exe','-fL','--retry','2','-o',ran[0][-2],'https://example.org/draw.war']]);self.assertEqual(got,b'war')
+ def test_not_elsewhere_or_for_other_errors(self):
+  with self.assertRaises(urllib.error.URLError):self.run_fetch(self.cert(),False)
+  with self.assertRaises(urllib.error.URLError):self.run_fetch(urllib.error.URLError('no network'),True)
+ def test_curl_failing_is_told(self):
+  with self.assertRaisesRegex(OSError,'curl.exe failed'):self.run_fetch(self.cert(),True,curl_code=60)
+ def test_the_checksum_is_still_checked(self):
+  with tempfile.TemporaryDirectory() as t,mock.patch.object(install,'fetch',lambda u,to:Path(to).write_bytes(b'not draw.io')),\
+    contextlib.redirect_stdout(io.StringIO()),self.assertRaisesRegex(SystemExit,'checksum differs'):
+   install.main([],dest=Path(t)/'drawio')
 
 @unittest.skipUnless(os.name=='nt','the .bat files run on Windows')
 class OnWindows(unittest.TestCase):

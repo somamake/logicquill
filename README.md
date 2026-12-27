@@ -39,6 +39,19 @@ cd logicquill
 
 **With an AI:** open your coding agent (Claude Code, Codex, ...) in this folder and ask, for example, "make a 4-bit counter in the open drawing". It finds its guide through `AGENTS.md`. To let it work in the folder of your drawing instead, run `./install.sh --command` once (a link `~/.local/bin/logicquill`) and put this line into that folder's `AGENTS.md` or `CLAUDE.md`: ``The circuit is drawn in LogicQuill: read `logicquill guide` before working.``
 
+**On Windows without WSL** (cmd or PowerShell):
+
+```bat
+winget install Python.Python.3.13
+winget install Icarus.Verilog          # goes to C:\iverilog\bin: add that folder to the Path of your user
+git clone https://github.com/somamake/logicquill.git
+cd logicquill
+.\install.bat
+.\start.bat
+```
+
+`install.bat` and `start.bat` take the same options as the `.sh` scripts; `install.bat --command` makes `%USERPROFILE%\.local\bin\logicquill.cmd`. See [the user guide](docs/usage-ja.md) for details (Japanese).
+
 Without the scripts: `python3 server.py --drawio DIR` with the unpacked `draw.war` of https://github.com/jgraph/drawio/releases, then open http://127.0.0.1:8765.
 
 Options of `start.sh` and `server.py`:
@@ -53,7 +66,7 @@ Options of `start.sh` and `server.py`:
 
 ## Status and limits
 
-This is a learning and prototyping tool, developed and tested on Linux (WSL2) with Chromium. `install.sh` and `start.sh` are written for macOS too, but were not tried there.
+This is a learning and prototyping tool, developed and tested on Linux (WSL2) with Chromium. On Windows 11 without WSL, the unit tests and the browser test (Playwright's Chromium) pass with Python 3.9 and Icarus 12, and `install.bat` and `start.bat` were tried; CI runs the unit tests on Windows too. Not yet tried: Edge or another everyday browser on Windows. `install.sh` and `start.sh` are written for macOS too, but were not tried there.
 
 - Parts are unit-tested on Icarus Verilog, but none is claimed to be verified IP (every `component.json` says `not_run`).
 - Signals are 1 to 64 bits wide. Simulation needs a clock input and drives one clock.

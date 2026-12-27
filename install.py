@@ -2,7 +2,7 @@
 """Puts the draw.io web app into drawio/ next to this file (run through install.sh, on Windows install.bat), and says what else is missing.
 draw.io is not part of this repository: its release file draw.war is downloaded from GitHub and checked against
 the checksum below, so the version is the one LogicQuill is tested with. Python packages are not needed."""
-import argparse,hashlib,os,platform,shutil,sys,tempfile,urllib.request,zipfile
+import argparse,hashlib,os,platform,shutil,ssl,subprocess,sys,tempfile,urllib.error,urllib.request,zipfile
 from pathlib import Path
 
 ROOT=Path(__file__).resolve().parent
@@ -43,8 +43,19 @@ def installed(dest):
  m=dest/MARK
  return m.read_text(encoding='utf-8').strip() if (dest/'index.html').is_file() and m.is_file() else None
 
-def fetch(url,to):
+def fetch(url,to,windows=None):
  say(f'Downloading draw.io {VERSION} (about 55 MB) from {url}')
+ try:get(url,to)
+ except urllib.error.URLError as e:
+  # Python on Windows sees only the root certificates that Windows has fetched already, and Windows fetches one when
+  # it is first needed by its own programs: then curl.exe of Windows can download. The checksum is checked as before.
+  curl=shutil.which('curl.exe')
+  if not (isinstance(e.reason,ssl.SSLCertVerificationError) and (os.name=='nt' if windows is None else windows) and curl):raise
+  say('Python could not check the certificate of the download site; downloading with curl.exe of Windows instead')
+  r=subprocess.run([curl,'-fL','--retry','2','-o',str(to),url])
+  if r.returncode:raise OSError(f'curl.exe failed too (exit code {r.returncode})') from e
+
+def get(url,to):
  with urllib.request.urlopen(url,timeout=60) as r,open(to,'wb') as f:
   total=int(r.headers.get('Content-Length') or 0);got=0;shown=-1
   while True:
