@@ -31,7 +31,7 @@ def project_parts(folder):
   except Exception as e:entries=[];err=f'component.json: 記号を作れません（{e}）'
   out.append({'name':n,'label':m['label'],'description':str(m.get('description','')),'ports':m['ports'],'parameters':m['parameters'],'error':err or ' / '.join(verilog.mismatch(m)) or None,'entries':entries,'draft':False})
  for n,e in own[1].items():out.append({'name':n,'label':n,'description':'','ports':[],'parameters':{},'error':e,'entries':[],'draft':bool(parts.sources(folder/n,n)) and not (folder/n/'component.json').exists()})
- return {'dir':str(folder),'parts':out}
+ return {'dir':files.shown(folder),'parts':out}
 def draft(folder,name):
  if folder is None or name not in ir.PROJECT.get()[1]:raise ValueError('部品がありません')
  return verilog.draft(folder/name)

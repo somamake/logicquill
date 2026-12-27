@@ -51,6 +51,11 @@ class Paths(unittest.TestCase):
   # what the browser sends back is the shown path
   p=files.save(self.roots,files.shown(self.dir/'x.drawio'),'<mxfile/>',files.DRAWING)['path']
   self.assertEqual(files.load(self.roots,p,files.DRAWING)['text'],'<mxfile/>')
+ @unittest.skipUnless(os.name=='nt','a drive in a typed name: Windows only')
+ def test_a_drive_in_a_typed_name(self):
+  # "a:b" is drive a: on Windows; it is refused for its character, as elsewhere
+  for n in ('a:b','\\x'):
+   with self.assertRaisesRegex(ValueError,'使えない文字'):files.join(self.roots,str(self.dir),n,files.DRAWING)
  def test_a_name_ending_in_a_separator_is_no_name(self):
   for n in ('sub/','sub\\'):
    with self.assertRaisesRegex(ValueError,'名前'):files.join(self.roots,str(self.dir),n,files.DRAWING)

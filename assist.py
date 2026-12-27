@@ -184,7 +184,7 @@ def ask(b,roots):
   ps=drawio.pages(text);state=q and {k:q[k] for k in ('id','state','comment','message')}
   if do=='status':
    # An AI writes own parts only into this folder; None: the drawing has not been saved yet.
-   return {'open':True,'file':name,'parts':str(folder) if folder else None,'page':ps[d['page']]['name'],'pages':[p['name'] for p in ps],'selected':pointed(d),'revision':hashlib.sha256((text+'\0'+d['scenario']).encode()).hexdigest()[:12],'proposal':state}
+   return {'open':True,'file':name,'parts':files.shown(folder) if folder else None,'page':ps[d['page']]['name'],'pages':[p['name'] for p in ps],'selected':pointed(d),'revision':hashlib.sha256((text+'\0'+d['scenario']).encode()).hexdigest()[:12],'proposal':state}
   if do=='parts':
    lib,_=edit.parts_for(text,d['page']);want=b.get('names') or []
    if [n for n in want if n not in lib]:raise ValueError('unknown part '+', '.join(n for n in want if n not in lib))

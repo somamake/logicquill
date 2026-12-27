@@ -33,7 +33,9 @@ def join(roots,folder,name,ext):
  name=str(name or '').strip()
  if not name or name.endswith(('/','\\')):raise ValueError('名前を入力してください')
  if not name.endswith(ext):name+=ext
- p=Path(name).expanduser();p=place(roots,p if p.is_absolute() else Path(folder)/p);q=p
+ p=Path(name).expanduser()
+ if not p.is_absolute() and (p.drive or p.root):check_name(name)  # Windows: a:b or \\x would leave the folder
+ p=place(roots,p if p.is_absolute() else Path(folder)/p);q=p
  while not q.exists():check_name(q.name);q=q.parent
  if not q.is_dir() and q!=p or p.is_dir():raise ValueError(f'{q} には保存できません')
  return shown(p)

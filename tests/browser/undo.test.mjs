@@ -7,6 +7,7 @@
 // Requires: RTL_DRAWIO_DIR = unpacked draw.io webapp (e.g. draw.war of jgraph/drawio), and
 //   npm install --prefix tests/browser && npx --prefix tests/browser playwright install chromium
 // Run: RTL_DRAWIO_DIR=/path/to/drawio node tests/browser/undo.test.mjs
+// On Windows (cmd): set RTL_DRAWIO_DIR=C:\path\to\drawio && node tests\browser\undo.test.mjs (Python: python, or set PYTHON)
 // The repository is copied to a temp dir so symbol registration does not touch the working tree.
 import { chromium } from 'playwright';
 import { spawn, spawnSync, execFileSync } from 'node:child_process';
@@ -18,6 +19,8 @@ import { fileURLToPath } from 'node:url';
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const DRAWIO = process.env.RTL_DRAWIO_DIR;
 if (!DRAWIO || !existsSync(join(DRAWIO, 'index.html'))) { console.log('SKIP: set RTL_DRAWIO_DIR to an unpacked draw.io webapp'); process.exit(0); }
+// Python: python3, or python on Windows (docs/windows-decisions.md); PYTHON=... to choose another.
+const PY = process.env.PYTHON || (process.platform === 'win32' ? 'python' : 'python3');
 const PORT = 8700 + Math.floor(Math.random() * 200);
 const hasIcarus = (() => { try { execFileSync('iverilog', ['-V'], { stdio: 'ignore' }); return true; } catch { return false; } })();
 
@@ -28,7 +31,8 @@ const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const work = mkdtempSync(join(tmpdir(), 'rtlpg-'));
 cpSync(REPO, work, { recursive: true, filter: s => !['.git', 'node_modules', '__pycache__'].includes(basename(s)) && !s.endsWith('symbol.xml') });
 const PROJECTS = join(work, 'my projects');
-const srv = spawn('python3', ['server.py', '--port', String(PORT), '--drawio', resolve(DRAWIO), '--projects', PROJECTS], { cwd: work, stdio: ['ignore', 'pipe', 'ignore'] });
+const shown = p => p.replaceAll('\\', '/');  // paths as the browser and the AI get them: with / also on Windows
+const srv = spawn(PY, ['server.py', '--port', String(PORT), '--drawio', resolve(DRAWIO), '--projects', PROJECTS], { cwd: work, stdio: ['ignore', 'pipe', 'ignore'] });
 await new Promise((ok, ng) => { srv.stdout.on('data', d => String(d).includes('Open') && ok()); srv.on('exit', c => ng(Error('server exited ' + c))); });
 const browser = await chromium.launch();
 
@@ -455,10 +459,10 @@ try {
     await move(f, 'u_reg'); await pg.selectOption('#page', { label: 'reg4' }); await pg.waitForTimeout(800);
     await pg.click('[data-tab=scenario]'); await pg.fill('#scenario', '{"cycles": 5,\n "patterns": {}}');
     await pg.click('#save'); await dialogFor('図面');
-    check('file: save dialog suggests the sample name and starts in the configured folder', await pg.inputValue('#fileName') === 'hier_adder.drawio' && await pg.textContent('#fileDir') === PROJECTS, await pg.textContent('#fileDir'));
+    check('file: save dialog suggests the sample name and starts in the configured folder', await pg.inputValue('#fileName') === 'hier_adder.drawio' && await pg.textContent('#fileDir') === shown(PROJECTS), await pg.textContent('#fileDir'));
     await pg.fill('#fileName', 'a:b'); await pg.keyboard.press('Enter'); check('file: bad name refused in the dialog', await waits(() => document.getElementById('fileError').textContent.includes('使えない文字')) && await pg.isVisible('#fileDialog'));
     await pg.fill('#fileName', 'cpu/加算器 1'); await pg.keyboard.press('Enter'); await saveTo('シナリオ', 'cpu/sc/top.json'); await dialogFor('シナリオ（ページ reg4）');  // first the sample's scenario, of another page
-    check('file: then the new scenario: named after the page, in the same folder', await pg.inputValue('#fileName') === 'reg4.json' && await pg.textContent('#fileDir') === join(PROJECTS, 'cpu')); await pg.fill('#fileName', 'sc/基本'); await pg.keyboard.press('Enter');
+    check('file: then the new scenario: named after the page, in the same folder', await pg.inputValue('#fileName') === 'reg4.json' && await pg.textContent('#fileDir') === shown(join(PROJECTS, 'cpu'))); await pg.fill('#fileName', 'sc/基本'); await pg.keyboard.press('Enter');
     check('file: saved, mark cleared', await waits(() => document.getElementById('status').textContent.startsWith('保存しました')) && !await isDirty(), await pg.textContent('#message'));
     check('file: drawing and scenario written, nothing else', eq(readdirSync(join(PROJECTS, 'cpu')).sort(), ['sc', '加算器 1.drawio']) && file('cpu/sc/基本.json') === '{"cycles": 5,\n "patterns": {}}' && /<diagram[^>]*rtl_top="1"[^>]*>/.exec(file('cpu/加算器 1.drawio'))[0].includes('rtl_scenario="sc/基本.json"'), JSON.stringify(readdirSync(join(PROJECTS, 'cpu'))));
     // Overwriting: draw.io's Save button, Ctrl+S inside draw.io and in the tool.
@@ -500,7 +504,7 @@ try {
     check('file: folder is listed, opening switches the scenario too', eq(listed, ['sc', 'copy.drawio', '加算器 1.drawio']) && (await pg.inputValue('#scenario')).includes('"cycles": 5') && !await isDirty(), JSON.stringify(listed));
     // Each page has its own scenario.
     await pg.selectOption('#page', { label: 'RTL' }).catch(() => pg.selectOption('#page', { index: 0 })); await pg.waitForTimeout(300); const own = await pg.inputValue('#scenario'); await pg.click('#scenarioOpen'); await dialogFor('シナリオ'); await pg.click('#fileUp').catch(() => {}); await pg.waitForTimeout(400);
-    if (await pg.textContent('#fileDir') !== join(PROJECTS, 'cpu')) await pg.click('#files button[data-folder="cpu"]'); await pg.click('#files button[data-folder="sc"]'); await pg.click('#files button[data-file="copy.json"]'); await waits(() => document.getElementById('scenario').value === '{"cycles":7}');
+    if (await pg.textContent('#fileDir') !== shown(join(PROJECTS, 'cpu'))) await pg.click('#files button[data-folder="cpu"]'); await pg.click('#files button[data-folder="sc"]'); await pg.click('#files button[data-file="copy.json"]'); await waits(() => document.getElementById('scenario').value === '{"cycles":7}');
     check('scenario: opened for this page only', own !== '{"cycles":7}' && (await pg.textContent('#scenarioPath')).includes('sc/copy.json') && await isDirty(), await pg.textContent('#scenarioPath'));
     await pg.selectOption('#page', { label: 'reg4' }); check('scenario: the other page keeps its own', (await pg.inputValue('#scenario')).includes('"cycles": 5') && await pg.textContent('#scenarioPath') === 'sc/基本.json');
     await pg.fill('#scenario', '{"cycles": 11}'); await pg.selectOption('#page', { index: 0 }); await pg.fill('#scenario', '{"cycles": 12}'); await clear(); await pg.click('#save'); await waits(() => document.getElementById('status').textContent.startsWith('保存しました'));
@@ -603,7 +607,7 @@ try {
     const pg = await newPage(); pg.on('pageerror', e => { failures++; console.log('FAIL pageerror', e.message); }); pg.on('dialog', d => d.accept());
     await pg.goto(`http://127.0.0.1:${PORT}/`); await pg.waitForFunction(() => document.getElementById('status').textContent.includes('準備完了'), null, { timeout: 90000 });
     const f = pg.frames().find(x => x.url().includes('/drawio/')); await f.waitForFunction(() => window.Draw && (window.Draw.loadPlugin(ui => { window.__ui = ui; }), window.__ui), null, { timeout: 30000 });
-    const cli = (args, proposal) => { const r = spawnSync('python3', ['logicquill.py', '--port', String(PORT), ...args], { cwd: work, input: proposal ? JSON.stringify(proposal) : '', encoding: 'utf8' }); let out = null; try { out = JSON.parse(r.stdout); } catch { out = r.stdout; } return { code: r.status, out, err: r.stderr }; };
+    const cli = (args, proposal) => { const r = spawnSync(PY, ['logicquill.py', '--port', String(PORT), ...args], { cwd: work, input: proposal ? JSON.stringify(proposal) : '', encoding: 'utf8' }); let out = null; try { out = JSON.parse(r.stdout); } catch { out = r.stdout; } return { code: r.status, out, err: r.stderr }; };
     const waits = (fn, arg) => pg.waitForFunction(fn, arg, { timeout: 20000 }).then(() => true, () => false);
     const hist = () => f.evaluate(() => __ui.editor.undoManager.indexOfNextAdd);
     const shownState = () => waits(() => !document.getElementById('proposalAccept').hidden && !document.getElementById('proposalAccept').disabled);
@@ -632,7 +636,7 @@ try {
 
     // The scenario of an AI is a new one: the file used before is never written.
     { const old = join(PROJECTS, 'keep.json'); await pg.click('#saveAs'); await pg.waitForFunction(() => document.getElementById('fileDialog').open); await pg.fill('#fileName', join(PROJECTS, 'ai.drawio')); await pg.keyboard.press('Enter'); await waits(() => document.getElementById('fileTitle').textContent.startsWith('シナリオ')); await pg.fill('#fileName', old); await pg.keyboard.press('Enter'); await waits(() => document.getElementById('status').textContent.startsWith('保存しました'));
-      await pg.waitForTimeout(700); const first = readFileSync(old, 'utf8'), st = cli(['status']).out; check('status: the AI is told the file and the parts folder', st.file === join(PROJECTS, 'ai.drawio') && st.parts === join(PROJECTS, 'parts'), JSON.stringify(st));
+      await pg.waitForTimeout(700); const first = readFileSync(old, 'utf8'), st = cli(['status']).out; check('status: the AI is told the file and the parts folder', st.file === shown(join(PROJECTS, 'ai.drawio')) && st.parts === shown(join(PROJECTS, 'parts')), JSON.stringify(st));
       cli(['propose', '-'], { message: 's', ops: [], scenario: { cycles: 4, patterns: {} } }); await arrives('s'); await pg.click('#proposalView'); await shownState(); await pg.click('#proposalAccept'); await gone(); check('proposal: its scenario is not saved yet', (await pg.textContent('#scenarioPath')).includes('まだ保存していません'));
       await pg.evaluate(() => { document.getElementById('status').textContent = ''; }); await pg.click('#save'); await waits(() => document.getElementById('fileDialog').open); const name = await pg.inputValue('#fileName'); await pg.fill('#fileName', 'ai2'); await pg.keyboard.press('Enter'); await waits(() => document.getElementById('status').textContent.startsWith('保存しました'));
       check('proposal: saving asks where, the file used before stays', name === 'keep.json' && readFileSync(old, 'utf8') === first && JSON.parse(readFileSync(join(PROJECTS, 'ai2.json'), 'utf8')).cycles === 4, name);
@@ -672,7 +676,7 @@ try {
     let asked = [], say = true; pg.on('dialog', d => { asked.push(d.message()); return say ? d.accept() : d.dismiss(); });
     await pg.goto(`http://127.0.0.1:${PORT}/`); await pg.waitForFunction(() => document.getElementById('status').textContent.includes('準備完了'), null, { timeout: 90000 });
     const f = pg.frames().find(x => x.url().includes('/drawio/')); await f.waitForFunction(() => window.Draw && (window.Draw.loadPlugin(ui => { window.__ui = ui; }), window.__ui), null, { timeout: 30000 });
-    const cli = (args, proposal) => { const r = spawnSync('python3', ['logicquill.py', '--port', String(PORT), ...args], { cwd: work, input: proposal ? JSON.stringify(proposal) : '', encoding: 'utf8' }); let out = null; try { out = JSON.parse(r.stdout); } catch { out = r.stdout; } return { code: r.status, out, err: r.stderr }; };
+    const cli = (args, proposal) => { const r = spawnSync(PY, ['logicquill.py', '--port', String(PORT), ...args], { cwd: work, input: proposal ? JSON.stringify(proposal) : '', encoding: 'utf8' }); let out = null; try { out = JSON.parse(r.stdout); } catch { out = r.stdout; } return { code: r.status, out, err: r.stderr }; };
     const waits = (fn, arg) => pg.waitForFunction(fn, arg, { timeout: 20000 }).then(() => true, () => false);
     const hist = () => f.evaluate(() => __ui.editor.undoManager.indexOfNextAdd), canon = () => pg.evaluate(async () => canonical((await call('getXml')).xml));
     const tabs = () => f.evaluate(() => __ui.pages.map(p => p.getName())), options = () => pg.evaluate(() => [...document.getElementById('page').options].map(o => o.textContent)), selected = () => pg.evaluate(() => document.getElementById('page').selectedOptions[0].textContent);
@@ -778,7 +782,7 @@ try {
     const pg = await newPage(); pg.on('pageerror', e => { failures++; console.log('FAIL pageerror', e.message); }); pg.on('dialog', d => d.accept());
     await pg.goto(`http://127.0.0.1:${PORT}/`); await pg.waitForFunction(() => document.getElementById('status').textContent.includes('準備完了'), null, { timeout: 90000 });
     const f = pg.frames().find(x => x.url().includes('/drawio/')); await f.waitForFunction(() => window.Draw && (window.Draw.loadPlugin(ui => { window.__ui = ui; }), window.__ui), null, { timeout: 30000 });
-    const cli = args => { const r = spawnSync('python3', ['logicquill.py', '--port', String(PORT), ...args], { cwd: work, encoding: 'utf8' }); try { return JSON.parse(r.stdout); } catch { return r.stdout; } };
+    const cli = args => { const r = spawnSync(PY, ['logicquill.py', '--port', String(PORT), ...args], { cwd: work, encoding: 'utf8' }); try { return JSON.parse(r.stdout); } catch { return r.stdout; } };
     const waits = (fn, arg) => pg.waitForFunction(fn, arg, { timeout: 20000 }).then(() => true, () => false);
     const box = () => f.evaluate(() => { const m = __ui.editor.graph.model, b = Object.values(m.cells).find(c => c.value?.getAttribute?.('rtl_module') === 'expr'); if (!b) return null;
       const st = __ui.editor.graph.view.getState(b); return { id: b.id, text: b.value.getAttribute('label'), pins: (b.children || []).filter(c => c.value?.getAttribute?.('rtl_pin')).map(c => c.value.getAttribute('rtl_pin')).sort(), shown: st?.text?.value, font: st?.style?.fontFamily }; });
@@ -813,11 +817,11 @@ try {
     const pg = await newPage(); pg.on('pageerror', e => { failures++; console.log('FAIL pageerror', e.message); }); pg.on('dialog', d => d.accept());
     await pg.goto(`http://127.0.0.1:${PORT}/`); await pg.waitForFunction(() => document.getElementById('status').textContent.includes('準備完了'), null, { timeout: 90000 });
     const f = pg.frames().find(x => x.url().includes('/drawio/')); await f.waitForFunction(() => window.Draw && (window.Draw.loadPlugin(ui => { window.__ui = ui; }), window.__ui), null, { timeout: 30000 });
-    const cli = args => { const r = spawnSync('python3', ['logicquill.py', '--port', String(PORT), ...args], { cwd: work, encoding: 'utf8' }); try { return JSON.parse(r.stdout); } catch { return r.stdout; } };
+    const cli = args => { const r = spawnSync(PY, ['logicquill.py', '--port', String(PORT), ...args], { cwd: work, encoding: 'utf8' }); try { return JSON.parse(r.stdout); } catch { return r.stdout; } };
     const waits = (fn, arg) => pg.waitForFunction(fn, arg, { timeout: 30000 }).then(() => true, () => false);
     // A drawing as a person draws it: the lines between the states have no arrowhead yet (LogicQuill's wire style).
     const path = join(PROJECTS, 'fsm', 'ctl.drawio'); mkdirSync(join(PROJECTS, 'fsm'), { recursive: true });
-    const made = spawnSync('python3', ['-c', `import sys;sys.path.insert(0,'tests');from test_v1130 import design;from adapters import drawio as D
+    const made = spawnSync(PY, ['-c', `import sys;sys.path.insert(0,'tests');from test_v1130 import design;from adapters import drawio as D
 open(sys.argv[1],'w').write(D.export(design(default='ready = 1')).replace('endArrow=classic;','endArrow=none;'))`, path], { cwd: work, encoding: 'utf8' });
     check('state machine: drawing written', made.status === 0, made.stderr);
     await pg.evaluate(p => openDrawing(p), path); await waits(() => document.getElementById('status').textContent.startsWith('開きました')); await pg.waitForTimeout(800);
@@ -856,7 +860,7 @@ open(sys.argv[1],'w').write(D.export(design(default='ready = 1')).replace('endAr
     check('state machine: a state from the palette', await f.evaluate(() => Object.values(__ui.editor.graph.model.cells).filter(c => c.value?.getAttribute?.('rtl_kind') === 'state').length) === n0 + 1);
     // Frames (v1.14.0): drawn behind the states, read by the AI; arrows of one frame that can hold at once are an error of Check.
     const path2 = join(PROJECTS, 'fsm', 'frames.drawio');
-    const made2 = spawnSync('python3', ['-c', `import sys;sys.path.insert(0,'tests');from test_v1140 import nested;from adapters import drawio as D
+    const made2 = spawnSync(PY, ['-c', `import sys;sys.path.insert(0,'tests');from test_v1140 import nested;from adapters import drawio as D
 open(sys.argv[1],'w').write(D.export(nested()))`, path2], { cwd: work, encoding: 'utf8' });
     await pg.evaluate(p => openDrawing(p), path2); await waits(() => document.getElementById('status').textContent.startsWith('開きました: frames')); await pg.waitForTimeout(800);
     const fr = await f.evaluate(() => { const g = __ui.editor.graph, m = g.model, cells = Object.values(m.cells), st = c => g.view.getState(c);
@@ -870,7 +874,7 @@ open(sys.argv[1],'w').write(D.export(nested()))`, path2], { cwd: work, encoding:
     check('frames: Check shows arrows of one frame that hold at once', (await pg.textContent('#checkView')).includes('frame all: the arrows all -> OFF (halt) and all -> ERR (abort) can be taken at once in state IDLE'), await pg.textContent('#checkView'));
     if (process.env.SHOT6) await (await f.$('.geDiagramContainer')).screenshot({ path: process.env.SHOT6 });
     // The AI draws a state machine (v1.15.0): a new page from operations, with a scenario that expects states by name.
-    const ask = p => spawnSync('python3', ['logicquill.py', '--port', String(PORT), 'propose', '-'], { cwd: work, input: JSON.stringify(p), encoding: 'utf8' });
+    const ask = p => spawnSync(PY, ['logicquill.py', '--port', String(PORT), 'propose', '-'], { cwd: work, input: JSON.stringify(p), encoding: 'utf8' });
     const P = (name, direction, x = {}) => ({ op: 'add_port', name, direction, ...x });
     const ctl = { message: '制御を状態遷移図で', page: 'ctl', new_pages: [{ name: 'ctl', ops: [P('clk', 'input', { role: 'clock' }), P('rst_n', 'input', { role: 'reset', active: 'low' }), P('start', 'input'), P('done', 'input'), P('abort', 'input'), P('busy', 'output'), P('err', 'output'),
       { op: 'add_state', name: 'IDLE', initial: true }, { op: 'add_state', name: 'RUN', outputs: 'busy = 1' }, { op: 'add_state', name: 'ERR', outputs: 'err = 1' },
@@ -884,7 +888,7 @@ open(sys.argv[1],'w').write(D.export(nested()))`, path2], { cwd: work, encoding:
     check('AI state machine: shown as one undo step (and the page switch), expected states met', await f.evaluate(() => __ui.editor.undoManager.indexOfNextAdd) === h0 + 2 && (!hasIcarus || (await pg.textContent('#proposalBrief')).includes('期待値 5/5 一致')), `${h0} ${await f.evaluate(() => __ui.editor.undoManager.indexOfNextAdd)} ${await f.evaluate(() => __ui.pages.map(p => p.getName()).join())} ${sent.stderr}`);
     if (process.env.SHOT7) { await pg.setViewportSize({ width: 1600, height: 1200 }); await f.evaluate(() => __ui.selectPage(__ui.pages.find(p => p.getName() === 'ctl'))); await pg.waitForTimeout(600); await f.evaluate(() => __ui.editor.graph.fit(20)); await pg.waitForTimeout(400); await (await f.$('.geDiagramContainer')).screenshot({ path: process.env.SHOT7 }); }
     await pg.click('#proposalAccept'); await waits(() => document.getElementById('proposal').hidden); await pg.waitForTimeout(500);
-    const r2 = spawnSync('python3', ['logicquill.py', '--port', String(PORT), 'read', '--page', 'ctl'], { cwd: work, encoding: 'utf8' }); let seen2 = null; try { seen2 = JSON.parse(r2.stdout); } catch { }
+    const r2 = spawnSync(PY, ['logicquill.py', '--port', String(PORT), 'read', '--page', 'ctl'], { cwd: work, encoding: 'utf8' }); let seen2 = null; try { seen2 = JSON.parse(r2.stdout); } catch { }
     check('AI state machine: accepted, read back as drawn', seen2?.state_machine?.frames?.[0]?.states?.join() === 'IDLE,RUN' && seen2.state_machine.transitions.length === 3 && eq(cli(['check', '--page', 'ctl']).errors, []), r2.stdout);
     await f.evaluate(() => { __ui.undo(); __ui.undo(); }); await pg.waitForTimeout(800);
     const doc1 = await pg.evaluate(async () => canonical((await call('getXml')).xml));
@@ -895,7 +899,7 @@ open(sys.argv[1],'w').write(D.export(nested()))`, path2], { cwd: work, encoding:
   // ---------------------------------------------------------------- timing chart (v1.16.0)
   {
     const { page: pt, frame: f } = await open();
-    const cli = args => { const r = spawnSync('python3', ['logicquill.py', '--port', String(PORT), ...args], { cwd: work, encoding: 'utf8' }); try { return JSON.parse(r.stdout); } catch { return { failed: r.stdout + r.stderr }; } };
+    const cli = args => { const r = spawnSync(PY, ['logicquill.py', '--port', String(PORT), ...args], { cwd: work, encoding: 'utf8' }); try { return JSON.parse(r.stdout); } catch { return { failed: r.stdout + r.stderr }; } };
     const path = join(PROJECTS, 'chart', 'spec.drawio'); mkdirSync(dirname(path), { recursive: true }); cpSync(join(work, 'docs/timing-chart-sample.drawio'), path);
     await pt.evaluate(p => openDrawing(p), path); await pt.waitForFunction(() => document.getElementById('status').textContent.startsWith('開きました: spec')); await f.waitForFunction(() => __ui.editor.graph.model.cells.chart_1 || __ui.editor.graph.model.cells.cycle_1); await pt.waitForTimeout(800);
     await pt.click('#check'); await pt.waitForFunction(() => document.getElementById('checkView').textContent.includes('読み取った波形'));
@@ -926,7 +930,7 @@ open(sys.argv[1],'w').write(D.export(nested()))`, path2], { cwd: work, encoding:
     await f.evaluate(() => { __ui.undo(); __ui.undo(); }); await pt.waitForTimeout(500);
     // Proposals on a chart (v1.17.0): shown, declined, accepted, undone; then a new chart on a page of its own.
     {
-      const ask = p => { const r = spawnSync('python3', ['logicquill.py', '--port', String(PORT), 'propose', '-'], { cwd: work, encoding: 'utf8', input: JSON.stringify(p) }); try { return JSON.parse(r.stdout); } catch { return { failed: r.stdout + r.stderr }; } };
+      const ask = p => { const r = spawnSync(PY, ['logicquill.py', '--port', String(PORT), 'propose', '-'], { cwd: work, encoding: 'utf8', input: JSON.stringify(p) }); try { return JSON.parse(r.stdout); } catch { return { failed: r.stdout + r.stderr }; } };
       const waits = (fn, a) => pt.waitForFunction(fn, a, { timeout: 15000 }).then(() => true, () => false), xmlNow = () => pt.evaluate(async () => canonical((await call('getXml')).xml)), hist = () => f.evaluate(() => __ui.editor.undoManager.indexOfNextAdd);
       const view = async m => { await waits(t => !document.getElementById('proposal').hidden && document.getElementById('proposalMessage').textContent === t && !document.getElementById('proposalView').disabled, m); await pt.click('#proposalView'); const ok = await waits(() => !document.getElementById('proposalAccept').hidden && !document.getElementById('proposalAccept').disabled); await pt.waitForTimeout(500); return ok; };
       const gone = () => waits(() => document.getElementById('proposal').hidden);
@@ -1014,7 +1018,10 @@ open(sys.argv[1],'w').write(D.export(nested()))`, path2], { cwd: work, encoding:
 } catch (e) {
   failures++; console.log('FAIL exception', e.stack);
 } finally {
-  await browser.close(); srv.kill(); rmSync(work, { recursive: true, force: true });
+  await browser.close();
+  // Windows cannot remove the folder while the server still runs in it
+  await new Promise(ok => { if (srv.exitCode !== null || srv.signalCode !== null) ok(); else { srv.once('exit', ok); srv.kill(); } });
+  rmSync(work, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
 }
 console.log(failures ? `${failures} FAILED` : 'ALL PASSED');
 process.exit(failures ? 1 : 0);
